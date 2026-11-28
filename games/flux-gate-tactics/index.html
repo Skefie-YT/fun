@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Flux Gate Tactics</title>
+    <style>
+        :root {
+            --accent: #EC4899;
+            --bg: #0f172a;
+            --tile: #1e293b;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body, html { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: 'Segoe UI', Roboto, sans-serif; height: 100dvh; overflow: hidden; }
+        
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+        .hud { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; pointer-events: auto; background: rgba(15, 23, 42, 0.8); }
+        .back-btn, .help-btn { color: white; text-decoration: none; background: rgba(255,255,255,0.1); padding: 5px 12px; border-radius: 4px; font-size: 14px; border: 1px solid rgba(255,255,255,0.2); cursor: pointer; }
+        
+        #game-container { position: relative; width: 100%; height: calc(100dvh - 50px); display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        canvas { background: #000; border: 2px solid var(--accent); box-shadow: 0 0 20px rgba(236, 72, 153, 0.2); max-width: 95vw; max-height: 70vh; cursor: pointer; }
+        
+        .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.95); display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; padding: 20px; z-index: 100; pointer-events: auto; }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin: 0 0 10px; font-size: 2rem; text-transform: uppercase; letter-spacing: 2px; }
+        .btn-play { background: var(--accent); color: white; border: none; padding: 15px 40px; font-size: 1.2rem; border-radius: 50px; cursor: pointer; margin-top: 20px; font-weight: bold; }
+        .btn-play:hover { transform: scale(1.05); }
+
+        .battery-container { width: 300px; height: 20px; background: #334155; border-radius: 10px; margin-top: 15px; position: relative; overflow: hidden; }
+        #battery-fill { height: 100%; background: var(--accent); width: 100%; transition: width 0.1s linear; }
+
+        .hint { font-size: 0.8rem; opacity: 0.7; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div id="ui-layer">
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div id="score-display">Level: 1</div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+</div>
+
+<div id="game-container">
+    <div class="battery-container"><div id="battery-fill"></div></div>
+    <p id="timer-text" style="margin-top: 5px; font-weight: bold;">Syncing...</p>
+    <canvas id="canvas"></canvas>
+    <div class="hint">Tap tiles to rotate. Connect the Pulse (Pink) to the Core (Yellow).</div>
+</div>
+
+<!-- Overlays -->
+<div id="start-overlay" class="overlay">
+    <h1>Flux Gate</h1>
+    <p>A logic grid puzzle. Rotate the data conduits to create a continuous path from the start node to the end core.</p>
+    <p>Energy drains over time. Connect fast to survive!</p>
+    <button class="btn-play" onclick="startGame()">INITIALIZE</button>
+</div>
+
+<div id="help-overlay" class="overlay hidden">
+    <h1>How to Play</h1>
+    <ul style="text-align: left; line-height: 1.6;">
+        <li>Tap any square tile to rotate it 90 degrees.</li>
+        <li>Pink Node: Start of the energy flow.</li>
+        <li>Yellow Node: Target destination.</li>
+        <li>Goal: Make a connected line between them.</li>
+        <li>Watch your Battery! It drains while you think.</li>
+    </ul>
+    <button class="btn-play" onclick="toggleHelp()">RESUME</button>
+</div>
+
+<div id="gameover-overlay" class="overlay hidden">
+    <h1 id="go-title">CONNECTION LOST</h1>
+    <p id="go-score">Levels Cleared: 0</p>
+    <p id="go-best">Best Record: 0</p>
+    <button class="btn-play" onclick="startGame()">RETRY</button>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const batteryFill = document.getElementById('battery-fill');
+const timerText = document.getElementById('timer-text');
+const scoreDisplay = document.getElementById('score-display');
+const ACCENT = '#EC4899';
+
+let state = {
+    grid: [],
+    size: 5,
+    level: 1,
+    battery: 100,
+    maxBattery: 100,
+    gameOver: false,
+    tileSize: 0,
+    source: {x: 0, y: 0},
+    sink: {x: 4, y: 4},
+    bestScore: localStorage.getItem('fun_arcade_highscore_flux-gate-tactics') || 0
+};
+
+// Tile types: 0: Empty, 1: Straight, 2: L-shape, 3: T-shape
+// Each tile has 4 connectors [Top, Right, Bottom, Left]
+function getConnectors(type, rotation) {
+    let conn = [];
+    if (type === 1) conn = [true, false, true, false];
+    else if (type === 2) conn = [true, true, false, false];
+    else if (type === 3) conn = [true, true, false, true];
+    
+    // Rotate array
+    for (let i = 0; i < rotation; i++) {
+        conn.unshift(conn.pop());
+    }
+    return conn;
+}
+
+function initGrid() {
+    state.grid = [];
+    state.size = Math.min(8, 4 + Math.floor(state.level / 3));
+    canvas.width = 400;
+    canvas.height = 400;
+    state.tileSize = canvas.width / state.size;
+
+    // Fixed positions for start/end
+    state.source = { x: 0, y: Math.floor(Math.random() * state.size) };
+    state.sink = { x: state.size - 1, y: Math.floor(Math.random() * state.size) };
+
+    for (let y = 0; y < state.size; y++) {
+        state.grid[y] = [];
+        for (let x = 0; x < state.size; x++) {
+            const type = Math.floor(Math.random() * 3) + 1;
+            const rotation = Math.floor(Math.random() * 4);
+            state.grid[y][x] = { type, rotation };
+        }
+    }
+    
+    // Ensure source and sink have valid connectors if they are chosen
+    state.battery = Math.max(20, 100 - (state.level * 2));
+    checkWin();
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const pad = 4;
+    const ts = state.tileSize;
+
+    for (let y = 0; y < state.size; y++) {
+        for (let x = 0; x < state.size; x++) {
+            const tile = state.grid[y][x];
+            const conns = getConnectors(tile.type, tile.rotation);
+            const cx = x * ts + ts/2;
+            const cy = y * ts + ts/2;
+
+            // Draw background tile
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(x*ts+1, y*ts+1, ts-2, ts-2);
+
+            // Highlight source/sink
+            if (x === state.source.x && y === state.source.y) {
+                ctx.strokeStyle = ACCENT;
+                ctx.lineWidth = 4;
+                ctx.strokeRect(x*ts+4, y*ts+4, ts-8, ts-8);
+            }
+            if (x === state.sink.x && y === state.sink.y) {
+                ctx.strokeStyle = '#fbbf24';
+                ctx.lineWidth = 4;
+                ctx.strokeRect(x*ts+4, y*ts+4, ts-8, ts-8);
+            }
+
+            // Draw Lines
+            ctx.lineCap = 'round';
+            ctx.lineWidth = ts * 0.15;
+            ctx.strokeStyle = tile.active ? ACCENT : '#475569';
+            
+            ctx.beginPath();
+            // Center point
+            ctx.arc(cx, cy, ctx.lineWidth/2, 0, Math.PI*2);
+            ctx.fill();
+
+            if (conns[0]) { ctx.moveTo(cx, cy); ctx.lineTo(cx, y*ts); }
+            if (conns[1]) { ctx.moveTo(cx, cy); ctx.lineTo((x+1)*ts, cy); }
+            if (conns[2]) { ctx.moveTo(cx, cy); ctx.lineTo(cx, (y+1)*ts); }
+            if (conns[3]) { ctx.moveTo(cx, cy); ctx.lineTo(x*ts, cy); }
+            ctx.stroke();
+        }
+    }
+}
+
+function checkWin() {
+    // Reset active states
+    for(let y=0; y<state.size; y++) for(let x=0; x<state.size; x++) state.grid[y][x].active = false;
+
+    const queue = [{x: state.source.x, y: state.source.y}];
+    const visited = new Set();
+
+    while (queue.length > 0) {
+        const current = queue.shift();
+        const key = `${current.x},${current.y}`;
+        if (visited.has(key)) continue;
+        visited.add(key);
+
+        state.grid[current.y][current.x].active = true;
+        if (current.x === state.sink.x && current.y === state.sink.y) {
+            levelComplete();
+            return;
+        }
+
+        const myConns = getConnectors(state.grid[current.y][current.x].type, state.grid[current.y][current.x].rotation);
+        
+        // Check neighbors: 0:T, 1:R, 2:B, 3:L
+        const dirs = [{x:0, y:-1}, {x:1, y:0}, {x:0, y:1}, {x:-1, y:0}];
+        
+        dirs.forEach((d, i) => {
+            if (myConns[i]) {
+                const nx = current.x + d.x;
+                const ny = current.y + d.y;
+                if (nx >= 0 && nx < state.size && ny >= 0 && ny < state.size) {
+                    const neighborConns = getConnectors(state.grid[ny][nx].type, state.grid[ny][nx].rotation);
+                    const oppositeDir = (i + 2) % 4;
+                    if (neighborConns[oppositeDir]) {
+                        queue.push({x: nx, y: ny});
+                    }
+                }
+            }
+        });
+    }
+}
+
+function levelComplete() {
+    state.level++;
+    scoreDisplay.innerText = `Level: ${state.level}`;
+    // Visual Feedback
+    canvas.style.borderColor = '#4ade80';
+    setTimeout(() => {
+        canvas.style.borderColor = ACCENT;
+        initGrid();
+    }, 300);
+}
+
+function update(dt) {
+    if (state.gameOver) return;
+
+    state.battery -= (0.5 + state.level * 0.15) * (dt / 100);
+    batteryFill.style.width = `${Math.max(0, state.battery)}%`;
+    timerText.innerText = `STABILITY: ${Math.max(0, Math.floor(state.battery))}%`;
+
+    if (state.battery <= 0) {
+        endGame();
+    }
+}
+
+function endGame() {
+    state.gameOver = true;
+    document.getElementById('gameover-overlay').classList.remove('hidden');
+    document.getElementById('go-score').innerText = `Levels Cleared: ${state.level - 1}`;
+    if (state.level - 1 > state.bestScore) {
+        state.bestScore = state.level - 1;
+        localStorage.setItem('fun_arcade_highscore_flux-gate-tactics', state.bestScore);
+    }
+    document.getElementById('go-best').innerText = `Best Record: ${state.bestScore}`;
+}
+
+function startGame() {
+    state.level = 1;
+    state.gameOver = false;
+    scoreDisplay.innerText = `Level: 1`;
+    document.getElementById('start-overlay').classList.add('hidden');
+    document.getElementById('gameover-overlay').classList.add('hidden');
+    initGrid();
+    requestAnimationFrame(gameLoop);
+}
+
+function toggleHelp() {
+    document.getElementById('help-overlay').classList.toggle('hidden');
+}
+
+let lastTime = 0;
+function gameLoop(timestamp) {
+    if (state.gameOver) return;
+    const dt = timestamp - lastTime;
+    lastTime = timestamp;
+
+    update(dt);
+    draw();
+    requestAnimationFrame(gameLoop);
+}
+
+canvas.addEventListener('click', (e) => {
+    if (state.gameOver) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    
+    const gridX = Math.floor(x / (rect.width / state.size));
+    const gridY = Math.floor(y / (rect.height / state.size));
+
+    if (state.grid[gridY] && state.grid[gridY][gridX]) {
+        state.grid[gridY][gridX].rotation = (state.grid[gridY][gridX].rotation + 1) % 4;
+        checkWin();
+    }
+});
+
+// Handle resizing
+window.addEventListener('resize', () => {
+    if (state.grid.length) state.tileSize = canvas.width / state.size;
+});
+
+</script>
+</body>
+</html>

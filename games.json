@@ -1118,5 +1118,13 @@
     "category": "Arcade",
     "accent": "#8B5CF6",
     "addedAt": "2026-11-28T11:41:44Z"
+  },
+  {
+    "slug": "flux-gate-tactics",
+    "title": "Flux Gate Tactics",
+    "description": "Connect the energy source to the target gate by rotating grid nodes before your battery depletes!",
+    "category": "Puzzle",
+    "accent": "#EC4899",
+    "addedAt": "2026-11-28T12:49:05Z"
   }
 ]
