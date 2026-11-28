@@ -1142,5 +1142,13 @@
     "category": "Puzzle",
     "accent": "#E85D04",
     "addedAt": "2026-11-28T15:40:32Z"
+  },
+  {
+    "slug": "emerald-chain",
+    "title": "Emerald Chain",
+    "description": "Charge tiles to overload and detonate color-converting shockwaves that trigger massive chain reactions!",
+    "category": "Puzzle",
+    "accent": "#10B981",
+    "addedAt": "2026-11-28T16:40:59Z"
   }
 ]
