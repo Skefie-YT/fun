@@ -1126,5 +1126,13 @@
     "category": "Puzzle",
     "accent": "#EC4899",
     "addedAt": "2026-11-28T12:49:05Z"
+  },
+  {
+    "slug": "prism-surge-chain",
+    "title": "Prism Surge",
+    "description": "Tap colored cores to trigger geometric chain reactions and clear the board before the energy grid stabilizes!",
+    "category": "Puzzle",
+    "accent": "#F59E0B",
+    "addedAt": "2026-11-28T14:46:01Z"
   }
 ]

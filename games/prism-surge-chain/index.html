@@ -1,0 +1,355 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Prism Surge</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Rajdhani:wght@500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #F59E0B;
+            --bg: #0f172a;
+            --panel: rgba(30, 41, 59, 0.9);
+        }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100dvh; background: var(--bg); color: white; font-family: 'Rajdhani', sans-serif; overflow: hidden; }
+        
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        /* HUD */
+        header {
+            width: 100%;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.3);
+            z-index: 10;
+        }
+        .back-btn { color: white; text-decoration: none; font-size: 1.1rem; font-weight: bold; padding: 5px 12px; border: 1px solid var(--accent); border-radius: 4px; }
+        .stats { display: flex; gap: 20px; font-family: 'Orbitron', sans-serif; font-size: 1rem; }
+        .info-btn { width: 30px; height: 30px; border-radius: 50%; border: 1px solid white; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+
+        canvas { flex-grow: 1; width: 100%; touch-action: none; }
+
+        /* Overlays */
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            z-index: 20;
+            padding: 20px;
+        }
+        h1 { font-family: 'Orbitron', sans-serif; color: var(--accent); margin-bottom: 10px; }
+        .hidden { display: none !important; }
+        button { 
+            background: var(--accent); border: none; color: white; padding: 12px 30px; 
+            font-family: 'Orbitron', sans-serif; font-size: 1.2rem; cursor: pointer; border-radius: 8px; margin-top: 20px;
+        }
+        .instructions { max-width: 400px; line-height: 1.6; color: #cbd5e1; }
+        .controls-hint { position: absolute; bottom: 20px; font-size: 0.9rem; color: #64748b; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <header>
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>Score: <span id="score">0</span></div>
+            <div>Best: <span id="best">0</span></div>
+        </div>
+        <div class="info-btn" onclick="toggleHelp()">?</div>
+    </header>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="overlay">
+        <h1>PRISM SURGE</h1>
+        <p class="instructions">Tap colored cores to launch energy pulses. Match colors to trigger explosive chain reactions and clear the grid!</p>
+        <button onclick="startGame()">INITIALIZE</button>
+        <div class="controls-hint">Tap or Click to deploy pulses</div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="game-over" class="overlay hidden">
+        <h1 id="over-title">GRID STABILIZED</h1>
+        <p>Final Score: <span id="final-score">0</span></p>
+        <button onclick="startGame()">RETRY</button>
+    </div>
+
+    <!-- Help Overlay -->
+    <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+        <h1>HOW TO PLAY</h1>
+        <p class="instructions">
+            1. Tap a core to fire pulses in 4 directions.<br>
+            2. Pulses trigger other cores of the SAME color.<br>
+            3. Larger chains grant exponentially higher scores.<br>
+            4. Clear the board before you run out of moves!
+        </p>
+        <p style="margin-top:20px; color: var(--accent);">Tap anywhere to return</p>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const finalScoreEl = document.getElementById('final-score');
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over');
+    const helpOverlay = document.getElementById('help-overlay');
+
+    const COLORS = ['#F59E0B', '#EF4444', '#3B82F6', '#10B981', '#A855F7'];
+    const SLUG = 'prism-surge-chain';
+    
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+    bestEl.innerText = bestScore;
+
+    let grid = [];
+    let particles = [];
+    let pulses = [];
+    let gridSize = { x: 7, y: 10 };
+    let cellSize = 0;
+    let margin = 40;
+    let movesLeft = 15;
+    let isPlaying = false;
+    let chainCount = 0;
+
+    class Pulse {
+        constructor(x, y, vx, vy, color, sourceId) {
+            this.x = x; this.y = y; this.vx = vx; this.vy = vy;
+            this.color = color; this.sourceId = sourceId;
+            this.active = true;
+            this.radius = 6;
+        }
+        update() {
+            this.x += this.vx; this.y += this.vy;
+            if (this.x < 0 || this.x > canvas.width || this.y < 0 || this.y > canvas.height) {
+                this.active = false;
+            }
+        }
+        draw() {
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.fillStyle = this.color;
+            ctx.shadowBlur = 15; ctx.shadowColor = this.color;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x; this.y = y;
+            this.vx = (Math.random() - 0.5) * 8;
+            this.vy = (Math.random() - 0.5) * 8;
+            this.life = 1.0; this.decay = Math.random() * 0.02 + 0.02;
+            this.color = color;
+        }
+        update() {
+            this.x += this.vx; this.y += this.vy;
+            this.life -= this.decay;
+        }
+        draw() {
+            ctx.globalAlpha = this.life;
+            ctx.fillStyle = this.color;
+            ctx.fillRect(this.x, this.y, 4, 4);
+            ctx.globalAlpha = 1.0;
+        }
+    }
+
+    function initGrid() {
+        grid = [];
+        cellSize = Math.min((canvas.width - margin * 2) / gridSize.x, (canvas.height - margin * 2) / gridSize.y);
+        const offsetX = (canvas.width - (gridSize.x * cellSize)) / 2 + cellSize / 2;
+        const offsetY = (canvas.height - (gridSize.y * cellSize)) / 2 + cellSize / 2;
+
+        for (let r = 0; r < gridSize.y; r++) {
+            for (let c = 0; c < gridSize.x; c++) {
+                grid.push({
+                    id: r * gridSize.x + c,
+                    x: offsetX + c * cellSize,
+                    y: offsetY + r * cellSize,
+                    color: COLORS[Math.floor(Math.random() * COLORS.length)],
+                    active: true,
+                    pulseScale: 0
+                });
+            }
+        }
+    }
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = canvas.parentElement.offsetHeight;
+        if (isPlaying) initGrid();
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function startGame() {
+        score = 0;
+        movesLeft = 15;
+        chainCount = 0;
+        scoreEl.innerText = score;
+        isPlaying = true;
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        pulses = [];
+        particles = [];
+        initGrid();
+        requestAnimationFrame(gameLoop);
+    }
+
+    function triggerCore(core, isManual = false) {
+        if (!core.active) return;
+        core.active = false;
+        chainCount++;
+        
+        if (!isManual) {
+            score += 10 * chainCount;
+            scoreEl.innerText = score;
+        }
+
+        // Create 4 pulses
+        const speeds = [[5,0], [-5,0], [0,5], [0,-5]];
+        speeds.forEach(s => {
+            pulses.push(new Pulse(core.x, core.y, s[0], s[1], core.color, core.id));
+        });
+
+        // Create explosion particles
+        for (let i = 0; i < 12; i++) {
+            particles.push(new Particle(core.x, core.y, core.color));
+        }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+        if (!isPlaying) return;
+        const rect = canvas.getBoundingClientRect();
+        const mx = e.clientX - rect.left;
+        const my = e.clientY - rect.top;
+
+        grid.forEach(core => {
+            if (core.active) {
+                const dist = Math.hypot(mx - core.x, my - core.y);
+                if (dist < cellSize * 0.4) {
+                    chainCount = 0;
+                    movesLeft--;
+                    triggerCore(core, true);
+                }
+            }
+        });
+    });
+
+    function toggleHelp() {
+        helpOverlay.classList.toggle('hidden');
+    }
+
+    function update() {
+        pulses.forEach((p, pIdx) => {
+            p.update();
+            // Check collision with other cores
+            grid.forEach(core => {
+                if (core.active && core.color === p.color && core.id !== p.sourceId) {
+                    const dist = Math.hypot(p.x - core.x, p.y - core.y);
+                    if (dist < 15) {
+                        p.active = false;
+                        triggerCore(core);
+                    }
+                }
+            });
+            if (!p.active) pulses.splice(pIdx, 1);
+        });
+
+        particles.forEach((p, idx) => {
+            p.update();
+            if (p.life <= 0) particles.splice(idx, 1);
+        });
+
+        // Check game state
+        const activeCores = grid.filter(c => c.active).length;
+        if (activeCores === 0) {
+            initGrid(); // Refresh board if cleared
+            movesLeft += 5;
+        }
+
+        if (movesLeft <= 0 && pulses.length === 0) {
+            endGame();
+        }
+    }
+
+    function endGame() {
+        isPlaying = false;
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, bestScore);
+            bestEl.innerText = bestScore;
+        }
+        finalScoreEl.innerText = score;
+        gameOverScreen.classList.remove('hidden');
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw background grid hints
+        ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+        ctx.lineWidth = 1;
+        grid.forEach(core => {
+            ctx.strokeRect(core.x - cellSize/2, core.y - cellSize/2, cellSize, cellSize);
+        });
+
+        // Draw Cores
+        grid.forEach(core => {
+            if (core.active) {
+                ctx.beginPath();
+                ctx.arc(core.x, core.y, cellSize * 0.25, 0, Math.PI * 2);
+                ctx.fillStyle = core.color + '33';
+                ctx.fill();
+                ctx.strokeStyle = core.color;
+                ctx.lineWidth = 3;
+                ctx.stroke();
+                
+                // Inner core dot
+                ctx.beginPath();
+                ctx.arc(core.x, core.y, 4, 0, Math.PI * 2);
+                ctx.fillStyle = "white";
+                ctx.fill();
+            }
+        });
+
+        pulses.forEach(p => p.draw());
+        particles.forEach(p => p.draw());
+
+        // HUD in canvas for Moves
+        ctx.fillStyle = "white";
+        ctx.font = "600 18px Rajdhani";
+        ctx.textAlign = "center";
+        ctx.fillText(`MOVES REMAINING: ${movesLeft}`, canvas.width/2, 30);
+    }
+
+    function gameLoop() {
+        if (!isPlaying) return;
+        update();
+        draw();
+        requestAnimationFrame(gameLoop);
+    }
+
+</script>
+</body>
+</html>
