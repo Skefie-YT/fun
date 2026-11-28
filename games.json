@@ -1182,5 +1182,13 @@
     "category": "Reflex",
     "accent": "#F59E0B",
     "addedAt": "2026-11-28T20:40:06Z"
+  },
+  {
+    "slug": "forge-swing",
+    "title": "Forge Swing",
+    "description": "Hold to grapple overhead forge anchors, build pendulum momentum, and release to soar through boost rings above the molten abyss.",
+    "category": "Physics",
+    "accent": "#E85D04",
+    "addedAt": "2026-11-28T21:37:17Z"
   }
 ]
