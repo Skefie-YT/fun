@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Binary Bit Flip</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0a0a0c;
+            --tile-0: #1a1a24;
+            --tile-1: var(--accent);
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: white;
+            font-family: 'Orbitron', sans-serif;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        #ui-top {
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(255,255,255,0.05);
+            z-index: 10;
+        }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            font-size: 14px;
+            border: 1px solid white;
+            padding: 5px 12px;
+            border-radius: 4px;
+        }
+        .stats {
+            text-align: center;
+            flex: 1;
+        }
+        .stats div { font-size: 12px; opacity: 0.8; }
+        .stats strong { font-size: 20px; color: var(--accent); }
+        #help-btn {
+            cursor: pointer;
+            background: none;
+            border: 1px solid white;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+        }
+        #game-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            padding: 20px;
+        }
+        #target-preview {
+            margin-bottom: 20px;
+            display: grid;
+            gap: 4px;
+            padding: 10px;
+            background: rgba(255,255,255,0.05);
+            border-radius: 8px;
+            transform: scale(0.6);
+        }
+        #grid {
+            display: grid;
+            gap: 8px;
+            background: rgba(255,255,255,0.02);
+            padding: 12px;
+            border-radius: 12px;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5);
+            transition: transform 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .tile {
+            width: 60px;
+            height: 60px;
+            border-radius: 6px;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+            position: relative;
+        }
+        .tile.active {
+            background: var(--tile-1);
+            box-shadow: 0 0 15px var(--accent);
+        }
+        .tile.inactive {
+            background: var(--tile-0);
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .tile:active { transform: scale(0.9); }
+        .mini-tile {
+            width: 20px;
+            height: 20px;
+            border-radius: 2px;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden { display: none !important; }
+        button.primary {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-family: 'Orbitron', sans-serif;
+            font-weight: bold;
+            font-size: 18px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+        #timer-bar {
+            width: 100%;
+            height: 4px;
+            background: #222;
+            position: relative;
+            overflow: hidden;
+        }
+        #timer-fill {
+            position: absolute;
+            left: 0;
+            top: 0;
+            height: 100%;
+            width: 100%;
+            background: var(--accent);
+            transition: width 0.1s linear;
+        }
+        .shake { animation: shake 0.3s ease-in-out; }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-5px); }
+            75% { transform: translateX(5px); }
+        }
+    </style>
+</head>
+<body>
+    <div id="ui-top">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>LEVEL <span id="level-val">1</span></div>
+            <strong>SCORE: <span id="score-val">0</span></strong>
+            <div style="margin-top:4px">BEST: <span id="best-val">0</span></div>
+        </div>
+        <button id="help-btn">?</button>
+    </div>
+    <div id="timer-bar"><div id="timer-fill"></div></div>
+
+    <div id="game-container">
+        <div id="target-preview"></div>
+        <div id="grid"></div>
+    </div>
+
+    <!-- Overlays -->
+    <div id="start-overlay" class="overlay">
+        <h1 style="color:var(--accent); margin-bottom:10px;">BINARY BIT FLIP</h1>
+        <p>Match the main grid to the target pattern.<br>Tapping a bit flips its color.<br>Careful: The grid rotates as you level up!</p>
+        <button class="primary" onclick="startGame()">INITIALIZE</button>
+    </div>
+
+    <div id="help-overlay" class="overlay hidden">
+        <h2>HOW TO PLAY</h2>
+        <ul style="text-align:left; line-height:1.6;">
+            <li>View the small <b>target pattern</b> at the top.</li>
+            <li>Tap grid tiles to flip them ON/OFF.</li>
+            <li>Match the pattern before time runs out.</li>
+            <li>Higher levels rotate the grid to confuse you!</li>
+        </ul>
+        <button class="primary" onclick="toggleHelp()">CLOSE</button>
+    </div>
+
+    <div id="game-over-overlay" class="overlay hidden">
+        <h1 style="color:#ff4444">SYSTEM FAILURE</h1>
+        <p>Score: <span id="final-score">0</span></p>
+        <button class="primary" onclick="startGame()">REBOOT</button>
+    </div>
+
+    <script>
+        const slug = 'binary-bit-flip';
+        const gridEl = document.getElementById('grid');
+        const targetEl = document.getElementById('target-preview');
+        const scoreVal = document.getElementById('score-val');
+        const bestVal = document.getElementById('best-val');
+        const levelVal = document.getElementById('level-val');
+        const timerFill = document.getElementById('timer-fill');
+        
+        let score = 0;
+        let level = 1;
+        let gridSize = 3;
+        let currentGrid = [];
+        let targetGrid = [];
+        let timeLeft = 100;
+        let gameActive = false;
+        let timerInterval;
+        let rotation = 0;
+
+        // Load Best Score
+        let bestScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        bestVal.textContent = bestScore;
+
+        function toggleHelp() {
+            document.getElementById('help-overlay').classList.toggle('hidden');
+        }
+        
+        document.getElementById('help-btn').onclick = toggleHelp;
+
+        function createGrid() {
+            gridEl.innerHTML = '';
+            targetEl.innerHTML = '';
+            gridEl.style.gridTemplateColumns = `repeat(${gridSize}, 1fr)`;
+            targetEl.style.gridTemplateColumns = `repeat(${gridSize}, 1fr)`;
+            
+            currentGrid = Array(gridSize * gridSize).fill(0);
+            targetGrid = Array(gridSize * gridSize).fill(0).map(() => Math.random() > 0.5 ? 1 : 0);
+            
+            // Ensure target isn't empty or all full
+            if (!targetGrid.includes(1)) targetGrid[0] = 1;
+            if (!targetGrid.includes(0)) targetGrid[0] = 0;
+
+            for (let i = 0; i < gridSize * gridSize; i++) {
+                // Main tile
+                const tile = document.createElement('div');
+                tile.className = 'tile inactive';
+                tile.dataset.index = i;
+                tile.onclick = () => flipTile(i);
+                gridEl.appendChild(tile);
+                
+                // Target tile
+                const mini = document.createElement('div');
+                mini.className = 'mini-tile ' + (targetGrid[i] ? 'active' : 'inactive');
+                targetEl.appendChild(mini);
+            }
+            
+            // Rotation Logic for Difficulty
+            rotation = 0;
+            if (level > 3) rotation = (level - 3) * 90;
+            gridEl.style.transform = `rotate(${rotation}deg)`;
+        }
+
+        function flipTile(index) {
+            if (!gameActive) return;
+            currentGrid[index] = currentGrid[index] === 0 ? 1 : 0;
+            updateView();
+            checkWin();
+            playTone(currentGrid[index] ? 440 : 330, 0.05);
+        }
+
+        function updateView() {
+            const tiles = gridEl.querySelectorAll('.tile');
+            tiles.forEach((tile, i) => {
+                tile.className = 'tile ' + (currentGrid[i] ? 'active' : 'inactive');
+            });
+        }
+
+        function checkWin() {
+            const isMatch = currentGrid.every((val, i) => val === targetGrid[i]);
+            if (isMatch) {
+                score += 100 * level;
+                level++;
+                scoreVal.textContent = score;
+                levelVal.textContent = level;
+                
+                if (level % 5 === 0 && gridSize < 5) gridSize++;
+                
+                timeLeft = Math.min(100, timeLeft + 20);
+                createGrid();
+                playTone(880, 0.1);
+                gridEl.classList.add('shake');
+                setTimeout(() => gridEl.classList.remove('shake'), 300);
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            level = 1;
+            gridSize = 3;
+            timeLeft = 100;
+            gameActive = true;
+            scoreVal.textContent = score;
+            levelVal.textContent = level;
+            
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('game-over-overlay').classList.add('hidden');
+            
+            createGrid();
+            startTimer();
+        }
+
+        function startTimer() {
+            if (timerInterval) clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                if (!gameActive) return;
+                timeLeft -= (0.4 + (level * 0.05));
+                timerFill.style.width = timeLeft + '%';
+                
+                if (timeLeft <= 0) {
+                    gameOver();
+                }
+            }, 100);
+        }
+
+        function gameOver() {
+            gameActive = false;
+            clearInterval(timerInterval);
+            document.getElementById('game-over-overlay').classList.remove('hidden');
+            document.getElementById('final-score').textContent = score;
+            
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+                bestVal.textContent = bestScore;
+            }
+            playTone(110, 0.5);
+        }
+
+        // Simple Web Audio Synth
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playTone(freq, duration) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        // Prevent accidental zooms
+        document.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 1) e.preventDefault();
+        }, { passive: false });
+    </script>
+</body>
+</html>

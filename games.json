@@ -1134,5 +1134,13 @@
     "category": "Puzzle",
     "accent": "#F59E0B",
     "addedAt": "2026-11-28T14:46:01Z"
+  },
+  {
+    "slug": "binary-bit-flip",
+    "title": "Binary Bit Flip",
+    "description": "Flip colored bits on a rotating grid to match the target pattern before the clock runs out!",
+    "category": "Puzzle",
+    "accent": "#E85D04",
+    "addedAt": "2026-11-28T15:40:32Z"
   }
 ]
