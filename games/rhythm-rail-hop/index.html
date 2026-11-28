@@ -1,0 +1,329 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rhythm Rail Hop</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #F59E0B;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body, html { 
+            margin: 0; padding: 0; width: 100%; height: 100%; 
+            overflow: hidden; background: var(--bg); 
+            font-family: 'Orbitron', sans-serif; color: var(--text);
+        }
+        #game-container {
+            position: relative; width: 100%; height: 100dvh; display: flex; flex-direction: column;
+        }
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 20px; z-index: 100; background: rgba(15, 23, 42, 0.8);
+        }
+        .back-btn, .info-btn, .mute-btn { 
+            background: none; border: 1px solid var(--accent); color: var(--accent);
+            padding: 5px 12px; cursor: pointer; text-decoration: none; border-radius: 4px; font-size: 14px;
+        }
+        .stats { font-size: 18px; font-weight: bold; }
+        #canvas { flex: 1; width: 100%; touch-action: none; }
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.95); display: flex; flex-direction: column;
+            justify-content: center; align-items: center; text-align: center; z-index: 200; padding: 20px;
+        }
+        .overlay h1 { color: var(--accent); font-size: 48px; margin: 0; }
+        .btn-main {
+            background: var(--accent); color: #000; border: none; padding: 15px 40px;
+            font-size: 20px; font-weight: bold; border-radius: 50px; cursor: pointer; margin-top: 20px;
+        }
+        .hidden { display: none !important; }
+        .controls-hint {
+            position: absolute; bottom: 20px; width: 100%; text-align: center;
+            font-size: 12px; opacity: 0.6; pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                SCORE: <span id="score">0</span> | BEST: <span id="best">0</span>
+            </div>
+            <div>
+                <button class="mute-btn" id="muteBtn">🔊</button>
+                <button class="info-btn" id="infoBtn">?</button>
+            </div>
+        </header>
+
+        <canvas id="canvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>RYTHM RAIL HOP</h1>
+            <p>Switch lanes on the beat to catch sparks and survive!</p>
+            <button class="btn-main" id="startBtn">START ENGINE</button>
+            <p style="font-size: 14px; margin-top: 20px; color: #94a3b8;">Tap Left/Right sectors or use A/D keys to switch lanes.</p>
+        </div>
+
+        <div id="info-screen" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <ul style="text-align: left; line-height: 1.6; max-width: 300px;">
+                <li>Switch lanes to stay on path.</li>
+                <li>Collect <span style="color: var(--accent)">Yellow Sparks</span> for points.</li>
+                <li>Avoid <span style="color: #ef4444">Red Barriers</span>.</li>
+                <li>Speed increases with every successful beat!</li>
+            </ul>
+            <button class="btn-main" id="closeInfo">GOT IT</button>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 id="over-title">CRASHED!</h1>
+            <p id="final-score">Score: 0</p>
+            <button class="btn-main" id="restartBtn">RETRY</button>
+        </div>
+
+        <div class="controls-hint">L/R TAP • A/D KEYS • SPACEBAR</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const slug = 'rhythm-rail-hop';
+        
+        let state = 'START';
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        bestEl.innerText = best;
+
+        let lastTime = 0;
+        let lane = 1; // 0: Left, 1: Center, 2: Right
+        let lanesX = [];
+        let obstacles = [];
+        let particles = [];
+        let speed = 400;
+        let beatTimer = 0;
+        let beatInterval = 600; 
+        let audioCtx, masterGain;
+        let muted = false;
+
+        function initAudio() {
+            if (audioCtx) return;
+            audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            masterGain = audioCtx.createGain();
+            masterGain.connect(audioCtx.destination);
+        }
+
+        function playSound(freq, type, duration, vol) {
+            if (muted || !audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const g = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            g.gain.setValueAtTime(vol, audioCtx.currentTime);
+            g.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+            osc.connect(g);
+            g.connect(masterGain);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function resize() {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+            lanesX = [canvas.width * 0.25, canvas.width * 0.5, canvas.width * 0.75];
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function spawnObstacle() {
+            const types = ['SPARK', 'BARRIER', 'SPARK'];
+            const type = types[Math.floor(Math.random() * types.length)];
+            const l = Math.floor(Math.random() * 3);
+            obstacles.push({ x: lanesX[l], y: -50, lane: l, type });
+        }
+
+        function createExplosion(x, y, color) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1.0,
+                    color
+                });
+            }
+        }
+
+        function moveLane(dir) {
+            if (state !== 'PLAY') return;
+            lane = Math.max(0, Math.min(2, lane + dir));
+            playSound(200 + lane * 100, 'sine', 0.1, 0.1);
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'ArrowLeft' || e.key === 'a') moveLane(-1);
+            if (e.code === 'ArrowRight' || e.key === 'd') moveLane(1);
+            if (e.code === 'Space' && state !== 'PLAY') startGame();
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touchX = e.touches[0].clientX;
+            if (touchX < canvas.width / 2) moveLane(-1); else moveLane(1);
+        });
+
+        function startGame() {
+            initAudio();
+            state = 'PLAY';
+            score = 0;
+            speed = 450;
+            lane = 1;
+            obstacles = [];
+            particles = [];
+            beatTimer = 0;
+            scoreEl.innerText = score;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over').classList.add('hidden');
+        }
+
+        function gameOver() {
+            state = 'GAMEOVER';
+            playSound(100, 'sawtooth', 0.5, 0.2);
+            document.getElementById('game-over').classList.remove('hidden');
+            document.getElementById('final-score').innerText = `Score: ${score}`;
+            if (score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, best);
+                bestEl.innerText = best;
+            }
+        }
+
+        function update(dt) {
+            if (state !== 'PLAY') return;
+
+            beatTimer += dt * 1000;
+            if (beatTimer > beatInterval) {
+                beatTimer = 0;
+                spawnObstacle();
+                playSound(150, 'triangle', 0.05, 0.05);
+                speed += 2;
+                beatInterval = Math.max(300, beatInterval * 0.995);
+            }
+
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const o = obstacles[i];
+                o.y += speed * dt;
+                
+                // Player Y position is fixed near bottom
+                const py = canvas.height * 0.85;
+                if (Math.abs(o.y - py) < 30 && o.lane === lane) {
+                    if (o.type === 'SPARK') {
+                        score += 10;
+                        scoreEl.innerText = score;
+                        createExplosion(o.x, o.y, '#F59E0B');
+                        playSound(800, 'sine', 0.1, 0.1);
+                        obstacles.splice(i, 1);
+                    } else {
+                        createExplosion(o.x, o.y, '#ef4444');
+                        gameOver();
+                    }
+                }
+                else if (o.y > canvas.height + 50) {
+                    if (o.type === 'SPARK') score = Math.max(0, score - 5); // Penalty for miss
+                    obstacles.splice(i, 1);
+                }
+            }
+
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy;
+                p.life -= dt * 2;
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+        }
+
+        function draw() {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Rails
+            lanesX.forEach(x => {
+                ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            });
+
+            // Draw Beat Ripple
+            const rippleScale = beatTimer / beatInterval;
+            ctx.strokeStyle = `rgba(245, 158, 11, ${1 - rippleScale})`;
+            ctx.lineWidth = 2;
+            ctx.strokeRect(0, canvas.height * 0.85 - 20, canvas.width, 40);
+
+            // Obstacles
+            obstacles.forEach(o => {
+                ctx.shadowBlur = 10;
+                if (o.type === 'SPARK') {
+                    ctx.fillStyle = '#F59E0B';
+                    ctx.shadowColor = '#F59E0B';
+                    ctx.beginPath();
+                    ctx.arc(o.x, o.y, 12, 0, Math.PI * 2);
+                    ctx.fill();
+                } else {
+                    ctx.fillStyle = '#ef4444';
+                    ctx.shadowColor = '#ef4444';
+                    ctx.fillRect(o.x - 30, o.y - 10, 60, 20);
+                }
+                ctx.shadowBlur = 0;
+            });
+
+            // Player
+            const px = lanesX[lane];
+            const py = canvas.height * 0.85;
+            ctx.fillStyle = '#fff';
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#fff';
+            ctx.beginPath();
+            ctx.moveTo(px, py - 20);
+            ctx.lineTo(px - 15, py + 10);
+            ctx.lineTo(px + 15, py + 10);
+            ctx.closePath();
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Particles
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 4, 4);
+                ctx.globalAlpha = 1.0;
+            });
+        }
+
+        function loop(t) {
+            const dt = Math.min(0.1, (t - lastTime) / 1000);
+            lastTime = t;
+            update(dt);
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        document.getElementById('startBtn').onclick = startGame;
+        document.getElementById('restartBtn').onclick = startGame;
+        document.getElementById('infoBtn').onclick = () => document.getElementById('info-screen').classList.remove('hidden');
+        document.getElementById('closeInfo').onclick = () => document.getElementById('info-screen').classList.add('hidden');
+        document.getElementById('muteBtn').onclick = () => {
+            muted = !muted;
+            document.getElementById('muteBtn').innerText = muted ? '🔇' : '🔊';
+        };
+
+        requestAnimationFrame(loop);
+    </script>
+</body>
+</html>

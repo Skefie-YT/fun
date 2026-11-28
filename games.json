@@ -1198,5 +1198,13 @@
     "category": "Physics",
     "accent": "#E85D04",
     "addedAt": "2026-11-28T22:37:58Z"
+  },
+  {
+    "slug": "rhythm-rail-hop",
+    "title": "Rhythm Rail Hop",
+    "description": "Switch lanes in sync with the beat to catch sparks and hop over barriers in this high-energy rhythmic dash.",
+    "category": "Reflex",
+    "accent": "#F59E0B",
+    "addedAt": "2026-11-28T23:36:29Z"
   }
 ]
