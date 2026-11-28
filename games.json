@@ -1150,5 +1150,13 @@
     "category": "Puzzle",
     "accent": "#10B981",
     "addedAt": "2026-11-28T16:40:59Z"
+  },
+  {
+    "slug": "rhythm-pulse-snap",
+    "title": "Rhythm Pulse Snap",
+    "description": "Snap the expanding rings at the perfect moment to match the target beat and build your combo!",
+    "category": "Reflex",
+    "accent": "#10B981",
+    "addedAt": "2026-11-28T17:38:19Z"
   }
 ]
