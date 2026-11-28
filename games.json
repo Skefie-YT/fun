@@ -1110,5 +1110,13 @@
     "category": "Puzzle",
     "accent": "#14B8A6",
     "addedAt": "2026-11-28T10:46:25Z"
+  },
+  {
+    "slug": "vortex-dash",
+    "title": "Vortex Dash",
+    "description": "Weave through neon hazards, graze close to charge Overdrive, and phase-dash to survive!",
+    "category": "Arcade",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-11-28T11:41:44Z"
   }
 ]
