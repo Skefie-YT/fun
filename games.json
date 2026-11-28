@@ -1158,5 +1158,13 @@
     "category": "Reflex",
     "accent": "#10B981",
     "addedAt": "2026-11-28T17:38:19Z"
+  },
+  {
+    "slug": "tensor-tactics",
+    "title": "Tensor Tactics",
+    "description": "Rotate the tactical grid to shift data cores and align them with their matching terminals in this mind-bending logic puzzle.",
+    "category": "Puzzle",
+    "accent": "#10B981",
+    "addedAt": "2026-11-28T18:39:36Z"
   }
 ]

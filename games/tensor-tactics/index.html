@@ -1,0 +1,325 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tensor Tactics</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #10B981;
+            --bg: #0f172a;
+            --tile: #1e293b;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100dvh; background: var(--bg); color: var(--text); font-family: 'Inter', sans-serif; overflow: hidden; }
+        
+        #game-container { width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; position: relative; }
+
+        /* HUD */
+        .hud {
+            width: 100%; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center;
+            background: rgba(15, 23, 42, 0.8); z-index: 10; border-bottom: 1px solid rgba(255,255,255,0.1);
+        }
+        .back-btn { color: var(--text); text-decoration: none; font-weight: 600; border: 1px solid var(--text); padding: 5px 12px; border-radius: 6px; font-size: 0.9rem; }
+        .score-box { font-family: 'Orbitron', sans-serif; text-align: center; }
+        .score-val { color: var(--accent); font-weight: 700; }
+        .help-btn { background: none; border: 1px solid var(--text); color: var(--text); width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-family: 'Orbitron'; }
+
+        /* Canvas Area */
+        #game-wrapper { flex: 1; display: flex; align-items: center; justify-content: center; width: 100%; position: relative; }
+        canvas { max-width: 95%; max-height: 95%; box-shadow: 0 0 40px rgba(0,0,0,0.5); border-radius: 12px; touch-action: none; }
+
+        /* Overlays */
+        .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.95); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; padding: 20px; text-align: center; transition: opacity 0.3s; }
+        .hidden { display: none !important; opacity: 0; }
+        h1 { font-family: 'Orbitron', sans-serif; font-size: 2.5rem; color: var(--accent); margin-bottom: 0.5rem; }
+        p { max-width: 400px; line-height: 1.6; margin-bottom: 1.5rem; }
+        .btn-main { background: var(--accent); color: #fff; border: none; padding: 15px 40px; font-size: 1.2rem; font-family: 'Orbitron'; font-weight: 700; border-radius: 8px; cursor: pointer; transition: transform 0.2s; }
+        .btn-main:active { transform: scale(0.95); }
+
+        .controls-hint { position: absolute; bottom: 30px; font-size: 0.8rem; opacity: 0.6; display: flex; gap: 15px; }
+        .control-key { border: 1px solid #fff; padding: 2px 6px; border-radius: 4px; }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <header class="hud">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="score-box">
+                <div>LEVEL <span id="level-val" class="score-val">1</span></div>
+                <div style="font-size: 0.7rem">BEST: <span id="best-val">1</span></div>
+            </div>
+            <button class="help-btn" id="help-trigger">?</button>
+        </header>
+
+        <div id="game-wrapper">
+            <canvas id="canvas"></canvas>
+        </div>
+
+        <!-- Overlays -->
+        <div id="start-overlay" class="overlay">
+            <h1>TENSOR TACTICS</h1>
+            <p>Gravity-shift data cores onto their matching terminals. Use arrows or drag to rotate the entire grid.</p>
+            <button class="btn-main" onclick="startGame()">INITIALIZE</button>
+            <div class="controls-hint">
+                <span><span class="control-key">WASD</span> / <span class="control-key">&larr;&uarr;&rarr;&darr;</span> Keys</span>
+                <span><span class="control-key">Swipe</span> or <span class="control-key">Drag</span></span>
+            </div>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>1. Shift the grid to move all cores simultaneously.<br>2. Reach the terminals (matching colors).<br>3. Barriers block movement.<br>4. Complete levels in as few moves as possible.</p>
+            <button class="btn-main" onclick="toggleHelp()">RESUME</button>
+        </div>
+
+        <div id="win-overlay" class="overlay hidden">
+            <h1 id="win-title">SYSTEM SYNCED</h1>
+            <p id="win-msg">Next sector unlocking...</p>
+            <button class="btn-main" onclick="nextLevel()">CONTINUE</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const levelVal = document.getElementById('level-val');
+        const bestVal = document.getElementById('best-val');
+        
+        let state = {
+            level: 1,
+            gridSize: 6,
+            cores: [],
+            walls: [],
+            terminals: [],
+            isAnimating: false,
+            best: localStorage.getItem('fun_arcade_highscore_tensor-tactics') || 1
+        };
+
+        const COLORS = {
+            bg: '#0f172a',
+            tile: '#1e293b',
+            accent: '#10B981',
+            red: '#ef4444',
+            blue: '#3b82f6',
+            yellow: '#f59e0b',
+            wall: '#475569'
+        };
+
+        function init() {
+            bestVal.innerText = state.best;
+            resize();
+            window.addEventListener('resize', resize);
+            document.getElementById('help-trigger').addEventListener('click', toggleHelp);
+            setupInput();
+            generateLevel();
+            draw();
+        }
+
+        function resize() {
+            const size = Math.min(window.innerWidth * 0.9, window.innerHeight * 0.7, 500);
+            canvas.width = size * window.devicePixelRatio;
+            canvas.height = size * window.devicePixelRatio;
+            canvas.style.width = size + 'px';
+            canvas.style.height = size + 'px';
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+            draw();
+        }
+
+        function generateLevel() {
+            state.cores = [];
+            state.walls = [];
+            state.terminals = [];
+            state.gridSize = 4 + Math.min(Math.floor(state.level / 3), 4);
+            
+            // Fixed randomness seed based on level
+            let seed = state.level * 12345;
+            const random = () => { seed = (seed * 16807) % 2147483647; return (seed - 1) / 2147483646; };
+
+            const types = [COLORS.accent, COLORS.blue, COLORS.yellow];
+            const coreCount = 1 + Math.floor(state.level / 5);
+            
+            for(let i=0; i < coreCount; i++) {
+                const type = types[i % 3];
+                state.cores.push({ x: Math.floor(random()*state.gridSize), y: Math.floor(random()*state.gridSize), color: type, targetX: null, targetY: null });
+                state.terminals.push({ x: Math.floor(random()*state.gridSize), y: Math.floor(random()*state.gridSize), color: type });
+            }
+
+            // Ensure uniqueness or at least non-overlap of start and end for basic levels
+            for(let i=0; i < state.gridSize; i++) {
+                if(random() < 0.2) state.walls.push({ x: Math.floor(random()*state.gridSize), y: Math.floor(random()*state.gridSize) });
+            }
+        }
+
+        function setupInput() {
+            let startX, startY;
+            canvas.addEventListener('touchstart', e => {
+                startX = e.touches[0].clientX;
+                startY = e.touches[0].clientY;
+            });
+            canvas.addEventListener('touchend', e => {
+                const dx = e.changedTouches[0].clientX - startX;
+                const dy = e.changedTouches[0].clientY - startY;
+                handleMove(dx, dy);
+            });
+            window.addEventListener('keydown', e => {
+                if(e.key === 'ArrowUp' || e.key === 'w') handleMove(0, -100);
+                if(e.key === 'ArrowDown' || e.key === 's') handleMove(0, 100);
+                if(e.key === 'ArrowLeft' || e.key === 'a') handleMove(-100, 0);
+                if(e.key === 'ArrowRight' || e.key === 'd') handleMove(100, 0);
+            });
+        }
+
+        function handleMove(dx, dy) {
+            if(state.isAnimating || document.getElementById('start-overlay').offsetParent) return;
+            
+            let dir = { x: 0, y: 0 };
+            if (Math.abs(dx) > Math.abs(dy)) dir.x = dx > 0 ? 1 : -1;
+            else dir.y = dy > 0 ? 1 : -1;
+
+            moveCores(dir);
+        }
+
+        function moveCores(dir) {
+            state.isAnimating = true;
+            let moved = false;
+            
+            // Sort cores based on direction to prevent them blocking each other unfairly
+            const sortedCores = [...state.cores].sort((a,b) => {
+                if(dir.x === 1) return b.x - a.x;
+                if(dir.x === -1) return a.x - b.x;
+                if(dir.y === 1) return b.y - a.y;
+                return a.y - b.y;
+            });
+
+            sortedCores.forEach(core => {
+                let nextX = core.x;
+                let nextY = core.y;
+                
+                while(true) {
+                    const tx = nextX + dir.x;
+                    const ty = nextY + dir.y;
+                    
+                    if(tx < 0 || tx >= state.gridSize || ty < 0 || ty >= state.gridSize) break;
+                    if(state.walls.some(w => w.x === tx && w.y === ty)) break;
+                    if(state.cores.some(c => c.x === tx && c.y === ty)) break;
+                    
+                    nextX = tx;
+                    nextY = ty;
+                    moved = true;
+                }
+                core.x = nextX;
+                core.y = nextY;
+            });
+
+            if(moved) beep();
+            checkWin();
+            setTimeout(() => { state.isAnimating = false; draw(); }, 150);
+            draw();
+        }
+
+        function checkWin() {
+            const allSynced = state.cores.every(core => 
+                state.terminals.some(t => t.x === core.x && t.y === core.y && t.color === core.color)
+            );
+            if(allSynced) {
+                setTimeout(() => {
+                    document.getElementById('win-overlay').classList.remove('hidden');
+                    state.level++;
+                    if(state.level > state.best) {
+                        state.best = state.level;
+                        localStorage.setItem('fun_arcade_highscore_tensor-tactics', state.best);
+                        bestVal.innerText = state.best;
+                    }
+                }, 300);
+            }
+        }
+
+        function draw() {
+            const cw = canvas.width / window.devicePixelRatio;
+            const tileSize = cw / state.gridSize;
+            ctx.clearRect(0,0,cw,cw);
+
+            // Draw Grid
+            for(let x=0; x<state.gridSize; x++) {
+                for(let y=0; y<state.gridSize; y++) {
+                    ctx.fillStyle = COLORS.tile;
+                    ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+                    ctx.fillRect(x*tileSize + 2, y*tileSize + 2, tileSize - 4, tileSize - 4);
+                    ctx.strokeRect(x*tileSize, y*tileSize, tileSize, tileSize);
+                }
+            }
+
+            // Draw Walls
+            state.walls.forEach(w => {
+                ctx.fillStyle = COLORS.wall;
+                ctx.beginPath();
+                ctx.roundRect(w.x*tileSize + 8, w.y*tileSize + 8, tileSize - 16, tileSize - 16, 4);
+                ctx.fill();
+            });
+
+            // Draw Terminals (Targets)
+            state.terminals.forEach(t => {
+                ctx.strokeStyle = t.color;
+                ctx.lineWidth = 3;
+                ctx.setLineDash([5, 5]);
+                ctx.strokeRect(t.x*tileSize + 10, t.y*tileSize + 10, tileSize - 20, tileSize - 20);
+                ctx.setLineDash([]);
+            });
+
+            // Draw Cores
+            state.cores.forEach(c => {
+                ctx.fillStyle = c.color;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = c.color;
+                ctx.beginPath();
+                ctx.arc(c.x*tileSize + tileSize/2, c.y*tileSize + tileSize/2, tileSize/3, 0, Math.PI*2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            });
+        }
+
+        function startGame() {
+            document.getElementById('start-overlay').classList.add('hidden');
+            levelVal.innerText = state.level;
+            init();
+        }
+
+        function nextLevel() {
+            document.getElementById('win-overlay').classList.add('hidden');
+            levelVal.innerText = state.level;
+            generateLevel();
+            draw();
+        }
+
+        function toggleHelp() {
+            document.getElementById('help-overlay').classList.toggle('hidden');
+        }
+
+        // Audio
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function beep() {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(200, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(50, audioCtx.currentTime + 0.1);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.1);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.1);
+        }
+
+        window.onload = () => {
+            bestVal.innerText = state.best;
+            resize();
+            draw();
+        };
+    </script>
+</body>
+</html>
