@@ -1174,5 +1174,13 @@
     "category": "Arcade",
     "accent": "#0EA5E9",
     "addedAt": "2026-11-28T19:45:37Z"
+  },
+  {
+    "slug": "cinder-vault",
+    "title": "Cinder Vault",
+    "description": "Tap or press Space on golden timing pads to vault across chasms, build combos, and survive the accelerating speed!",
+    "category": "Reflex",
+    "accent": "#F59E0B",
+    "addedAt": "2026-11-28T20:40:06Z"
   }
 ]
