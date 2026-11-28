@@ -1,0 +1,864 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Neural Sync Duel — Fun Arcade</title>
+<style>
+  :root {
+    --bg: #050a14;
+    --surface: #0c1526;
+    --surface-2: #132038;
+    --accent: #0EA5E9;
+    --accent-glow: rgba(14, 165, 233, 0.45);
+    --rival: #F43F5E;
+    --rival-glow: rgba(244, 63, 94, 0.45);
+    --success: #10B981;
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Oxygen, sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+  /* Top Bar */
+  .topbar {
+    height: 54px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(12, 21, 38, 0.9);
+    border-bottom: 1px solid rgba(14, 165, 233, 0.2);
+    z-index: 20;
+    flex-shrink: 0;
+  }
+  .back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    color: var(--text);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: var(--surface-2);
+    border: 1px solid rgba(255,255,255,0.1);
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .back-btn:hover {
+    background: rgba(14, 165, 233, 0.2);
+    border-color: var(--accent);
+  }
+  .hud-stats {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .stat-box {
+    text-align: center;
+    line-height: 1.15;
+  }
+  .stat-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .stat-val {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--accent);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-val.best {
+    color: #FBBF24;
+  }
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.12);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+  }
+  .icon-btn:hover {
+    border-color: var(--accent);
+    background: rgba(14, 165, 233, 0.2);
+  }
+
+  /* Main Arena */
+  .arena {
+    flex: 1;
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px 14px;
+    overflow: hidden;
+  }
+  canvas#fxCanvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 5;
+  }
+
+  /* Duel Status Bars */
+  .duel-bars {
+    width: 100%;
+    max-width: 440px;
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    align-items: center;
+    gap: 10px;
+    z-index: 2;
+  }
+  .fighter {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .fighter.rival { align-items: flex-end; }
+  .fighter-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .fighter.player .fighter-head { color: var(--accent); }
+  .fighter.rival .fighter-head { color: var(--rival); }
+  .hp-track {
+    width: 100%;
+    height: 10px;
+    background: rgba(255,255,255,0.08);
+    border-radius: 99px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .hp-fill {
+    height: 100%;
+    width: 100%;
+    border-radius: 99px;
+    transition: width 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .hp-fill.player {
+    background: linear-gradient(90deg, #0284C7, #38BDF8);
+    box-shadow: 0 0 10px var(--accent-glow);
+  }
+  .hp-fill.rival {
+    background: linear-gradient(90deg, #FB7185, #E11D48);
+    box-shadow: 0 0 10px var(--rival-glow);
+    margin-left: auto;
+  }
+  .round-badge {
+    background: var(--surface-2);
+    border: 1px solid rgba(14, 165, 233, 0.35);
+    padding: 4px 10px;
+    border-radius: 99px;
+    font-size: 11px;
+    font-weight: 800;
+    color: var(--text);
+    letter-spacing: 0.05em;
+    white-space: nowrap;
+  }
+
+  /* Phase & Timer Banner */
+  .status-area {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    max-width: 440px;
+    z-index: 2;
+  }
+  .phase-text {
+    font-size: 14px;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--muted);
+    min-height: 20px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .phase-text.watch { color: var(--rival); }
+  .phase-text.sync { color: var(--accent); }
+  .phase-text.win { color: var(--success); }
+  .timer-track {
+    width: 100%;
+    height: 6px;
+    background: rgba(255,255,255,0.07);
+    border-radius: 99px;
+    overflow: hidden;
+  }
+  .timer-fill {
+    height: 100%;
+    width: 100%;
+    background: var(--accent);
+    border-radius: 99px;
+    transform-origin: left;
+    transition: background 0.2s;
+  }
+
+  /* Grid Container */
+  .grid-wrap {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1;
+    width: 100%;
+    max-width: 400px;
+    max-height: 400px;
+    margin: 6px 0;
+    z-index: 2;
+  }
+  .node-grid {
+    display: grid;
+    gap: 10px;
+    width: min(76vw, 360px);
+    height: min(76vw, 360px);
+    max-width: 100%;
+    max-height: 100%;
+  }
+  .node-btn {
+    position: relative;
+    border-radius: 14px;
+    background: var(--surface);
+    border: 2px solid rgba(14, 165, 233, 0.22);
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.08s ease, background 0.12s ease, border-color 0.12s ease, box-shadow 0.12s ease;
+    overflow: hidden;
+  }
+  .node-btn::before {
+    content: '';
+    width: 28%;
+    height: 28%;
+    border-radius: 50%;
+    background: rgba(14, 165, 233, 0.25);
+    transition: transform 0.15s, background 0.15s;
+  }
+  .node-btn:active {
+    transform: scale(0.94);
+  }
+  .node-btn.ai-active {
+    background: rgba(244, 63, 94, 0.25);
+    border-color: var(--rival);
+    box-shadow: 0 0 22px var(--rival-glow), inset 0 0 12px rgba(244, 63, 94, 0.35);
+    transform: scale(1.04);
+  }
+  .node-btn.ai-active::before {
+    background: var(--rival);
+    transform: scale(1.6);
+  }
+  .node-btn.player-active {
+    background: rgba(14, 165, 233, 0.28);
+    border-color: var(--accent);
+    box-shadow: 0 0 22px var(--accent-glow), inset 0 0 12px rgba(14, 165, 233, 0.4);
+    transform: scale(1.04);
+  }
+  .node-btn.player-active::before {
+    background: #38BDF8;
+    transform: scale(1.6);
+  }
+  .node-btn.error-flash {
+    background: rgba(244, 63, 94, 0.45);
+    border-color: #FB7185;
+    animation: shake 0.3s ease;
+  }
+  .node-num {
+    position: absolute;
+    bottom: 5px;
+    right: 7px;
+    font-size: 10px;
+    font-weight: 700;
+    color: rgba(255,255,255,0.2);
+    pointer-events: none;
+  }
+
+  /* Bottom Hint */
+  .controls-hint {
+    font-size: 12px;
+    color: var(--muted);
+    text-align: center;
+    z-index: 2;
+  }
+  .combo-pill {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 99px;
+    background: rgba(16, 185, 129, 0.15);
+    border: 1px solid rgba(16, 185, 129, 0.4);
+    color: var(--success);
+    font-weight: 700;
+    font-size: 11px;
+    margin-left: 6px;
+  }
+
+  /* Overlays */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 10, 20, 0.86);
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 50;
+    opacity: 1;
+    transition: opacity 0.2s ease;
+  }
+  .overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .modal {
+    width: 100%;
+    max-width: 380px;
+    background: var(--surface);
+    border: 1px solid rgba(14, 165, 233, 0.35);
+    border-radius: 18px;
+    padding: 24px;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.6), 0 0 30px rgba(14, 165, 233, 0.15);
+  }
+  .modal h1 {
+    font-size: 24px;
+    font-weight: 800;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, #38BDF8, #0EA5E9);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .modal p {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--muted);
+    margin-bottom: 18px;
+  }
+  .primary-btn {
+    width: 100%;
+    padding: 13px 20px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, #0EA5E9, #0284C7);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(14, 165, 233, 0.4);
+    transition: transform 0.12s, filter 0.12s;
+  }
+  .primary-btn:hover {
+    filter: brightness(1.1);
+  }
+  .primary-btn:active {
+    transform: scale(0.97);
+  }
+  .rules-list {
+    text-align: left;
+    font-size: 13px;
+    color: var(--muted);
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    margin-bottom: 18px;
+    background: rgba(0,0,0,0.25);
+    padding: 12px;
+    border-radius: 10px;
+  }
+  .rules-list li {
+    margin-left: 16px;
+    line-height: 1.4;
+  }
+  .rules-list strong { color: var(--text); }
+  .score-summary {
+    display: flex;
+    justify-content: space-around;
+    margin-bottom: 18px;
+    padding: 12px;
+    background: rgba(0,0,0,0.25);
+    border-radius: 12px;
+  }
+  .score-summary div span {
+    display: block;
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .score-summary div strong {
+    font-size: 22px;
+    color: var(--accent);
+  }
+
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    75% { transform: translateX(5px); }
+  }
+  .shake-screen {
+    animation: shake 0.3s ease;
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="../../" class="back-btn">← Back</a>
+    <div class="hud-stats">
+      <div class="stat-box">
+        <div class="stat-label">Score</div>
+        <div class="stat-val" id="scoreVal">0</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Best</div>
+        <div class="stat-val best" id="bestVal">0</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="muteBtn" title="Toggle Sound">🔊</button>
+      <button class="icon-btn" id="helpBtn" title="How to Play">?</button>
+    </div>
+  </header>
+
+  <main class="arena" id="arena">
+    <canvas id="fxCanvas"></canvas>
+
+    <div class="duel-bars">
+      <div class="fighter player">
+        <div class="fighter-head">YOU <span id="playerHpText">100%</span></div>
+        <div class="hp-track"><div class="hp-fill player" id="playerHpBar"></div></div>
+      </div>
+      <div class="round-badge" id="roundBadge">LVL 1</div>
+      <div class="fighter rival">
+        <div class="fighter-head"><span id="rivalHpText">100%</span> SYNAPSE-9</div>
+        <div class="hp-track"><div class="hp-fill rival" id="rivalHpBar"></div></div>
+      </div>
+    </div>
+
+    <div class="status-area">
+      <div class="phase-text" id="phaseText">INITIALIZING...</div>
+      <div class="timer-track"><div class="timer-fill" id="timerFill"></div></div>
+    </div>
+
+    <div class="grid-wrap">
+      <div class="node-grid" id="nodeGrid"></div>
+    </div>
+
+    <div class="controls-hint">
+      Tap or click nodes in order <span class="combo-pill" id="comboPill">x1 SYNC</span>
+    </div>
+  </main>
+
+  <!-- Start Overlay -->
+  <div class="overlay" id="startOverlay">
+    <div class="modal">
+      <h1>Neural Sync Duel</h1>
+      <p>Outsmart the rogue AI <strong>SYNAPSE-9</strong>! Memorize its glowing node sequence and repeat it faster than the rival timer to shatter its firewall.</p>
+      <button class="primary-btn" id="startBtn">Start Duel</button>
+    </div>
+  </div>
+
+  <!-- How to Play Overlay -->
+  <div class="overlay hidden" id="helpOverlay">
+    <div class="modal">
+      <h1>How to Play</h1>
+      <ul class="rules-list">
+        <li><strong>Watch:</strong> SYNAPSE-9 flashes a sequence of nodes on the grid.</li>
+        <li><strong>Sync:</strong> Tap or click the exact same nodes in order before the timer bar runs out.</li>
+        <li><strong>Duel:</strong> Fast, accurate sequences deal bonus damage to the AI. Mistakes or timeouts damage your shield!</li>
+        <li><strong>Scale:</strong> Defeat each AI firewall to advance to larger grids and higher multipliers.</li>
+      </ul>
+      <button class="primary-btn" id="closeHelpBtn">Got It</button>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div class="overlay hidden" id="gameOverOverlay">
+    <div class="modal">
+      <h1 id="endTitle">Link Severed</h1>
+      <p id="endDesc">SYNAPSE-9 overwhelmed your neural shield.</p>
+      <div class="score-summary">
+        <div><span>Final Score</span><strong id="finalScore">0</strong></div>
+        <div><span>Best Score</span><strong id="finalBest">0</strong></div>
+      </div>
+      <button class="primary-btn" id="retryBtn">Play Again</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const SLUG = 'neural-sync-duel';
+  const STORAGE_KEY = 'fun_arcade_highscore_' + SLUG;
+
+  // DOM Elements
+  const arena = document.getElementById('arena');
+  const canvas = document.getElementById('fxCanvas');
+  const ctx = canvas.getContext('2d');
+  const nodeGrid = document.getElementById('nodeGrid');
+  const scoreVal = document.getElementById('scoreVal');
+  const bestVal = document.getElementById('bestVal');
+  const playerHpBar = document.getElementById('playerHpBar');
+  const rivalHpBar = document.getElementById('rivalHpBar');
+  const playerHpText = document.getElementById('playerHpText');
+  const rivalHpText = document.getElementById('rivalHpText');
+  const roundBadge = document.getElementById('roundBadge');
+  const phaseText = document.getElementById('phaseText');
+  const timerFill = document.getElementById('timerFill');
+  const comboPill = document.getElementById('comboPill');
+
+  const startOverlay = document.getElementById('startOverlay');
+  const helpOverlay = document.getElementById('helpOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const startBtn = document.getElementById('startBtn');
+  const retryBtn = document.getElementById('retryBtn');
+  const helpBtn = document.getElementById('helpBtn');
+  const closeHelpBtn = document.getElementById('closeHelpBtn');
+  const muteBtn = document.getElementById('muteBtn');
+  const finalScore = document.getElementById('finalScore');
+  const finalBest = document.getElementById('finalBest');
+
+  // Audio Context (Web Audio API Synth)
+  let audioCtx = null;
+  let muted = false;
+  const PENTATONIC = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00, 1046.50, 1174.66, 1318.51, 1567.98, 1760.00, 2093.00];
+
+  function initAudio() {
+    if (!audioCtx) { 
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playTone(freq, duration = 0.14, type = 'sine', vol = 0.14) {
+    if (muted || !audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  }
+
+  function playErrorSound() {
+    playTone(130, 0.28, 'sawtooth', 0.16);
+    setTimeout(() => playTone(98, 0.3, 'sawtooth', 0.14), 80);
+  }
+
+  function playWinRoundSound() {
+    playTone(523.25, 0.12, 'triangle', 0.15);
+    setTimeout(() => playTone(659.25, 0.12, 'triangle', 0.15), 70);
+    setTimeout(() => playTone(783.99, 0.22, 'triangle', 0.16), 140);
+  }
+
+  // Particles
+  let particles = [];
+  function resizeCanvas() {
+    const rect = arena.getBoundingClientRect();
+    canvas.width = rect.width;
+    canvas.height = rect.height;
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function spawnParticles(el, color, count = 14) {
+    const rect = el.getBoundingClientRect();
+    const arenaRect = arena.getBoundingClientRect();
+    const cx = rect.left - arenaRect.left + rect.width / 2;
+    const cy = rect.top - arenaRect.top + rect.height / 2;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const speed = 1.5 + Math.random() * 3.8;
+      particles.push({
+        x: cx, y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1,
+        decay: 0.025 + Math.random() * 0.02,
+        size: 2.5 + Math.random() * 3,
+        color
+      });
+    }
+  }
+
+  function updateParticles() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx *= 0.96;
+      p.vy *= 0.96;
+      p.life -= p.decay;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // Game State
+  let score = 0;
+  let bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10);
+  bestVal.textContent = bestScore;
+
+  let level = 1;
+  let gridSize = 3;
+  let playerHp = 100;
+  let rivalHp = 100;
+  let combo = 1;
+  let sequence = [];
+  let playerIndex = 0;
+  let phase = 'IDLE'; // IDLE, WATCH, SYNC, TRANSITION, OVER
+  let timerMax = 5000;
+  let timerLeft = 5000;
+  let lastTime = 0;
+  let nodeElements = [];
+
+  function buildGrid(size) {
+    gridSize = size;
+    nodeGrid.innerHTML = '';
+    nodeGrid.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
+    nodeGrid.style.gridTemplateRows = `repeat(${size}, 1fr)`;
+    nodeElements = [];
+    const total = size * size;
+    for (let i = 0; i < total; i++) {
+      const btn = document.createElement('button');
+      btn.className = 'node-btn';
+      btn.dataset.idx = i;
+      btn.innerHTML = `<span class="node-num">${i + 1}</span>`;
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        handleNodeTap(i);
+      });
+      nodeGrid.appendChild(btn);
+      nodeElements.push(btn);
+    }
+  }
+
+  function updateHUD() {
+    scoreVal.textContent = score;
+    if (score > bestScore) {
+      bestScore = score;
+      bestVal.textContent = bestScore;
+      localStorage.setItem(STORAGE_KEY, bestScore);
+    }
+    playerHpBar.style.width = Math.max(0, playerHp) + '%';
+    rivalHpBar.style.width = Math.max(0, rivalHp) + '%';
+    playerHpText.textContent = Math.max(0, Math.round(playerHp)) + '%';
+    rivalHpText.textContent = Math.max(0, Math.round(rivalHp)) + '%';
+    roundBadge.textContent = `LVL ${level}`;
+    comboPill.textContent = `x${combo} SYNC`;
+  }
+
+  function startGame() {
+    initAudio();
+    score = 0;
+    level = 1;
+    playerHp = 100;
+    rivalHp = 100;
+    combo = 1;
+    buildGrid(3);
+    updateHUD();
+    startOverlay.classList.add('hidden');
+    gameOverOverlay.classList.add('hidden');
+    startRound();
+  }
+
+  function startRound() {
+    if (phase === 'OVER') return;
+    const targetSize = level >= 3 ? 4 : 3;
+    if (targetSize !== gridSize) buildGrid(targetSize);
+
+    const seqLen = Math.min(3 + Math.floor(level * 0.8), 9);
+    const totalNodes = gridSize * gridSize;
+    sequence = [];
+    for (let i = 0; i < seqLen; i++) {
+      sequence.push(Math.floor(Math.random() * totalNodes));
+    }
+    playerIndex = 0;
+    phase = 'WATCH';
+    phaseText.className = 'phase-text watch';
+    phaseText.textContent = 'SYNAPSE-9 TRANSMITTING...';
+    timerFill.style.width = '100%';
+    timerFill.style.background = 'var(--rival)';
+
+    playSequence();
+  }
+
+  function playSequence() {
+    const stepDelay = Math.max(260, 520 - level * 28);
+    const flashDur = Math.max(180, stepDelay * 0.65);
+
+    sequence.forEach((nodeIdx, i) => {
+      setTimeout(() => {
+        if (phase !== 'WATCH') return;
+        const el = nodeElements[nodeIdx];
+        el.classList.add('ai-active');
+        playTone(PENTATONIC[nodeIdx % PENTATONIC.length], 0.16, 'sine', 0.14);
+        spawnParticles(el, '#F43F5E', 8);
+        setTimeout(() => el.classList.remove('ai-active'), flashDur);
+      }, 450 + i * stepDelay);
+    });
+
+    const totalPlayTime = 450 + sequence.length * stepDelay + 150;
+    setTimeout(() => {
+      if (phase !== 'WATCH') return;
+      phase = 'SYNC';
+      phaseText.className = 'phase-text sync';
+      phaseText.textContent = 'YOUR TURN — SYNC NOW!';
+      timerMax = Math.max(2600, 3200 + sequence.length * 650 - level * 150);
+      timerLeft = timerMax;
+      timerFill.style.background = 'var(--accent)';
+    }, totalPlayTime);
+  }
+
+  function handleNodeTap(idx) {
+    if (phase !== 'SYNC') return;
+    initAudio();
+    const el = nodeElements[idx];
+
+    if (idx === sequence[playerIndex]) {
+      el.classList.add('player-active');
+      playTone(PENTATONIC[idx % PENTATONIC.length], 0.14, 'triangle', 0.16);
+      spawnParticles(el, '#0EA5E9', 12);
+      setTimeout(() => el.classList.remove('player-active'), 180);
+
+      playerIndex++;
+      if (playerIndex >= sequence.length) {
+        // Round Won!
+        phase = 'TRANSITION';
+        const speedRatio = Math.max(0, timerLeft / timerMax);
+        const dmg = Math.round(28 + speedRatio * 22);
+        const pts = Math.round((100 + speedRatio * 120) * combo);
+        score += pts;
+        rivalHp -= dmg;
+        combo = Math.min(8, combo + 1);
+        playWinRoundSound();
+
+        phaseText.className = 'phase-text win';
+        phaseText.textContent = `SYNCED! +${pts} PTS`;
+
+        if (rivalHp <= 0) {
+          // Level Up!
+          level++;
+          rivalHp = 100;
+          playerHp = Math.min(100, playerHp + 20);
+          phaseText.textContent = `FIREWALL SHATTERED! LVL ${level}`;
+        }
+        updateHUD();
+        setTimeout(startRound, 850);
+      }
+    } else {
+      // Mistake!
+      phase = 'TRANSITION';
+      el.classList.add('error-flash');
+      setTimeout(() => el.classList.remove('error-flash'), 350);
+      triggerDamage(25, 'MISMATCH! -25% SHIELD');
+    }
+  }
+
+  function triggerDamage(amount, msg) {
+    playErrorSound();
+    arena.classList.add('shake-screen');
+    setTimeout(() => arena.classList.remove('shake-screen'), 300);
+    playerHp -= amount;
+    combo = 1;
+    phaseText.className = 'phase-text watch';
+    phaseText.textContent = msg;
+    updateHUD();
+
+    if (playerHp <= 0) {
+      phase = 'OVER';
+      finalScore.textContent = score;
+      finalBest.textContent = bestScore;
+      setTimeout(() => gameOverOverlay.classList.remove('hidden'), 500);
+    } else {
+      setTimeout(startRound, 950);
+    }
+  }
+
+  // Main Loop
+  function loop(ts) {
+    const dt = ts - lastTime;
+    lastTime = ts;
+
+    if (phase === 'SYNC') {
+      timerLeft -= dt;
+      const pct = Math.max(0, timerLeft / timerMax);
+      timerFill.style.width = (pct * 100) + '%';
+      if (pct < 0.3) timerFill.style.background = 'var(--rival)';
+      if (timerLeft <= 0) {
+        phase = 'TRANSITION';
+        triggerDamage(30, 'TIME OUT! -30% SHIELD');
+      }
+    }
+
+    updateParticles();
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame((ts) => { lastTime = ts; loop(ts); });
+
+  // UI Listeners
+  startBtn.addEventListener('click', startGame);
+  retryBtn.addEventListener('click', startGame);
+  helpBtn.addEventListener('click', () => helpOverlay.classList.remove('hidden'));
+  closeHelpBtn.addEventListener('click', () => helpOverlay.classList.add('hidden'));
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+  });
+})();
+</script>
+</body>
+</html>

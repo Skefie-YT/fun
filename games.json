@@ -1166,5 +1166,13 @@
     "category": "Puzzle",
     "accent": "#10B981",
     "addedAt": "2026-11-28T18:39:36Z"
+  },
+  {
+    "slug": "neural-sync-duel",
+    "title": "Neural Sync Duel",
+    "description": "Memorize the AI's glowing node sequence and repeat it faster than the rival timer to shatter its firewall!",
+    "category": "Arcade",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-11-28T19:45:37Z"
   }
 ]
