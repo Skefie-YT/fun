@@ -1,0 +1,328 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pivot Pulse Balance</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0a0a12;
+            --text: #ffffff;
+        }
+        * { box-sizing: border-box; touch-action: none; }
+        body {
+            margin: 0; padding: 0; background: var(--bg);
+            color: var(--text); font-family: 'Orbitron', sans-serif;
+            overflow: hidden; height: 100dvh;
+        }
+        #game-container {
+            position: relative; width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+        }
+        .hud {
+            position: absolute; top: 0; left: 0; width: 100%; padding: 15px 20px;
+            display: flex; justify-content: space-between; align-items: center; z-index: 10;
+            pointer-events: none;
+        }
+        .hud-item { pointer-events: auto; background: rgba(0,0,0,0.5); padding: 5px 12px; border-radius: 4px; }
+        .back-btn { color: #fff; text-decoration: none; font-weight: bold; border: 1px solid var(--accent); padding: 4px 10px; border-radius: 4px; }
+        .help-btn { cursor: pointer; border: 1px solid var(--accent); border-radius: 50%; width: 30px; height: 30px; display: flex; align-items: center; justify-content: center; }
+        
+        canvas { width: 100%; height: 100%; display: block; background: #0c0c16; }
+
+        .overlay {
+            position: absolute; inset: 0; background: rgba(0,0,0,0.85);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 20px; text-align: center; z-index: 100;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin: 0 0 15px 0; }
+        .btn { 
+            background: var(--accent); color: white; border: none; padding: 12px 30px; 
+            font-family: 'Orbitron'; font-size: 1.1rem; cursor: pointer; border-radius: 4px; margin-top: 20px; 
+        }
+        .controls-hint { position: absolute; bottom: 20px; font-size: 0.8rem; opacity: 0.7; }
+        #how-to-content { max-width: 400px; line-height: 1.6; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div class="hud">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="hud-item">Score: <span id="score">0</span></div>
+            <div class="hud-item">Best: <span id="best">0</span></div>
+            <div class="help-btn" onclick="toggleHelp()">?</div>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>PIVOT PULSE</h1>
+            <p>Stack the neon blocks on the pivot beam.<br>Keep the balance to avoid a total collapse!</p>
+            <button class="btn" onclick="startGame()">INITIALIZE</button>
+            <div class="controls-hint">Tap or Click to drop blocks</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 style="color: #ff3e3e">SYSTEM FAILURE</h1>
+            <p>The beam has tipped. Tower height reached.</p>
+            <p>Final Score: <span id="final-score">0</span></p>
+            <button class="btn" onclick="startGame()">RETRY</button>
+        </div>
+
+        <div id="how-to-overlay" class="overlay hidden" onclick="toggleHelp()">
+            <h1>HOW TO PLAY</h1>
+            <div id="how-to-content">
+                <p>1. A shape moves horizontally at the top.</p>
+                <p>2. Tap to drop it onto the central pivot beam.</p>
+                <p>3. Balance weights on both sides. If the beam hits the ground, it's Game Over.</p>
+                <p>4. The pulse waves periodically push the beam—stay centered!</p>
+            </div>
+            <p style="font-size: 0.8rem; margin-top: 20px;">Click anywhere to close</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const finalScoreEl = document.getElementById('final-score');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over');
+
+        const slug = 'pivot-pulse-balance';
+        let score = 0;
+        let highscore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        bestEl.innerText = highscore;
+
+        let gameState = 'START'; // START, PLAYING, GAMEOVER
+        let lastTime = 0;
+
+        // Physics Constants
+        const GRAVITY = 0.25;
+        const FRICTION = 0.98;
+        
+        let pivot = { x: 0, y: 0, angle: 0, angleV: 0, length: 300, width: 10 };
+        let blocks = [];
+        let currentBlock = { x: 0, y: 50, w: 40, h: 40, speed: 3 };
+        let pulseTimer = 0;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            pivot.x = canvas.width / 2;
+            pivot.y = canvas.height * 0.75;
+            pivot.length = Math.min(canvas.width * 0.8, 400);
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function startGame() {
+            score = 0;
+            scoreEl.innerText = score;
+            blocks = [];
+            pivot.angle = 0;
+            pivot.angleV = 0;
+            gameState = 'PLAYING';
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            spawnBlock();
+        }
+
+        function spawnBlock() {
+            const size = 30 + Math.random() * 20;
+            currentBlock = {
+                x: 50,
+                y: 80,
+                w: size,
+                h: size,
+                vx: 3 + (score * 0.1),
+                color: `hsl(${Math.random() * 360}, 70%, 60%)`
+            };
+        }
+
+        function dropBlock() {
+            if (gameState !== 'PLAYING') return;
+            
+            blocks.push({
+                x: currentBlock.x,
+                y: currentBlock.y,
+                w: currentBlock.w,
+                h: currentBlock.h,
+                color: currentBlock.color,
+                vy: 0,
+                landed: false
+            });
+            spawnBlock();
+            playSound(200, 0.1, 'square');
+        }
+
+        window.addEventListener('mousedown', (e) => {
+            if (e.target.tagName !== 'BUTTON' && e.target.className !== 'help-btn') dropBlock();
+        });
+        window.addEventListener('touchstart', (e) => {
+            if (e.target.tagName !== 'BUTTON' && e.target.className !== 'help-btn') dropBlock();
+        });
+
+        function toggleHelp() {
+            document.getElementById('how-to-overlay').classList.toggle('hidden');
+        }
+
+        function playSound(freq, dur, type) {
+            try {
+                const actx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = actx.createOscillator();
+                const gain = actx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, actx.currentTime);
+                gain.gain.setValueAtTime(0.1, actx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, actx.currentTime + dur);
+                osc.connect(gain);
+                gain.connect(actx.destination);
+                osc.start();
+                osc.stop(actx.currentTime + dur);
+            } catch(e) {}
+        }
+
+        function update(time) {
+            const dt = (time - lastTime) / 16;
+            lastTime = time;
+
+            if (gameState === 'PLAYING') {
+                // Update current moving block
+                currentBlock.x += currentBlock.vx * dt;
+                if (currentBlock.x > canvas.width - currentBlock.w || currentBlock.x < 0) {
+                    currentBlock.vx *= -1;
+                }
+
+                // Physics logic for landed blocks and pivot
+                let torque = 0;
+                
+                blocks.forEach(b => {
+                    if (!b.landed) {
+                        b.vy += GRAVITY * dt;
+                        b.y += b.vy * dt;
+
+                        // Collision with pivot beam
+                        const relX = b.x + b.w/2 - pivot.x;
+                        const beamYAtX = pivot.y + Math.tan(pivot.angle) * relX;
+
+                        if (b.y + b.h >= beamYAtX && Math.abs(relX) < pivot.length / 2) {
+                            b.landed = true;
+                            b.y = beamYAtX - b.h;
+                            b.offset = relX;
+                            score++;
+                            scoreEl.innerText = score;
+                            playSound(400 + (score * 10), 0.1, 'sine');
+                        } else if (b.y > canvas.height) {
+                            // Missed the beam
+                            b.landed = true; // stop calculating
+                        }
+                    } else {
+                        // Update landed block pos relative to pivot
+                        const cosA = Math.cos(pivot.angle);
+                        const sinA = Math.sin(pivot.angle);
+                        b.renderX = pivot.x + b.offset * cosA;
+                        b.renderY = pivot.y + b.offset * sinA - b.h * cosA;
+                        
+                        // Weight force contributes to torque
+                        torque += b.offset * 0.0001;
+                    }
+                });
+
+                // Pivot movement
+                pivot.angleV += torque * dt;
+                
+                // Add rhythmic pulse waves
+                pulseTimer += 0.02 * dt;
+                pivot.angleV += Math.sin(pulseTimer) * 0.0005 * (1 + score * 0.05);
+                
+                pivot.angle += pivot.angleV * dt;
+                pivot.angleV *= FRICTION;
+
+                // Check for failure (Too much tilt)
+                if (Math.abs(pivot.angle) > 0.9) {
+                    endGame();
+                }
+            }
+
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw background grid
+            ctx.strokeStyle = 'rgba(232, 93, 4, 0.1)';
+            ctx.lineWidth = 1;
+            for(let i=0; i<canvas.width; i+=50) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+            }
+
+            // Draw Pivot Support
+            ctx.fillStyle = '#333';
+            ctx.beginPath();
+            ctx.moveTo(pivot.x - 20, canvas.height);
+            ctx.lineTo(pivot.x, pivot.y);
+            ctx.lineTo(pivot.x + 20, canvas.height);
+            ctx.fill();
+
+            // Draw Current Moving Block
+            if (gameState === 'PLAYING') {
+                ctx.fillStyle = currentBlock.color;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = currentBlock.color;
+                ctx.fillRect(currentBlock.x, currentBlock.y, currentBlock.w, currentBlock.h);
+                ctx.shadowBlur = 0;
+            }
+
+            // Draw Pivot Beam
+            ctx.save();
+            ctx.translate(pivot.x, pivot.y);
+            ctx.rotate(pivot.angle);
+            ctx.fillStyle = '#E85D04';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#E85D04';
+            ctx.fillRect(-pivot.length/2, -pivot.width/2, pivot.length, pivot.width);
+            ctx.restore();
+
+            // Draw Blocks
+            blocks.forEach(b => {
+                if (!b.landed) {
+                    ctx.fillStyle = b.color;
+                    ctx.fillRect(b.x, b.y, b.w, b.h);
+                } else if (b.renderX) {
+                    ctx.save();
+                    ctx.translate(b.renderX, b.renderY);
+                    ctx.rotate(pivot.angle);
+                    ctx.fillStyle = b.color;
+                    ctx.shadowBlur = 5;
+                    ctx.shadowColor = b.color;
+                    ctx.fillRect(0, 0, b.w, b.h);
+                    ctx.restore();
+                }
+            });
+        }
+
+        function endGame() {
+            if (gameState === 'GAMEOVER') return;
+            gameState = 'GAMEOVER';
+            finalScoreEl.innerText = score;
+            gameOverScreen.classList.remove('hidden');
+            playSound(100, 0.5, 'sawtooth');
+            
+            if (score > highscore) {
+                highscore = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, highscore);
+                bestEl.innerText = highscore;
+            }
+        }
+
+        requestAnimationFrame(update);
+    </script>
+</body>
+</html>

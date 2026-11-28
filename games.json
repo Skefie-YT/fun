@@ -1190,5 +1190,13 @@
     "category": "Physics",
     "accent": "#E85D04",
     "addedAt": "2026-11-28T21:37:17Z"
+  },
+  {
+    "slug": "pivot-pulse-balance",
+    "title": "Pivot Pulse Balance",
+    "description": "Drop neon shapes onto a shifting pivot beam and maintain equilibrium as the pulse waves try to tip your tower!",
+    "category": "Physics",
+    "accent": "#E85D04",
+    "addedAt": "2026-11-28T22:37:58Z"
   }
 ]
