@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Petal Pop Chain</title>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka+One&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EC4899;
+            --bg: #111827;
+            --text: #f3f4f6;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Fredoka One', cursive;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        .top-bar {
+            height: 60px;
+            padding: 0 15px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(0,0,0,0.3);
+            z-index: 100;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            background: rgba(255,255,255,0.1);
+            padding: 5px 12px;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-size: 1.1rem;
+        }
+        .stats span {
+            color: var(--accent);
+        }
+        #game-container {
+            flex: 1;
+            position: relative;
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            overflow: hidden;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 200;
+        }
+        .hidden { display: none !important; }
+        h1 {
+            font-size: 3rem;
+            color: var(--accent);
+            margin-bottom: 1rem;
+            text-shadow: 0 0 15px var(--accent);
+        }
+        .btn {
+            background: var(--accent);
+            border: none;
+            padding: 15px 40px;
+            color: white;
+            font-family: inherit;
+            font-size: 1.5rem;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.2s;
+        }
+        .btn:active { transform: scale(0.95); }
+        .how-to-btn {
+            background: transparent;
+            border: 2px solid var(--accent);
+            padding: 5px 10px;
+            border-radius: 50%;
+            color: var(--accent);
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 0.8rem;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="top-bar">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>Score: <span id="score-val">0</span></div>
+            <div>Best: <span id="best-val">0</span></div>
+        </div>
+        <button class="how-to-btn" id="help-trigger">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="overlay">
+            <h1>Petal Pop</h1>
+            <p>Tap growing flowers to trigger a petal chain reaction! Clear the board to survive.</p>
+            <button class="btn" id="start-btn">Bloom!</button>
+            <div class="controls-hint">Tap or Click to trigger</div>
+        </div>
+
+        <!-- Game Over -->
+        <div id="game-over" class="overlay hidden">
+            <h1 id="over-title">Wilted!</h1>
+            <p id="final-score-text">You scored 0 points.</p>
+            <button class="btn" id="restart-btn">Replant</button>
+        </div>
+
+        <!-- How to Play -->
+        <div id="how-to" class="overlay hidden">
+            <h1>How To Play</h1>
+            <p>1. Flowers grow over time.</p>
+            <p>2. Tap a flower to pop it.</p>
+            <p>3. Petals fly out and pop other flowers of the same color.</p>
+            <p>4. Don't let the board get too crowded!</p>
+            <button class="btn" id="close-help">Got it!</button>
+        </div>
+    </div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score-val');
+const bestEl = document.getElementById('best-val');
+const SLUG = 'petal-pop-chain';
+
+let width, height;
+let score = 0;
+let bestScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+let gameState = 'START';
+let flowers = [];
+let particles = [];
+let petals = [];
+let lastSpawn = 0;
+let spawnRate = 1200;
+let combo = 0;
+
+const COLORS = ['#EC4899', '#8B5CF6', '#3B82F6', '#10B981', '#F59E0B'];
+
+bestEl.textContent = bestScore;
+
+function resize() {
+    width = canvas.width = canvas.offsetWidth;
+    height = canvas.height = canvas.offsetHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+class Petal {
+    constructor(x, y, angle, color, speed = 4) {
+        this.x = x;
+        this.y = y;
+        this.angle = angle;
+        this.color = color;
+        this.speed = speed;
+        this.radius = 6;
+        this.active = true;
+    }
+    update() {
+        this.x += Math.cos(this.angle) * this.speed;
+        this.y += Math.sin(this.angle) * this.speed;
+        if(this.x < 0 || this.x > width || this.y < 0 || this.y > height) this.active = false;
+    }
+    draw() {
+        ctx.save();
+        ctx.translate(this.x, this.y);
+        ctx.rotate(this.angle);
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.ellipse(0, 0, 8, 4, 0, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+    }
+}
+
+class Flower {
+    constructor() {
+        this.radius = 5;
+        this.targetRadius = 25 + Math.random() * 15;
+        this.x = Math.random() * (width - 60) + 30;
+        this.y = Math.random() * (height - 60) + 30;
+        this.color = COLORS[Math.floor(Math.random() * COLORS.length)];
+        this.growth = 0.1 + Math.random() * 0.2;
+        this.state = 'GROWING';
+        this.opacity = 0;
+    }
+    update() {
+        if(this.radius < this.targetRadius) {
+            this.radius += this.growth;
+        }
+        if(this.opacity < 1) this.opacity += 0.05;
+    }
+    draw() {
+        ctx.globalAlpha = this.opacity;
+        ctx.fillStyle = this.color;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+        
+        // Flower details
+        ctx.strokeStyle = 'white';
+        ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius * 0.6, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+    }
+    pop() {
+        for(let i = 0; i < 4; i++) {
+            petals.push(new Petal(this.x, this.y, (Math.PI/2) * i, this.color));
+        }
+        createParticles(this.x, this.y, this.color);
+    }
+}
+
+function createParticles(x, y, color) {
+    for(let i = 0; i < 12; i++) {
+        particles.push({
+            x, y,
+            vx: (Math.random() - 0.5) * 6,
+            vy: (Math.random() - 0.5) * 6,
+            life: 1.0,
+            color
+        });
+    }
+}
+
+function handleInput(ex, ey) {
+    if(gameState !== 'PLAYING') return;
+    const rect = canvas.getBoundingClientRect();
+    const x = ex - rect.left;
+    const y = ey - rect.top;
+
+    for(let i = flowers.length - 1; i >= 0; i--) {
+        const f = flowers[i];
+        const dist = Math.hypot(f.x - x, f.y - y);
+        if(dist < f.radius + 10) {
+            f.pop();
+            flowers.splice(i, 1);
+            score += 10;
+            updateScore();
+            return;
+        }
+    }
+}
+
+canvas.addEventListener('mousedown', (e) => handleInput(e.clientX, e.clientY));
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    handleInput(e.touches[0].clientX, e.touches[0].clientY);
+});
+
+function updateScore() {
+    scoreEl.textContent = score;
+    if(score > bestScore) {
+        bestScore = score;
+        bestEl.textContent = bestScore;
+        localStorage.setItem('fun_arcade_highscore_' + SLUG, bestScore);
+    }
+}
+
+function spawnFlower() {
+    if(flowers.length > 30) {
+        endGame();
+        return;
+    }
+    flowers.push(new Flower());
+    spawnRate = Math.max(400, 1200 - (score * 0.5));
+}
+
+function endGame() {
+    gameState = 'GAMEOVER';
+    document.getElementById('game-over').classList.remove('hidden');
+    document.getElementById('final-score-text').textContent = `You cleared ${score} blooms!`;
+}
+
+function resetGame() {
+    score = 0;
+    flowers = [];
+    petals = [];
+    particles = [];
+    updateScore();
+    gameState = 'PLAYING';
+    document.getElementById('start-screen').classList.add('hidden');
+    document.getElementById('game-over').classList.add('hidden');
+    document.getElementById('how-to').classList.add('hidden');
+}
+
+function loop(timestamp) {
+    ctx.clearRect(0, 0, width, height);
+
+    if(gameState === 'PLAYING') {
+        if(timestamp - lastSpawn > spawnRate) {
+            spawnFlower();
+            lastSpawn = timestamp;
+        }
+
+        // Petal/Flower interaction
+        for(let i = petals.length - 1; i >= 0; i--) {
+            const p = petals[i];
+            p.update();
+            p.draw();
+
+            for(let j = flowers.length - 1; j >= 0; j--) {
+                const f = flowers[j];
+                const d = Math.hypot(p.x - f.x, p.y - f.y);
+                if(d < f.radius + p.radius && p.color === f.color) {
+                    f.pop();
+                    flowers.splice(j, 1);
+                    p.active = false;
+                    score += 20;
+                    updateScore();
+                    break;
+                }
+            }
+            if(!p.active) petals.splice(i, 1);
+        }
+
+        flowers.forEach(f => {
+            f.update();
+            f.draw();
+        });
+
+        // Crowd warning
+        if(flowers.length > 20) {
+            ctx.fillStyle = `rgba(236, 72, 153, ${0.1 + Math.sin(Date.now()/200)*0.1})`;
+            ctx.fillRect(0,0,width,height);
+        }
+    }
+
+    particles.forEach((p, i) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.02;
+        if(p.life <= 0) {
+            particles.splice(i, 1);
+        } else {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 2, 0, Math.PI*2);
+            ctx.fill();
+        }
+    });
+    ctx.globalAlpha = 1;
+
+    requestAnimationFrame(loop);
+}
+
+document.getElementById('start-btn').onclick = resetGame;
+document.getElementById('restart-btn').onclick = resetGame;
+document.getElementById('help-trigger').onclick = () => document.getElementById('how-to').classList.remove('hidden');
+document.getElementById('close-help').onclick = () => document.getElementById('how-to').classList.add('hidden');
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>

@@ -1318,5 +1318,13 @@
     "category": "Physics",
     "accent": "#E85D04",
     "addedAt": "2026-11-29T17:39:08Z"
+  },
+  {
+    "slug": "petal-pop-chain",
+    "title": "Petal Pop Chain",
+    "description": "Tap growing buds to trigger floral chain reactions and clear the screen before the grid fills up!",
+    "category": "Puzzle",
+    "accent": "#EC4899",
+    "addedAt": "2026-11-29T18:42:00Z"
   }
 ]
