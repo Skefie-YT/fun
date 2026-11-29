@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ion Link Reaction</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #10B981;
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; touch-action: manipulation; }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        .header {
+            height: 60px;
+            padding: 0 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(10px);
+            z-index: 10;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 14px;
+            border: 1px solid rgba(255,255,255,0.2);
+            padding: 5px 12px;
+            border-radius: 6px;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-size: 18px;
+            font-weight: 700;
+        }
+        .stat-label { color: var(--accent); font-size: 12px; display: block; text-transform: uppercase; }
+        .help-btn {
+            background: none;
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        #game-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+        }
+        canvas {
+            max-width: 100%;
+            max-height: 100%;
+            border-radius: 8px;
+            background: #020617;
+            box-shadow: 0 0 40px rgba(0,0,0,0.5);
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            padding: 20px;
+            text-align: center;
+        }
+        .hidden { display: none !important; }
+        h1 { margin: 0 0 10px; color: var(--accent); }
+        .btn {
+            background: var(--accent);
+            color: #fff;
+            border: none;
+            padding: 12px 30px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.2s;
+        }
+        .btn:active { transform: scale(0.95); }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 12px;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div><span class="stat-label">Score</span><span id="score">0</span></div>
+            <div><span class="stat-label">Best</span><span id="best">0</span></div>
+            <div><span class="stat-label">Moves</span><span id="moves">0</span></div>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="start-screen" class="overlay">
+            <h1>Ion Link Reaction</h1>
+            <p>Click tiles to evolve ions. Max level ions explode, firing beams that trigger neighboring ions! Clear all tiles to advance.</p>
+            <button class="btn" onclick="startGame()">Start Fusion</button>
+            <div class="controls-hint">Mouse Click or Tap to Fuse</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 id="over-title">Out of Moves!</h1>
+            <p id="over-msg">You scored <span id="final-score">0</span></p>
+            <button class="btn" onclick="startGame()">Try Again</button>
+        </div>
+
+        <div id="help-screen" class="overlay hidden" onclick="toggleHelp()">
+            <h1>How to Play</h1>
+            <p>1. Click a tile to upgrade its charge state.</p>
+            <p>2. Level 4 ions explode into 4 energy beams.</p>
+            <p>3. Beams upgrade any ion they hit for free!</p>
+            <p>4. Trigger long chain reactions to earn massive points.</p>
+            <p>5. Clear the board to gain bonus moves and next level.</p>
+            <button class="btn">Got it</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const movesEl = document.getElementById('moves');
+        const SLUG = 'ion-link-reaction';
+
+        let score = 0;
+        let moves = 0;
+        let level = 1;
+        let grid = [];
+        let particles = [];
+        let projectiles = [];
+        let isAnimating = false;
+        let gameActive = false;
+
+        const GRID_SIZE = 6;
+        const CELL_SIZE = 60;
+        const PADDING = 10;
+
+        function init() {
+            canvas.width = GRID_SIZE * CELL_SIZE + PADDING * 2;
+            canvas.height = GRID_SIZE * CELL_SIZE + PADDING * 2;
+            bestEl.innerText = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+        }
+
+        function startGame() {
+            score = 0;
+            moves = 15;
+            level = 1;
+            scoreEl.innerText = score;
+            movesEl.innerText = moves;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over').classList.add('hidden');
+            generateGrid();
+            gameActive = true;
+            requestAnimationFrame(gameLoop);
+        }
+
+        function generateGrid() {
+            grid = [];
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    grid.push({
+                        x, y,
+                        val: Math.floor(Math.random() * 3) + 1, // 1 to 3
+                        pulse: 0
+                    });
+                }
+            }
+        }
+
+        function toggleHelp() {
+            document.getElementById('help-screen').classList.toggle('hidden');
+        }
+
+        canvas.addEventListener('click', handleInput);
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            handleInput(touch);
+        });
+
+        function handleInput(e) {
+            if (!gameActive || isAnimating || moves <= 0) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const mouseX = (e.clientX - rect.left) * scaleX;
+            const mouseY = (e.clientY - rect.top) * scaleY;
+
+            const x = Math.floor((mouseX - PADDING) / CELL_SIZE);
+            const y = Math.floor((mouseY - PADDING) / CELL_SIZE);
+
+            if (x >= 0 && x < GRID_SIZE && y >= 0 && y < GRID_SIZE) {
+                moves--;
+                movesEl.innerText = moves;
+                upgradeTile(x, y);
+            }
+        }
+
+        function upgradeTile(x, y) {
+            const tile = grid.find(t => t.x === x && t.y === y);
+            if (!tile) return;
+
+            tile.val++;
+            tile.pulse = 10;
+            
+            if (tile.val >= 4) {
+                triggerExplosion(tile);
+            }
+        }
+
+        function triggerExplosion(tile) {
+            tile.val = 0;
+            score += 10 * level;
+            scoreEl.innerText = score;
+            
+            // Spawn projectiles in 4 directions
+            const dirs = [{dx:1,dy:0}, {dx:-1,dy:0}, {dx:0,dy:1}, {dx:0,dy:-1}];
+            dirs.forEach(d => {
+                projectiles.push({
+                    x: PADDING + tile.x * CELL_SIZE + CELL_SIZE/2,
+                    y: PADDING + tile.y * CELL_SIZE + CELL_SIZE/2,
+                    dx: d.dx * 8,
+                    dy: d.dy * 8
+                });
+            });
+
+            // Effects
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x: PADDING + tile.x * CELL_SIZE + CELL_SIZE/2,
+                    y: PADDING + tile.y * CELL_SIZE + CELL_SIZE/2,
+                    vx: (Math.random() - 0.5) * 4,
+                    vy: (Math.random() - 0.5) * 4,
+                    life: 20,
+                    color: '#10B981'
+                });
+            }
+        }
+
+        function gameLoop() {
+            if (!gameActive) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            isAnimating = projectiles.length > 0;
+
+            // Draw Grid Slots
+            grid.forEach(tile => {
+                const tx = PADDING + tile.x * CELL_SIZE;
+                const ty = PADDING + tile.y * CELL_SIZE;
+                
+                ctx.strokeStyle = '#1e293b';
+                ctx.strokeRect(tx + 2, ty + 2, CELL_SIZE - 4, CELL_SIZE - 4);
+
+                if (tile.val > 0) {
+                    const alpha = 0.4 + (tile.val * 0.2);
+                    const size = (CELL_SIZE * 0.3) + (tile.pulse || 0);
+                    ctx.fillStyle = `rgba(16, 185, 129, ${alpha})`;
+                    ctx.beginPath();
+                    ctx.arc(tx + CELL_SIZE/2, ty + CELL_SIZE/2, size/2, 0, Math.PI * 2);
+                    ctx.fill();
+                    
+                    ctx.fillStyle = "#fff";
+                    ctx.font = "bold 14px Outfit";
+                    ctx.textAlign = "center";
+                    ctx.fillText(tile.val, tx + CELL_SIZE/2, ty + CELL_SIZE/2 + 5);
+                    
+                    if (tile.pulse > 0) tile.pulse *= 0.8;
+                }
+            });
+
+            // Update Projectiles
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                p.x += p.dx;
+                p.y += p.dy;
+
+                // Check grid collision
+                const gx = Math.floor((p.x - PADDING) / CELL_SIZE);
+                const gy = Math.floor((p.y - PADDING) / CELL_SIZE);
+
+                if (gx >= 0 && gx < GRID_SIZE && gy >= 0 && gy < GRID_SIZE) {
+                    const t = grid.find(tile => tile.x === gx && tile.y === gy);
+                    // Only hit if tile center is close
+                    const cx = PADDING + gx * CELL_SIZE + CELL_SIZE/2;
+                    const cy = PADDING + gy * CELL_SIZE + CELL_SIZE/2;
+                    const dist = Math.hypot(p.x - cx, p.y - cy);
+                    
+                    if (dist < 10 && t.val > 0) {
+                        upgradeTile(gx, gy);
+                        projectiles.splice(i, 1);
+                        continue;
+                    }
+                }
+
+                // Bounds
+                if (p.x < 0 || p.x > canvas.width || p.y < 0 || p.y > canvas.height) {
+                    projectiles.splice(i, 1);
+                }
+
+                // Draw Projectile
+                ctx.fillStyle = '#10B981';
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+                ctx.fill();
+            }
+
+            // Particles
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life--;
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life / 20;
+                ctx.fillRect(p.x, p.y, 3, 3);
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+            ctx.globalAlpha = 1.0;
+
+            // Check Win Condition (Board Clear)
+            if (grid.every(t => t.val === 0) && projectiles.length === 0) {
+                level++;
+                moves += 5;
+                movesEl.innerText = moves;
+                generateGrid();
+            }
+
+            // Check Game Over
+            if (moves <= 0 && projectiles.length === 0 && !isAnimating) {
+                endGame();
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function endGame() {
+            gameActive = false;
+            const best = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+            if (score > best) {
+                localStorage.setItem('fun_arcade_highscore_' + SLUG, score);
+                bestEl.innerText = score;
+            }
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('game-over').classList.remove('hidden');
+        }
+
+        init();
+    </script>
+</body>
+</html>

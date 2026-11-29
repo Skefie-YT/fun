@@ -1238,5 +1238,13 @@
     "category": "Puzzle",
     "accent": "#8B5CF6",
     "addedAt": "2026-11-29T05:00:00Z"
+  },
+  {
+    "slug": "ion-link-reaction",
+    "title": "Ion Link Reaction",
+    "description": "Click ions to grow and detonate them. Trigger massive chain reactions to clear the board before your moves run out!",
+    "category": "Puzzle",
+    "accent": "#10B981",
+    "addedAt": "2026-11-29T05:55:54Z"
   }
 ]
