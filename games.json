@@ -1342,5 +1342,13 @@
     "category": "Reflex",
     "accent": "#8B5CF6",
     "addedAt": "2026-11-29T21:39:29Z"
+  },
+  {
+    "slug": "swing-volt-climb",
+    "title": "Swing Volt Climb",
+    "description": "Fling your energy orb between rotating nodes to escape the rising electric floor and reach new heights!",
+    "category": "Physics",
+    "accent": "#F59E0B",
+    "addedAt": "2026-11-29T22:39:48Z"
   }
 ]
