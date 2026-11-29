@@ -1334,5 +1334,13 @@
     "category": "Physics",
     "accent": "#0EA5E9",
     "addedAt": "2026-11-29T19:48:17Z"
+  },
+  {
+    "slug": "flux-sync-reflex",
+    "title": "Flux Sync",
+    "description": "Tap exactly when the orbiting pulse aligns with the fixed nodes to bridge the circuit and climb the high-score ladder!",
+    "category": "Reflex",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-11-29T21:39:29Z"
   }
 ]
