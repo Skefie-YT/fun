@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Signal Flip — Fun Arcade</title>
+<style>
+  :root {
+    --bg: #09090f;
+    --panel: #131320;
+    --panel-border: rgba(255, 255, 255, 0.08);
+    --accent: #EC4899;
+    --accent-glow: rgba(236, 72, 153, 0.45);
+    --cyan: #22d3ee;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --danger: #f43f5e;
+    --success: #10b981;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 20%, #1c1028 0%, var(--bg) 70%);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* Top HUD */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: rgba(19, 19, 32, 0.85);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--panel-border);
+    z-index: 20;
+    flex-shrink: 0;
+  }
+  .back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid var(--panel-border);
+    transition: background 0.15s, transform 0.1s;
+  }
+  .back-btn:hover { background: rgba(255, 255, 255, 0.13); }
+  .back-btn:active { transform: scale(0.96); }
+
+  .hud-stats {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .stat {
+    text-align: center;
+    line-height: 1.1;
+  }
+  .stat-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .stat-val {
+    font-size: 16px;
+    font-weight: 800;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-val.accent { color: var(--accent); }
+
+  .hud-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    border: 1px solid var(--panel-border);
+    background: rgba(255, 255, 255, 0.07);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .icon-btn:hover { background: rgba(255, 255, 255, 0.14); }
+  .icon-btn:active { transform: scale(0.94); }
+
+  /* Main Stage */
+  .stage {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 16px 6px;
+    position: relative;
+    min-height: 0;
+  }
+
+  .level-bar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    max-width: 420px;
+    margin-bottom: 10px;
+    padding: 8px 14px;
+    background: rgba(19, 19, 32, 0.75);
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+  }
+  .level-badge {
+    font-size: 13px;
+    font-weight: 700;
+    color: var(--text);
+  }
+  .level-badge span { color: var(--accent); }
+  .moves-pill {
+    font-size: 13px;
+    font-weight: 700;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(236, 72, 153, 0.15);
+    color: var(--accent);
+    border: 1px solid rgba(236, 72, 153, 0.3);
+    font-variant-numeric: tabular-nums;
+  }
+  .moves-pill.low {
+    background: rgba(244, 63, 94, 0.2);
+    color: var(--danger);
+    border-color: rgba(244, 63, 94, 0.4);
+    animation: pulseLow 0.8s infinite alternate;
+  }
+  @keyframes pulseLow {
+    from { transform: scale(1); }
+    to { transform: scale(1.05); }
+  }
+
+  /* Grid Container */
+  .grid-wrap {
+    position: relative;
+    width: min(86vw, 400px, 52dvh);
+    aspect-ratio: 1 / 1;
+    background: rgba(19, 19, 32, 0.9);
+    border: 1px solid rgba(236, 72, 153, 0.25);
+    border-radius: 20px;
+    padding: 12px;
+    box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6), 0 0 35px rgba(236, 72, 153, 0.12);
+    display: grid;
+    gap: 8px;
+    transition: transform 0.15s;
+  }
+  .grid-wrap.shake {
+    animation: shake 0.28s ease;
+  }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-5px); }
+    75% { transform: translateX(5px); }
+  }
+
+  .tile {
+    position: relative;
+    border-radius: 12px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    background: #1a1a2e;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.12s cubic-bezier(0.2, 0.8, 0.2, 1), background 0.2s, box-shadow 0.2s, border-color 0.2s;
+    overflow: hidden;
+  }
+  .tile::after {
+    content: '';
+    width: 34%;
+    height: 34%;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.12);
+    transition: transform 0.2s, background 0.2s, box-shadow 0.2s;
+  }
+  .tile:hover:not(.blocked) {
+    border-color: rgba(236, 72, 153, 0.5);
+    transform: translateY(-1px);
+  }
+  .tile:active:not(.blocked) {
+    transform: scale(0.92);
+  }
+  .tile.on {
+    background: linear-gradient(145deg, #ec4899, #be185d);
+    border-color: #f9a8d4;
+    box-shadow: 0 0 18px var(--accent-glow), inset 0 1px 4px rgba(255, 255, 255, 0.35);
+  }
+  .tile.on::after {
+    background: #fff;
+    transform: scale(1.15);
+    box-shadow: 0 0 12px #fff;
+  }
+  .tile.blocked {
+    background: #0d0d16;
+    border-color: rgba(255, 255, 255, 0.03);
+    cursor: default;
+    opacity: 0.45;
+  }
+  .tile.blocked::after {
+    width: 24%;
+    height: 24%;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.08);
+    transform: rotate(45deg);
+  }
+  .tile.cursor {
+    outline: 2px solid var(--cyan);
+    outline-offset: 2px;
+  }
+
+  /* Controls Row */
+  .controls-row {
+    display: flex;
+    gap: 10px;
+    margin-top: 12px;
+    width: 100%;
+    max-width: 420px;
+    justify-content: center;
+  }
+  .ctrl-btn {
+    flex: 1;
+    max-width: 150px;
+    padding: 9px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--panel-border);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.15s, transform 0.1s;
+  }
+  .ctrl-btn:hover:not(:disabled) { background: rgba(255, 255, 255, 0.12); }
+  .ctrl-btn:active:not(:disabled) { transform: scale(0.96); }
+  .ctrl-btn:disabled { opacity: 0.35; cursor: default; }
+
+  /* Bottom Hint */
+  .hint-bar {
+    padding: 8px 14px 12px;
+    text-align: center;
+    font-size: 11px;
+    color: var(--muted);
+    flex-shrink: 0;
+  }
+
+  /* Particle Canvas */
+  #fxCanvas {
+    position: fixed;
+    inset: 0;
+    pointer-events: none;
+    z-index: 30;
+  }
+
+  /* Overlays */
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(9, 9, 15, 0.84);
+    backdrop-filter: blur(8px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 50;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.22s;
+  }
+  .overlay.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .card {
+    width: 100%;
+    max-width: 380px;
+    background: var(--panel);
+    border: 1px solid rgba(236, 72, 153, 0.3);
+    border-radius: 22px;
+    padding: 26px 22px;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65), 0 0 40px rgba(236, 72, 153, 0.12);
+  }
+  .card h1, .card h2 {
+    font-size: 26px;
+    font-weight: 800;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, #fff 30%, var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .card p {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--muted);
+    margin-bottom: 18px;
+  }
+  .primary-btn {
+    width: 100%;
+    padding: 13px 20px;
+    border-radius: 14px;
+    border: none;
+    background: linear-gradient(135deg, var(--accent), #db2777);
+    color: #fff;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 8px 24px var(--accent-glow);
+    transition: transform 0.12s, filter 0.15s;
+  }
+  .primary-btn:hover { filter: brightness(1.08); }
+  .primary-btn:active { transform: scale(0.97); }
+
+  .rules-list {
+    text-align: left;
+    background: rgba(255, 255, 255, 0.04);
+    border-radius: 12px;
+    padding: 12px 14px;
+    margin-bottom: 18px;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.5;
+  }
+  .rules-list li { margin-left: 16px; margin-bottom: 6px; }
+  .rules-list li:last-child { margin-bottom: 0; }
+  .rules-list strong { color: var(--text); }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="../../" class="back-btn">← Back</a>
+    <div class="hud-stats">
+      <div class="stat">
+        <div class="stat-label">Score</div>
+        <div class="stat-val accent" id="scoreVal">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Best</div>
+        <div class="stat-val" id="bestVal">0</div>
+      </div>
+    </div>
+    <div class="hud-actions">
+      <button class="icon-btn" id="muteBtn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+      <button class="icon-btn" id="helpBtn" title="How to Play" aria-label="How to Play">?</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="level-bar">
+      <div class="level-badge">Sector <span id="levelVal">1</span></div>
+      <div class="moves-pill" id="movesPill">Moves: <span id="movesVal">0</span></div>
+    </div>
+
+    <div class="grid-wrap" id="grid"></div>
+
+    <div class="controls-row">
+      <button class="ctrl-btn" id="undoBtn" disabled>↩ Undo</button>
+      <button class="ctrl-btn" id="resetBtn">↻ Restart</button>
+    </div>
+  </main>
+
+  <div class="hint-bar">Tap/Click a node (or use Arrows + Space) to flip it &amp; its 4 neighbors • Z: Undo • R: Restart</div>
+
+  <canvas id="fxCanvas"></canvas>
+
+  <!-- Start Overlay -->
+  <div class="overlay active" id="startOverlay">
+    <div class="card">
+      <h1>Signal Flip</h1>
+      <p>Flip signal nodes to synchronize the entire grid. Every click toggles a node and its 4 orthogonal neighbors—solve each sector before your moves run out!</p>
+      <button class="primary-btn" id="startBtn">Start Synchronizing</button>
+    </div>
+  </div>
+
+  <!-- How to Play Overlay -->
+  <div class="overlay" id="helpOverlay">
+    <div class="card">
+      <h2>How to Play</h2>
+      <ul class="rules-list">
+        <li><strong>Goal:</strong> Turn <strong>all</strong> active signal nodes ON (glowing pink).</li>
+        <li><strong>Flipping:</strong> Clicking a node toggles it and its Up, Down, Left, and Right neighbors.</li>
+        <li><strong>Blocked Nodes:</strong> Dark diamond tiles are offline and cannot be flipped.</li>
+        <li><strong>Scoring:</strong> Clear sectors within the move limit. Unused moves award bonus points!</li>
+      </ul>
+      <button class="primary-btn" id="closeHelpBtn">Got It</button>
+    </div>
+  </div>
+
+  <!-- Game Over / Win Overlay -->
+  <div class="overlay" id="endOverlay">
+    <div class="card">
+      <h2 id="endTitle">Sector Desynced</h2>
+      <p id="endDesc">You ran out of moves! Ready to try again?</p>
+      <button class="primary-btn" id="playAgainBtn">Play Again</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const SLUG = 'signal-flip';
+  const BEST_KEY = 'fun_arcade_highscore_' + SLUG;
+
+  // DOM
+  const gridEl = document.getElementById('grid');
+  const scoreVal = document.getElementById('scoreVal');
+  const bestVal = document.getElementById('bestVal');
+  const levelVal = document.getElementById('levelVal');
+  const movesVal = document.getElementById('movesVal');
+  const movesPill = document.getElementById('movesPill');
+  const undoBtn = document.getElementById('undoBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const muteBtn = document.getElementById('muteBtn');
+  const helpBtn = document.getElementById('helpBtn');
+  const startOverlay = document.getElementById('startOverlay');
+  const helpOverlay = document.getElementById('helpOverlay');
+  const endOverlay = document.getElementById('endOverlay');
+  const endTitle = document.getElementById('endTitle');
+  const endDesc = document.getElementById('endDesc');
+  const fxCanvas = document.getElementById('fxCanvas');
+  const fxCtx = fxCanvas.getContext('2d');
+
+  // Audio
+  let audioCtx = null;
+  let muted = false;
+  function playTone(freq, dur = 0.08, type = 'sine', vol = 0.12) {
+    if (muted) return;
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  }
+
+  // Particles
+  let particles = [];
+  function resizeCanvas() {
+    fxCanvas.width = window.innerWidth;
+    fxCanvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function spawnParticles(x, y, color = '#EC4899', count = 14) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 1.5 + Math.random() * 4;
+      particles.push({
+        x, y,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1,
+        decay: 0.025 + Math.random() * 0.02,
+        size: 2.5 + Math.random() * 3.5,
+        color
+      });
+    }
+  }
+
+  function updateParticles() {
+    fxCtx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life -= p.decay;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      fxCtx.globalAlpha = p.life;
+      fxCtx.fillStyle = p.color;
+      fxCtx.beginPath();
+      fxCtx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      fxCtx.fill();
+    }
+    fxCtx.globalAlpha = 1;
+    requestAnimationFrame(updateParticles);
+  }
+  requestAnimationFrame(updateParticles);
+
+  // Game State
+  let level = 1;
+  let score = 0;
+  let best = parseInt(localStorage.getItem(BEST_KEY) || '0', 10);
+  let size = 4;
+  let board = [];      // 1 = ON, 0 = OFF, -1 = BLOCKED
+  let initialBoard = [];
+  let movesLeft = 0;
+  let maxMoves = 0;
+  let history = [];
+  let cursor = { r: 0, c: 0 };
+  let useCursor = false;
+  let locked = false;
+
+  bestVal.textContent = best;
+
+  function saveBest() {
+    if (score > best) {
+      best = score;
+      localStorage.setItem(BEST_KEY, String(best));
+      bestVal.textContent = best;
+    }
+  }
+
+  function generateLevel(lvl) {
+    size = lvl <= 2 ? 3 : lvl <= 6 ? 4 : 5;
+    const scrambleSteps = Math.min(2 + Math.floor(lvl * 1.1), size * size - 1);
+    const blockedCount = lvl >= 4 ? Math.min(Math.floor((lvl - 2) / 2), 3) : 0;
+
+    // Start with solved board (all 1s)
+    board = Array.from({ length: size }, () => Array(size).fill(1));
+
+    // Place blocked tiles
+    let placed = 0;
+    while (placed < blockedCount) {
+      const r = Math.floor(Math.random() * size);
+      const c = Math.floor(Math.random() * size);
+      if (board[r][c] !== -1) {
+        board[r][c] = -1;
+        placed++;
+      }
+    }
+
+    // Apply unique random valid moves to guarantee solvability
+    const chosen = new Set();
+    let steps = 0;
+    let attempts = 0;
+    while (steps < scrambleSteps && attempts < 100) {
+      attempts++;
+      const r = Math.floor(Math.random() * size);
+      const c = Math.floor(Math.random() * size);
+      const key = r + ',' + c;
+      if (board[r][c] !== -1 && !chosen.has(key)) {
+        chosen.add(key);
+        applyFlip(r, c);
+        steps++;
+      }
+    }
+
+    // Ensure board isn't already solved
+    if (isSolved()) {
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          if (board[r][c] !== -1) {
+            applyFlip(r, c);
+            steps++;
+            break;
+          }
+        }
+        if (!isSolved()) break;
+      }
+    }
+
+    initialBoard = board.map(row => [...row]);
+    maxMoves = steps + Math.max(2, Math.floor(lvl / 3));
+    movesLeft = maxMoves;
+    history = [];
+    cursor = { r: 0, c: 0 };
+    locked = false;
+    render();
+  }
+
+  function applyFlip(r, c) {
+    const dirs = [[0,0], [-1,0], [1,0], [0,-1], [0,1]];
+    for (const [dr, dc] of dirs) {
+      const nr = r + dr;
+      const nc = c + dc;
+      if (nr >= 0 && nr < size && nc >= 0 && nc < size && board[nr][nc] !== -1) {
+        board[nr][nc] = board[nr][nc] === 1 ? 0 : 1;
+      }
+    }
+  }
+
+  function isSolved() {
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (board[r][c] === 0) return false;
+      }
+    }
+    return true;
+  }
+
+  function handleTileClick(r, c, el) {
+    if (locked || board[r][c] === -1 || movesLeft <= 0) return;
+    history.push(board.map(row => [...row]));
+    applyFlip(r, c);
+    movesLeft--;
+
+    if (el) {
+      const rect = el.getBoundingClientRect();
+      spawnParticles(rect.left + rect.width / 2, rect.top + rect.height / 2, board[r][c] === 1 ? '#EC4899' : '#22d3ee', 10);
+    }
+    playTone(board[r][c] === 1 ? 520 : 340, 0.07, 'triangle', 0.1);
+
+    render();
+
+    if (isSolved()) {
+      locked = true;
+      const bonus = movesLeft * 50 + level * 100;
+      score += bonus;
+      scoreVal.textContent = score;
+      saveBest();
+      playTone(660, 0.1, 'sine', 0.14);
+      setTimeout(() => playTone(880, 0.18, 'sine', 0.14), 90);
+      const gRect = gridEl.getBoundingClientRect();
+      spawnParticles(gRect.left + gRect.width / 2, gRect.top + gRect.height / 2, '#10b981', 28);
+      setTimeout(() => {
+        level++;
+        generateLevel(level);
+      }, 650);
+    } else if (movesLeft <= 0) {
+      locked = true;
+      gridEl.classList.add('shake');
+      playTone(180, 0.25, 'sawtooth', 0.12);
+      setTimeout(() => {
+        gridEl.classList.remove('shake');
+        endTitle.textContent = 'Sector Desynced';
+        endDesc.textContent = `Reached Sector ${level} with a score of ${score}. Ready to try again?`;
+        endOverlay.classList.add('active');
+      }, 400);
+    }
+  }
+
+  function render() {
+    levelVal.textContent = level;
+    movesVal.textContent = movesLeft;
+    movesPill.classList.toggle('low', movesLeft <= 2 && movesLeft > 0);
+    undoBtn.disabled = history.length === 0 || locked;
+
+    gridEl.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
+    gridEl.innerHTML = '';
+
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        const btn = document.createElement('button');
+        btn.className = 'tile';
+        const val = board[r][c];
+        if (val === 1) btn.classList.add('on');
+        else if (val === -1) btn.classList.add('blocked');
+        if (useCursor && cursor.r === r && cursor.c === c) btn.classList.add('cursor');
+        btn.setAttribute('aria-label', `Row ${r + 1} Col ${c + 1}`);
+        btn.addEventListener('click', () => {
+          useCursor = false;
+          handleTileClick(r, c, btn);
+        });
+        gridEl.appendChild(btn);
+      }
+    }
+  }
+
+  // Controls
+  undoBtn.addEventListener('click', () => {
+    if (history.length === 0 || locked) return;
+    board = history.pop();
+    movesLeft++;
+    playTone(280, 0.06, 'sine', 0.08);
+    render();
+  });
+
+  resetBtn.addEventListener('click', () => {
+    if (locked) return;
+    board = initialBoard.map(row => [...row]);
+    movesLeft = maxMoves;
+    history = [];
+    playTone(240, 0.08, 'sine', 0.08);
+    render();
+  });
+
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+  });
+
+  helpBtn.addEventListener('click', () => helpOverlay.classList.add('active'));
+  document.getElementById('closeHelpBtn').addEventListener('click', () => helpOverlay.classList.remove('active'));
+
+  document.getElementById('startBtn').addEventListener('click', () => {
+    startOverlay.classList.remove('active');
+    generateLevel(1);
+  });
+
+  document.getElementById('playAgainBtn').addEventListener('click', () => {
+    endOverlay.classList.remove('active');
+    level = 1;
+    score = 0;
+    scoreVal.textContent = '0';
+    generateLevel(1);
+  });
+
+  // Keyboard
+  window.addEventListener('keydown', (e) => {
+    if (startOverlay.classList.contains('active') || helpOverlay.classList.contains('active') || endOverlay.classList.contains('active')) {
+      if (e.key === 'Escape') helpOverlay.classList.remove('active');
+      return;
+    }
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' '].includes(e.key)) e.preventDefault();
+    if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') { useCursor = true; cursor.r = (cursor.r - 1 + size) % size; render(); }
+    else if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') { useCursor = true; cursor.r = (cursor.r + 1) % size; render(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') { useCursor = true; cursor.c = (cursor.c - 1 + size) % size; render(); }
+    else if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') { useCursor = true; cursor.c = (cursor.c + 1) % size; render(); }
+    else if (e.key === ' ' || e.key === 'Enter') {
+      useCursor = true;
+      const idx = cursor.r * size + cursor.c;
+      handleTileClick(cursor.r, cursor.c, gridEl.children[idx]);
+    }
+    else if (e.key === 'z' || e.key === 'Z') undoBtn.click();
+    else if (e.key === 'r' || e.key === 'R') resetBtn.click();
+  });
+})();
+</script>
+</body>
+</html>

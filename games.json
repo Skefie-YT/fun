@@ -1254,5 +1254,13 @@
     "category": "Physics",
     "accent": "#F59E0B",
     "addedAt": "2026-11-29T06:56:01Z"
+  },
+  {
+    "slug": "signal-flip",
+    "title": "Signal Flip",
+    "description": "Flip signal nodes and their neighbors to synchronize the entire grid within the move limit.",
+    "category": "Puzzle",
+    "accent": "#EC4899",
+    "addedAt": "2026-11-29T10:47:33Z"
   }
 ]
