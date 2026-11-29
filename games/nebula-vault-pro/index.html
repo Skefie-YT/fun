@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Nebula Vault Pro</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --accent: #F59E0B; --bg: #0f172a; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; background: var(--bg); color: #fff; font-family: 'Orbitron', sans-serif; overflow: hidden; height: 100dvh; display: flex; flex-direction: column; }
+        #game-container { position: relative; flex: 1; width: 100%; overflow: hidden; touch-action: none; }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        .ui-top { position: absolute; top: 0; left: 0; right: 0; padding: 15px; display: flex; justify-content: space-between; align-items: center; z-index: 10; pointer-events: none; }
+        .ui-top * { pointer-events: auto; }
+        .back-btn { color: #fff; text-decoration: none; font-size: 14px; background: rgba(255,255,255,0.1); padding: 8px 15px; border-radius: 20px; border: 1px solid rgba(255,255,255,0.2); transition: 0.2s; }
+        .back-btn:hover { background: var(--accent); }
+        .stats { text-align: center; }
+        .score-val { font-size: 24px; font-weight: 700; color: var(--accent); }
+        .best-val { font-size: 12px; opacity: 0.7; }
+        .help-btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; width: 36px; height: 36px; border-radius: 50%; cursor: pointer; font-weight: bold; }
+
+        .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; padding: 30px; text-align: center; transition: opacity 0.3s; }
+        .hidden { opacity: 0; pointer-events: none; }
+        h1 { margin: 0 0 10px; font-size: 32px; color: var(--accent); text-shadow: 0 0 10px rgba(245, 158, 11, 0.5); }
+        .overlay p { margin-bottom: 25px; line-height: 1.6; max-width: 400px; color: #cbd5e1; }
+        .btn { background: var(--accent); color: #000; border: none; padding: 15px 40px; font-family: inherit; font-weight: 700; font-size: 18px; border-radius: 8px; cursor: pointer; transition: transform 0.1s, background 0.2s; }
+        .btn:hover { background: #fbbf24; }
+        .btn:active { transform: scale(0.95); }
+
+        .controls-hint { position: absolute; bottom: 20px; width: 100%; text-align: center; font-size: 12px; opacity: 0.5; pointer-events: none; text-transform: uppercase; letter-spacing: 2px; }
+    </style>
+</head>
+<body>
+    <div class="ui-top">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div id="score" class="score-val">0</div>
+            <div id="best" class="best-val">Best: 0</div>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="canvas"></canvas>
+
+        <div id="start-overlay" class="overlay">
+            <h1>NEBULA VAULT</h1>
+            <p>Vault from star to star by timing your jump perfectly. Don't fall into the void or hit the cosmic mines!</p>
+            <button class="btn" onclick="startGame()">INITIALIZE JUMP</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>1. Tap or press SPACE to jump to the next orbit.<br>2. Aim for the center of the spinning node.<br>3. Avoid the red mines orbiting the stars.<br>4. The game speeds up as you climb!</p>
+            <button class="btn" onclick="toggleHelp()">CLOSE</button>
+        </div>
+
+        <div id="over-overlay" class="overlay hidden">
+            <h1 id="over-title">SYSTEM FAILURE</h1>
+            <p id="over-score">Score: 0</p>
+            <button class="btn" onclick="startGame()">RETRY JUMP</button>
+        </div>
+
+        <div class="controls-hint">TAP OR SPACE TO VAULT</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const startOverlay = document.getElementById('start-overlay');
+        const helpOverlay = document.getElementById('help-overlay');
+        const overOverlay = document.getElementById('over-overlay');
+        const overScoreEl = document.getElementById('over-score');
+
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_nebula-vault-pro') || 0;
+        let active = false;
+        let dpr = window.devicePixelRatio || 1;
+        
+        let stars = [];
+        let player = { x: 0, y: 0, angle: 0, currentStar: null, jumping: false, jumpProgress: 0, jumpTarget: null };
+        let particles = [];
+        let cameraY = 0;
+        let targetCameraY = 0;
+
+        bestEl.innerText = `Best: ${best}`;
+
+        function resize() {
+            canvas.width = window.innerWidth * dpr;
+            canvas.height = window.innerHeight * dpr;
+            ctx.scale(dpr, dpr);
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function createStar(index) {
+            const lastStar = stars[stars.length - 1];
+            const x = index === 0 ? canvas.width/(2*dpr) : (Math.random() * (canvas.width/dpr - 160)) + 80;
+            const y = index === 0 ? canvas.height/(dpr) - 150 : lastStar.y - 180 - (Math.random() * 60);
+            const radius = 30 + Math.random() * 20;
+            const speed = (0.02 + (Math.min(index, 50) * 0.0015)) * (Math.random() > 0.5 ? 1 : -1);
+            
+            const mines = [];
+            if (index > 2) {
+                const mineCount = index > 15 ? 2 : 1;
+                for(let i=0; i<mineCount; i++) {
+                    mines.push({
+                        angle: Math.random() * Math.PI * 2,
+                        dist: radius + 40 + (Math.random() * 20),
+                        speed: speed * 1.5,
+                        size: 8
+                    });
+                }
+            }
+
+            return { x, y, radius, speed, angle: Math.random() * Math.PI * 2, mines, id: index };
+        }
+
+        function initGame() {
+            score = 0;
+            cameraY = 0;
+            targetCameraY = 0;
+            scoreEl.innerText = score;
+            stars = [];
+            for(let i=0; i<6; i++) stars.push(createStar(i));
+            
+            player.currentStar = stars[0];
+            player.jumping = false;
+            player.jumpProgress = 0;
+            active = true;
+        }
+
+        function startGame() {
+            startOverlay.classList.add('hidden');
+            overOverlay.classList.add('hidden');
+            initGame();
+        }
+
+        function toggleHelp() {
+            helpOverlay.classList.toggle('hidden');
+        }
+
+        function jump() {
+            if(!active || player.jumping) return;
+            player.jumping = true;
+            player.jumpProgress = 0;
+            player.jumpTarget = stars[player.currentStar.id + 1];
+            // Start position is current orbit
+            player.startX = player.currentStar.x + Math.cos(player.currentStar.angle) * (player.currentStar.radius + 15);
+            player.startY = player.currentStar.y + Math.sin(player.currentStar.angle) * (player.currentStar.radius + 15);
+        }
+
+        window.addEventListener('keydown', e => { if(e.code === 'Space') jump(); });
+        canvas.addEventListener('touchstart', e => { e.preventDefault(); jump(); });
+        canvas.addEventListener('mousedown', jump);
+
+        function spawnExplosion(x, y, color) {
+            for(let i=0; i<15; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    life: 1,
+                    color: color
+                });
+            }
+        }
+
+        function gameOver() {
+            active = false;
+            spawnExplosion(player.x, player.y, '#ff4444');
+            if(score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_nebula-vault-pro', best);
+                bestEl.innerText = `Best: ${best}`;
+            }
+            setTimeout(() => {
+                overScoreEl.innerText = `Score: ${score}`;
+                overOverlay.classList.remove('hidden');
+            }, 800);
+        }
+
+        function update() {
+            if(!active && particles.length === 0) return;
+
+            // Smooth camera
+            cameraY += (targetCameraY - cameraY) * 0.1;
+
+            // Update Stars
+            stars.forEach(s => {
+                s.angle += s.speed;
+                s.mines.forEach(m => m.angle += m.speed);
+            });
+
+            // Update Player
+            if(active) {
+                if(player.jumping) {
+                    player.jumpProgress += 0.06;
+                    const t = player.jumpProgress;
+                    
+                    // Simple lerp for jump path
+                    player.x = player.startX + (player.jumpTarget.x - player.startX) * t;
+                    player.y = player.startY + (player.jumpTarget.y - player.startY) * t;
+
+                    // Collision with target star
+                    const dist = Math.hypot(player.x - player.jumpTarget.x, player.y - player.jumpTarget.y);
+                    if (dist < player.jumpTarget.radius + 10) {
+                        player.jumping = false;
+                        player.currentStar = player.jumpTarget;
+                        player.currentStar.angle = Math.atan2(player.y - player.currentStar.y, player.x - player.currentStar.x);
+                        score++;
+                        scoreEl.innerText = score;
+                        targetCameraY = -player.currentStar.y + canvas.height/(2*dpr);
+                        stars.push(createStar(stars.length));
+                        if(stars.length > 15) stars.shift();
+                        spawnExplosion(player.x, player.y, '#F59E0B');
+                    } else if (t > 1.5) {
+                        gameOver();
+                    }
+                } else {
+                    player.x = player.currentStar.x + Math.cos(player.currentStar.angle) * (player.currentStar.radius + 15);
+                    player.y = player.currentStar.y + Math.sin(player.currentStar.angle) * (player.currentStar.radius + 15);
+                    player.currentStar.angle += player.currentStar.speed;
+                }
+
+                // Mine collision
+                stars.forEach(s => {
+                    s.mines.forEach(m => {
+                        const mx = s.x + Math.cos(m.angle) * m.dist;
+                        const my = s.y + Math.sin(m.angle) * m.dist;
+                        const d = Math.hypot(player.x - mx, player.y - my);
+                        if(d < 15) gameOver();
+                    });
+                });
+
+                // Bound check
+                if (player.y - cameraY > canvas.height/dpr + 100) gameOver();
+            }
+
+            // Update Particles
+            particles = particles.filter(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                return p.life > 0;
+            });
+        }
+
+        function draw() {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width/dpr, canvas.height/dpr);
+
+            ctx.save();
+            ctx.translate(0, cameraY);
+
+            // Draw stars/orbits
+            stars.forEach(s => {
+                // Orbit line
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.radius + 15, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(245, 158, 11, 0.1)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                // Star Core
+                const grad = ctx.createRadialGradient(s.x, s.y, 0, s.x, s.y, s.radius);
+                grad.addColorStop(0, '#fff');
+                grad.addColorStop(0.3, '#fef3c7');
+                grad.addColorStop(1, '#F59E0B');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Mines
+                s.mines.forEach(m => {
+                    const mx = s.x + Math.cos(m.angle) * m.dist;
+                    const my = s.y + Math.sin(m.angle) * m.dist;
+                    ctx.fillStyle = '#ff4444';
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = '#ff4444';
+                    ctx.beginPath();
+                    ctx.arc(mx, my, m.size, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.shadowBlur = 0;
+                });
+            });
+
+            // Draw Player
+            if(active || particles.length > 0) {
+                ctx.fillStyle = '#fff';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#fff';
+                ctx.beginPath();
+                ctx.arc(player.x, player.y, 8, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+
+            // Draw Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            });
+            ctx.globalAlpha = 1;
+
+            ctx.restore();
+            requestAnimationFrame(draw);
+        }
+
+        // Main loop sync
+        setInterval(update, 1000/60);
+        draw();
+    </script>
+</body>
+</html>

@@ -1294,5 +1294,13 @@
     "category": "Puzzle",
     "accent": "#EF4444",
     "addedAt": "2026-11-29T14:46:29Z"
+  },
+  {
+    "slug": "nebula-vault-pro",
+    "title": "Nebula Vault Pro",
+    "description": "Tap to jump between rotating orbits. Time your leaps to land on the next node and avoid the drifting space mines!",
+    "category": "Reflex",
+    "accent": "#F59E0B",
+    "addedAt": "2026-11-29T15:38:26Z"
   }
 ]
