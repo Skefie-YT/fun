@@ -1230,5 +1230,13 @@
     "category": "Puzzle",
     "accent": "#EC4899",
     "addedAt": "2026-11-29T03:52:27Z"
+  },
+  {
+    "slug": "logic-gate-pulse",
+    "title": "Logic Gate Pulse",
+    "description": "Rotate hexagonal logic nodes to guide the light pulse from the source to the target terminal before your energy drains!",
+    "category": "Puzzle",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-11-29T05:00:00Z"
   }
 ]
