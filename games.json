@@ -1214,5 +1214,13 @@
     "category": "Puzzle",
     "accent": "#F59E0B",
     "addedAt": "2026-11-29T00:46:25Z"
+  },
+  {
+    "slug": "neon-chord",
+    "title": "Neon Chord",
+    "description": "Hit single notes and dual chords in sync with the synthwave beat to build combos and unleash Hyper-Synth!",
+    "category": "Arcade",
+    "accent": "#EC4899",
+    "addedAt": "2026-11-29T02:04:55Z"
   }
 ]

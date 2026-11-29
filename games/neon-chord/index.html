@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Neon Chord — Fun Arcade</title>
+<style>
+  :root {
+    --bg: #090612;
+    --panel: rgba(19, 13, 34, 0.88);
+    --border: rgba(236, 72, 153, 0.28);
+    --accent: #EC4899;
+    --cyan: #22D3EE;
+    --gold: #FBBF24;
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; }
+  html, body {
+    width: 100%; height: 100dvh; overflow: hidden;
+    background: radial-gradient(circle at 50% 20%, #1c1033 0%, #090612 75%);
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    touch-action: none;
+  }
+  .app {
+    display: flex; flex-direction: column; width: 100%; height: 100dvh; position: relative;
+  }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; z-index: 20;
+    background: rgba(9, 6, 18, 0.78); backdrop-filter: blur(10px);
+    border-bottom: 1px solid var(--border);
+    gap: 8px;
+  }
+  .back-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 7px 12px; border-radius: 999px;
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.14);
+    color: var(--text); text-decoration: none; font-size: 13px; font-weight: 600;
+    transition: transform 0.12s, background 0.15s;
+  }
+  .back-btn:hover { background: rgba(255,255,255,0.14); }
+  .back-btn:active { transform: scale(0.95); }
+  .hud {
+    display: flex; align-items: center; gap: 14px;
+  }
+  .stat { text-align: center; }
+  .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .stat-val { font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .stat-val.accent { color: var(--accent); }
+  .top-actions { display: flex; align-items: center; gap: 8px; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 50%;
+    background: rgba(255,255,255,0.07); border: 1px solid rgba(255,255,255,0.15);
+    color: var(--text); font-size: 15px; font-weight: 700; cursor: pointer;
+    display: grid; place-items: center; transition: background 0.15s, transform 0.1s;
+  }
+  .icon-btn:hover { background: rgba(236, 72, 153, 0.22); border-color: var(--accent); }
+  .icon-btn:active { transform: scale(0.92); }
+
+  .stage-wrap {
+    position: relative; flex: 1; width: 100%; overflow: hidden;
+    display: flex; justify-content: center; align-items: center;
+  }
+  canvas {
+    display: block; width: 100%; height: 100%;
+  }
+
+  .controls-hint {
+    position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%);
+    font-size: 11px; color: rgba(248, 250, 252, 0.55);
+    background: rgba(9, 6, 18, 0.65); padding: 4px 12px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.08); pointer-events: none; white-space: nowrap;
+    z-index: 10;
+  }
+
+  .overlay {
+    position: absolute; inset: 0; z-index: 30;
+    display: flex; align-items: center; justify-content: center;
+    background: rgba(6, 4, 14, 0.78); backdrop-filter: blur(8px);
+    padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    width: 100%; max-width: 400px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 20px; padding: 26px 22px; text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.65), 0 0 40px rgba(236,72,153,0.15);
+  }
+  .badge {
+    display: inline-block; padding: 4px 12px; border-radius: 999px;
+    background: rgba(236, 72, 153, 0.18); border: 1px solid rgba(236, 72, 153, 0.45);
+    color: #F9A8D4; font-size: 11px; font-weight: 700; letter-spacing: 0.08em;
+    text-transform: uppercase; margin-bottom: 10px;
+  }
+  .card h1 {
+    font-size: 32px; font-weight: 900; letter-spacing: -0.02em; margin-bottom: 10px;
+    background: linear-gradient(135deg, #22D3EE, #EC4899, #FBBF24);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+  }
+  .card p {
+    font-size: 14px; line-height: 1.55; color: #CBD5E1; margin-bottom: 18px;
+  }
+  .primary-btn {
+    width: 100%; padding: 13px 20px; border-radius: 12px; border: none;
+    background: linear-gradient(135deg, #EC4899, #DB2777);
+    color: #fff; font-size: 16px; font-weight: 800; cursor: pointer;
+    box-shadow: 0 8px 24px rgba(236, 72, 153, 0.4);
+    transition: transform 0.12s, filter 0.15s;
+  }
+  .primary-btn:hover { filter: brightness(1.1); }
+  .primary-btn:active { transform: scale(0.97); }
+
+  .key-legend {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px;
+  }
+  .key-box {
+    padding: 8px 6px; border-radius: 10px; background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.1); font-size: 12px;
+  }
+  .key-box strong { display: block; font-size: 14px; margin-bottom: 2px; }
+  .c-cyan { color: var(--cyan); }
+  .c-pink { color: var(--accent); }
+  .c-gold { color: var(--gold); }
+
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 18px;
+  }
+  .mini-stat {
+    background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 10px; padding: 10px 6px;
+  }
+  .mini-stat .lbl { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .mini-stat .val { font-size: 18px; font-weight: 800; margin-top: 2px; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <a href="../../" class="back-btn">&#8592; Back</a>
+    <div class="hud">
+      <div class="stat">
+        <div class="stat-label">Score</div>
+        <div class="stat-val" id="scoreEl">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Best</div>
+        <div class="stat-val accent" id="bestEl">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Combo</div>
+        <div class="stat-val" id="comboEl">0x</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="muteBtn" title="Toggle Sound" aria-label="Toggle Sound">&#128266;</button>
+      <button class="icon-btn" id="helpBtn" title="How to Play" aria-label="How to Play">?</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <canvas id="gameCanvas"></canvas>
+    <div class="controls-hint">Tap lanes or press A / S / D (or &#8592; / &#8595; / &#8594;)</div>
+
+    <!-- Start Overlay -->
+    <div class="overlay" id="startOverlay">
+      <div class="card">
+        <div class="badge">Synthwave Rhythm</div>
+        <h1>NEON CHORD</h1>
+        <p>Hit descending neon notes and dual chords right as they cross the glowing Fret Bar. Build combos to trigger <strong>Hyper-Synth 2x</strong>!</p>
+        <div class="key-legend">
+          <div class="key-box"><strong class="c-cyan">A / &#8592;</strong>Left String</div>
+          <div class="key-box"><strong class="c-pink">S / &#8595;</strong>Mid String</div>
+          <div class="key-box"><strong class="c-gold">D / &#8594;</strong>Right String</div>
+        </div>
+        <button class="primary-btn" id="startBtn">Start Jamming</button>
+      </div>
+    </div>
+
+    <!-- Help Overlay -->
+    <div class="overlay hidden" id="helpOverlay">
+      <div class="card">
+        <div class="badge">How to Play</div>
+        <h1>NEON CHORD</h1>
+        <p>Tap the 3 glowing fret pads at the bottom (or press <strong>A / S / D</strong>, <strong>1 / 2 / 3</strong>, or <strong>Arrow Keys</strong>) when notes reach the target line.</p>
+        <p style="font-size:13px; color:#94A3B8;">Watch out for <strong>Chord Notes</strong> (linked pairs) that require hitting two lanes together! Missing 5 notes ends the song.</p>
+        <button class="primary-btn" id="closeHelpBtn">Got It</button>
+      </div>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div class="overlay hidden" id="gameOverOverlay">
+      <div class="card">
+        <div class="badge">Track Complete</div>
+        <h1>ENCORE!</h1>
+        <p id="goSubtitle">You shredded the neon strings!</p>
+        <div class="stats-grid">
+          <div class="mini-stat"><div class="lbl">Score</div><div class="val" id="finalScore">0</div></div>
+          <div class="mini-stat"><div class="lbl">Best</div><div class="val c-pink" id="finalBest">0</div></div>
+          <div class="mini-stat"><div class="lbl">Max Combo</div><div class="val c-cyan" id="finalCombo">0x</div></div>
+        </div>
+        <button class="primary-btn" id="restartBtn">Play Again</button>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script>
+(() => {
+  const SLUG = 'neon-chord';
+  const HS_KEY = 'fun_arcade_highscore_' + SLUG;
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const scoreEl = document.getElementById('scoreEl');
+  const bestEl = document.getElementById('bestEl');
+  const comboEl = document.getElementById('comboEl');
+  const muteBtn = document.getElementById('muteBtn');
+  const helpBtn = document.getElementById('helpBtn');
+  const startOverlay = document.getElementById('startOverlay');
+  const helpOverlay = document.getElementById('helpOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const startBtn = document.getElementById('startBtn');
+  const closeHelpBtn = document.getElementById('closeHelpBtn');
+  const restartBtn = document.getElementById('restartBtn');
+
+  const LANE_COLORS = ['#22D3EE', '#EC4899', '#FBBF24'];
+  const LANE_FREQS = [261.63, 329.63, 392.00]; // C4, E4, G4
+  const HIGH_FREQS = [523.25, 659.25, 783.99]; // C5, E5, G5
+
+  let W = 0, H = 0, dpr = 1;
+  let laneWidth = 100, boardLeft = 0, boardWidth = 300, fretY = 0;
+
+  let bestScore = parseInt(localStorage.getItem(HS_KEY) || '0', 10) || 0;
+  bestEl.textContent = bestScore;
+
+  // Audio
+  let audioCtx = null;
+  let muted = false;
+  function initAudio() {
+    if (!audioCtx) { 
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playNoteSound(lane, hyper) {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = hyper ? 'sawtooth' : 'triangle';
+    const freq = hyper ? HIGH_FREQS[lane] : LANE_FREQS[lane];
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.16, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.23);
+  }
+
+  function playKick() {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(120, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.11);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.13);
+  }
+
+  function playMissSound() {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.linearRampToValueAtTime(75, now + 0.18);
+    gain.gain.setValueAtTime(0.12, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.19);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.2);
+  }
+
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.innerHTML = muted ? '&#128263;' : '&#128266;';
+  });
+
+  // Game state
+  let state = 'start'; // start, playing, paused, gameover
+  let score = 0, combo = 0, maxCombo = 0, lives = 5;
+  let hyperMeter = 0, hyperActive = false, hyperTimer = 0;
+  let notes = [];
+  let particles = [];
+  let popups = [];
+  let laneFlash = [0, 0, 0];
+  let lanePressed = [false, false, false];
+  let shake = 0;
+  let beatTimer = 0;
+  let spawnTimer = 0;
+  let elapsed = 0;
+  let noteIdCounter = 1;
+
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = rect.width; H = rect.height;
+    canvas.width = W * dpr; canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    boardWidth = Math.min(W - 24, 420);
+    laneWidth = boardWidth / 3;
+    boardLeft = (W - boardWidth) / 2;
+    fretY = H - 92;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function resetGame() {
+    score = 0; combo = 0; maxCombo = 0; lives = 5;
+    hyperMeter = 0; hyperActive = false; hyperTimer = 0;
+    notes = []; particles = []; popups = [];
+    laneFlash = [0, 0, 0];
+    shake = 0; beatTimer = 0; spawnTimer = 0.4; elapsed = 0;
+    updateHUD();
+  }
+
+  function updateHUD() {
+    scoreEl.textContent = score;
+    comboEl.textContent = combo + 'x';
+    if (score > bestScore) {
+      bestScore = score;
+      bestEl.textContent = bestScore;
+      localStorage.setItem(HS_KEY, String(bestScore));
+    }
+  }
+
+  function spawnParticles(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 70 + Math.random() * 210;
+      particles.push({
+        x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed - 40,
+        life: 0.45 + Math.random() * 0.25, maxLife: 0.7, color, size: 2.5 + Math.random() * 3.5
+      });
+    }
+  }
+
+  function addPopup(x, y, text, color) {
+    popups.push({ x, y, text, color, life: 0.65, maxLife: 0.65 });
+  }
+
+  function spawnWave() {
+    const speed = Math.min(260 + elapsed * 3.5, 520);
+    const chordChance = Math.min(0.12 + elapsed * 0.004, 0.36);
+    const isChord = Math.random() < chordChance;
+    const chordGroup = isChord ? noteIdCounter++ : 0;
+
+    if (isChord) {
+      const l1 = Math.floor(Math.random() * 3);
+      let l2 = (l1 + 1 + Math.floor(Math.random() * 2)) % 3;
+      notes.push({ lane: l1, y: -30, speed, chordGroup, hit: false });
+      notes.push({ lane: l2, y: -30, speed, chordGroup, hit: false });
+    } else {
+      const lane = Math.floor(Math.random() * 3);
+      notes.push({ lane, y: -30, speed, chordGroup: 0, hit: false });
+    }
+  }
+
+  function triggerLane(lane) {
+    if (state !== 'playing') return;
+    initAudio();
+    laneFlash[lane] = 1;
+    lanePressed[lane] = true;
+
+    // Find closest unhit note in this lane
+    let bestNote = null;
+    let bestDist = Infinity;
+    for (const n of notes) {
+      if (n.lane === lane && !n.hit) {
+        const d = Math.abs(n.y - fretY);
+        if (d < bestDist) { bestDist = d; bestNote = n; }
+      }
+    }
+
+    const hitWindow = 58;
+    if (bestNote && bestDist <= hitWindow) {
+      bestNote.hit = true;
+      const perfect = bestDist <= 24;
+      combo++;
+      if (combo > maxCombo) maxCombo = combo;
+      const mult = (hyperActive ? 2 : 1) * (1 + Math.floor(combo / 10) * 0.5);
+      const pts = Math.round((perfect ? 100 : 60) * mult);
+      score += pts;
+
+      if (!hyperActive) {
+        hyperMeter = Math.min(100, hyperMeter + (perfect ? 8 : 5));
+        if (hyperMeter >= 100) {
+          hyperActive = true;
+          hyperTimer = 6.0;
+          addPopup(W / 2, fretY - 70, 'HYPER-SYNTH 2X!', '#FBBF24');
+          shake = 8;
+        }
+      }
+
+      const cx = boardLeft + lane * laneWidth + laneWidth / 2;
+      spawnParticles(cx, fretY, LANE_COLORS[lane], perfect ? 16 : 9);
+      addPopup(cx, fretY - 28, perfect ? 'PERFECT +' + pts : 'GOOD +' + pts, LANE_COLORS[lane]);
+      playNoteSound(lane, hyperActive);
+      if (perfect) shake = Math.max(shake, 3);
+      updateHUD();
+    } else {
+      // Slight penalty for empty tap
+      combo = 0;
+      updateHUD();
+    }
+  }
+
+  // Keyboard
+  const keyMap = { KeyA: 0, ArrowLeft: 0, Digit1: 0, KeyS: 1, ArrowDown: 1, Digit2: 1, KeyD: 2, ArrowRight: 2, Digit3: 2 };
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (e.code in keyMap) { e.preventDefault(); triggerLane(keyMap[e.code]); }
+    if (e.code === 'Space' && state === 'start') { startGame(); }
+  });
+  window.addEventListener('keyup', (e) => {
+    if (e.code in keyMap) lanePressed[keyMap[e.code]] = false;
+  });
+
+  // Pointer / Touch
+  function handlePointerDown(e) {
+    if (state !== 'playing') return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const lane = Math.floor((x - boardLeft) / laneWidth);
+    if (lane >= 0 && lane <= 2) triggerLane(lane);
+  }
+  canvas.addEventListener('pointerdown', handlePointerDown);
+  window.addEventListener('pointerup', () => { lanePressed = [false, false, false]; });
+
+  function startGame() {
+    initAudio();
+    resetGame();
+    startOverlay.classList.add('hidden');
+    gameOverOverlay.classList.add('hidden');
+    state = 'playing';
+  }
+
+  function endGame() {
+    state = 'gameover';
+    document.getElementById('finalScore').textContent = score;
+    document.getElementById('finalBest').textContent = bestScore;
+    document.getElementById('finalCombo').textContent = maxCombo + 'x';
+    gameOverOverlay.classList.remove('hidden');
+  }
+
+  startBtn.addEventListener('click', startGame);
+  restartBtn.addEventListener('click', startGame);
+  helpBtn.addEventListener('click', () => {
+    if (state === 'playing') state = 'paused';
+    helpOverlay.classList.remove('hidden');
+  });
+  closeHelpBtn.addEventListener('click', () => {
+    helpOverlay.classList.add('hidden');
+    if (state === 'paused') state = 'playing';
+  });
+
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+
+    if (state === 'playing') {
+      elapsed += dt;
+      const beatInterval = Math.max(0.32, 0.56 - elapsed * 0.0025);
+      beatTimer += dt;
+      if (beatTimer >= beatInterval) {
+        beatTimer -= beatInterval;
+        playKick();
+      }
+
+      spawnTimer -= dt;
+      if (spawnTimer <= 0) {
+        spawnWave();
+        spawnTimer = Math.max(0.28, 0.62 - elapsed * 0.0035);
+      }
+
+      if (hyperActive) {
+        hyperTimer -= dt;
+        hyperMeter = Math.max(0, (hyperTimer / 6.0) * 100);
+        if (hyperTimer <= 0) { hyperActive = false; hyperMeter = 0; }
+      }
+
+      for (let i = notes.length - 1; i >= 0; i--) {
+        const n = notes[i];
+        n.y += n.speed * dt;
+        if (n.hit) { notes.splice(i, 1); continue; }
+        if (n.y > fretY + 62) {
+          notes.splice(i, 1);
+          combo = 0;
+          lives--;
+          shake = 7;
+          playMissSound();
+          addPopup(boardLeft + n.lane * laneWidth + laneWidth / 2, fretY - 20, 'MISS', '#EF4444');
+          updateHUD();
+          if (lives <= 0) { endGame(); break; }
+        }
+      }
+    }
+
+    // Update FX
+    for (let i = 0; i < 3; i++) laneFlash[i] = Math.max(0, laneFlash[i] - dt * 4.5);
+    shake = Math.max(0, shake - dt * 28);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 320 * dt; p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = popups.length - 1; i >= 0; i--) {
+      const p = popups[i];
+      p.y -= 38 * dt; p.life -= dt;
+      if (p.life <= 0) popups.splice(i, 1);
+    }
+
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function draw() {
+    ctx.save();
+    if (shake > 0) {
+      ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    }
+    ctx.clearRect(-20, -20, W + 40, H + 40);
+
+    // Board background
+    ctx.fillStyle = hyperActive ? 'rgba(236, 72, 153, 0.08)' : 'rgba(15, 10, 28, 0.72)';
+    ctx.fillRect(boardLeft, 0, boardWidth, H);
+
+    // Lane dividers & glow
+    for (let i = 0; i < 3; i++) {
+      const lx = boardLeft + i * laneWidth;
+      if (laneFlash[i] > 0) {
+        const grad = ctx.createLinearGradient(0, fretY - 180, 0, fretY + 40);
+        grad.addColorStop(0, 'transparent');
+        grad.addColorStop(1, LANE_COLORS[i] + Math.floor(laneFlash[i] * 55).toString(16).padStart(2, '0'));
+        ctx.fillStyle = grad;
+        ctx.fillRect(lx, fretY - 180, laneWidth, 220);
+      }
+      // Center string
+      ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(lx + laneWidth / 2, 0);
+      ctx.lineTo(lx + laneWidth / 2, fretY);
+      ctx.stroke();
+    }
+
+    // Fret bar
+    ctx.strokeStyle = hyperActive ? '#FBBF24' : 'rgba(236, 72, 153, 0.75)';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(boardLeft, fretY);
+    ctx.lineTo(boardLeft + boardWidth, fretY);
+    ctx.stroke();
+
+    // Fret pads
+    for (let i = 0; i < 3; i++) {
+      const cx = boardLeft + i * laneWidth + laneWidth / 2;
+      const r = lanePressed[i] || laneFlash[i] > 0.3 ? 25 : 22;
+      ctx.beginPath();
+      ctx.arc(cx, fretY, r, 0, Math.PI * 2);
+      ctx.fillStyle = laneFlash[i] > 0.2 ? LANE_COLORS[i] : 'rgba(15, 10, 28, 0.9)';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = LANE_COLORS[i];
+      ctx.stroke();
+    }
+
+    // Chord connector lines
+    const chordMap = new Map();
+    for (const n of notes) {
+      if (n.chordGroup > 0) {
+        if (!chordMap.has(n.chordGroup)) chordMap.set(n.chordGroup, []);
+        chordMap.get(n.chordGroup).push(n);
+      }
+    }
+    chordMap.forEach((group) => {
+      if (group.length === 2) {
+        const x1 = boardLeft + group[0].lane * laneWidth + laneWidth / 2;
+        const x2 = boardLeft + group[1].lane * laneWidth + laneWidth / 2;
+        ctx.strokeStyle = 'rgba(255,255,255,0.65)';
+        ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.moveTo(x1, group[0].y); ctx.lineTo(x2, group[1].y); ctx.stroke();
+      }
+    });
+
+    // Notes
+    for (const n of notes) {
+      const cx = boardLeft + n.lane * laneWidth + laneWidth / 2;
+      ctx.beginPath();
+      ctx.arc(cx, n.y, 17, 0, Math.PI * 2);
+      ctx.fillStyle = LANE_COLORS[n.lane];
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx, n.y, 8, 0, Math.PI * 2);
+      ctx.fillStyle = '#fff';
+      ctx.fill();
+    }
+
+    // Particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Popups
+    ctx.textAlign = 'center';
+    ctx.font = '800 14px system-ui, sans-serif';
+    for (const p of popups) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.fillText(p.text, p.x, p.y);
+    }
+    ctx.globalAlpha = 1;
+
+    // Lives & Hyper-Synth bar
+    const barW = boardWidth - 20;
+    const barX = boardLeft + 10;
+    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+    ctx.fillRect(barX, 12, barW, 6);
+    ctx.fillStyle = hyperActive ? '#FBBF24' : '#EC4899';
+    ctx.fillRect(barX, 12, barW * (hyperMeter / 100), 6);
+
+    // Lives dots
+    for (let i = 0; i < 5; i++) {
+      ctx.beginPath();
+      ctx.arc(barX + 8 + i * 16, 30, 4.5, 0, Math.PI * 2);
+      ctx.fillStyle = i < lives ? '#22D3EE' : 'rgba(255,255,255,0.15)';
+      ctx.fill();
+    }
+
+    ctx.restore();
+  }
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
