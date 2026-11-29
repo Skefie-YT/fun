@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Magneto Stack</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --accent: #F59E0B; --bg: #0f172a; }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; padding: 0; background: var(--bg); color: white; font-family: 'Orbitron', sans-serif; overflow: hidden; height: 100dvh; display: flex; flex-direction: column; }
+        
+        #ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+        .top-bar { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; pointer-events: auto; background: rgba(0,0,0,0.3); }
+        .back-btn, .help-btn { background: #334155; color: white; border: none; padding: 8px 15px; border-radius: 5px; cursor: pointer; text-decoration: none; font-size: 14px; }
+        .score-box { text-align: center; font-weight: bold; font-size: 1.2rem; text-shadow: 0 0 10px var(--accent); }
+
+        canvas { display: block; touch-action: none; }
+
+        .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(15, 23, 42, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; pointer-events: auto; padding: 20px; text-align: center; }
+        .hidden { display: none !important; }
+        .btn-play { background: var(--accent); color: #000; border: none; padding: 15px 40px; font-size: 20px; font-weight: bold; border-radius: 30px; cursor: pointer; margin-top: 20px; }
+        .btn-play:hover { transform: scale(1.05); }
+        
+        h1 { margin: 0; color: var(--accent); text-transform: uppercase; letter-spacing: 2px; }
+        p { max-width: 400px; line-height: 1.6; color: #94a3b8; }
+        .controls-hint { position: absolute; bottom: 20px; font-size: 12px; color: #64748b; }
+    </style>
+</head>
+<body>
+
+<div id="ui-layer">
+    <div class="top-bar">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="score-box">SCORE: <span id="score">0</span> | BEST: <span id="best">0</span></div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+</div>
+
+<div id="start-screen" class="overlay">
+    <h1>Magneto Stack</h1>
+    <p>Move the magnetic crane and tap to release blocks onto the platform. High gravity makes it heavy—don't let anything fall!</p>
+    <button class="btn-play" onclick="startGame()">INITIALIZE</button>
+    <div class="controls-hint">Mouse/Touch: Move Magnet &bull; Tap: Release Block</div>
+</div>
+
+<div id="game-over" class="overlay hidden">
+    <h1 style="color: #ef4444;">SYSTEM FAILURE</h1>
+    <p id="final-stats">You stacked 0 blocks before the collapse.</p>
+    <button class="btn-play" onclick="startGame()">REBOOT</button>
+</div>
+
+<div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+    <h1>How to Play</h1>
+    <p>1. Drag or move your mouse to position the magnetic crane.<br>2. Tap or Click to release the energy block.<br>3. Stack blocks as high as possible.<br>4. Game ends if any block falls off the platform.</p>
+    <p style="font-size: 14px; color: var(--accent);">TIP: Blocks are physics-heavy! Precise alignment is key.</p>
+</div>
+
+<canvas id="gameCanvas"></canvas>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const slug = 'magneto-stack-physics';
+
+    let state = 'start';
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+    bestEl.innerText = bestScore;
+
+    // Game Config
+    const GRAVITY = 0.25;
+    const FRICTION = 0.98;
+    const PLATFORM_WIDTH = 180;
+
+    let magnetX = 0;
+    let currentBlock = null;
+    let blocks = [];
+    let platform = { x: 0, y: 0, w: PLATFORM_WIDTH, h: 20 };
+    let particles = [];
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        magnetX = canvas.width / 2;
+        platform.x = canvas.width / 2 - platform.w / 2;
+        platform.y = canvas.height - 100;
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    class Block {
+        constructor(x, y, w, h, isHeld = false) {
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+            this.vx = 0;
+            this.vy = 0;
+            this.isHeld = isHeld;
+            this.angle = 0;
+            this.va = 0;
+            this.color = `hsl(${Math.random() * 60 + 20}, 90%, 60%)`;
+            this.settled = false;
+        }
+
+        update() {
+            if (this.isHeld) {
+                this.x = magnetX - this.w / 2;
+                this.y = 80;
+            } else {
+                this.vy += GRAVITY;
+                this.x += this.vx;
+                this.y += this.vy;
+                this.angle += this.va;
+
+                // Collision with platform
+                if (this.y + this.h > platform.y && 
+                    this.x + this.w > platform.x && 
+                    this.x < platform.x + platform.w &&
+                    this.vy > 0) {
+                    this.y = platform.y - this.h;
+                    this.vy = 0;
+                    this.settled = true;
+                    if (!this.checked) checkLanding(this);
+                }
+
+                // Collision with other blocks
+                for (let other of blocks) {
+                    if (other === this || other.isHeld) continue;
+                    if (this.y + this.h > other.y && 
+                        this.y < other.y + other.h &&
+                        this.x + this.w > other.x && 
+                        this.x < other.x + other.w &&
+                        this.vy > 0) {
+                        this.y = other.y - this.h;
+                        this.vy = 0;
+                        this.settled = true;
+                        if (!this.checked) checkLanding(this);
+                    }
+                }
+
+                // Death check
+                if (this.y > canvas.height + 100) {
+                    gameOver();
+                }
+            }
+        }
+
+        draw() {
+            ctx.save();
+            ctx.translate(this.x + this.w/2, this.y + this.h/2);
+            ctx.rotate(this.angle);
+            ctx.fillStyle = this.color;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = this.color;
+            ctx.fillRect(-this.w/2, -this.h/2, this.w, this.h);
+            // Inner detail
+            ctx.strokeStyle = 'white';
+            ctx.strokeRect(-this.w/2 + 5, -this.h/2 + 5, this.w - 10, this.h - 10);
+            ctx.restore();
+        }
+    }
+
+    function checkLanding(b) {
+        b.checked = true;
+        score++;
+        scoreEl.innerText = score;
+        spawnBlock();
+        createParticles(b.x + b.w/2, b.y + b.h, b.color);
+    }
+
+    function createParticles(x, y, color) {
+        for (let i = 0; i < 8; i++) {
+            particles.push({
+                x, y, 
+                vx: (Math.random() - 0.5) * 6, 
+                vy: (Math.random() - 0.5) * 6, 
+                life: 1.0,
+                color
+            });
+        }
+    }
+
+    function spawnBlock() {
+        const w = 40 + Math.random() * 40;
+        const h = 30;
+        currentBlock = new Block(magnetX - w/2, 80, w, h, true);
+        blocks.push(currentBlock);
+    }
+
+    function startGame() {
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-over').classList.add('hidden');
+        score = 0;
+        scoreEl.innerText = '0';
+        blocks = [];
+        particles = [];
+        state = 'play';
+        spawnBlock();
+    }
+
+    function gameOver() {
+        if (state === 'over') return;
+        state = 'over';
+        document.getElementById('game-over').classList.remove('hidden');
+        document.getElementById('final-stats').innerText = `Your tower reached a height of ${score} blocks!`;
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+            bestEl.innerText = bestScore;
+        }
+    }
+
+    function toggleHelp() {
+        document.getElementById('help-overlay').classList.toggle('hidden');
+    }
+
+    window.addEventListener('mousemove', e => magnetX = e.clientX);
+    window.addEventListener('touchmove', e => {
+        magnetX = e.touches[0].clientX;
+        e.preventDefault();
+    }, {passive: false});
+    
+    window.addEventListener('mousedown', () => {
+        if (currentBlock && currentBlock.isHeld) currentBlock.isHeld = false;
+    });
+    window.addEventListener('touchstart', (e) => {
+        if (state === 'play') {
+            if (currentBlock && currentBlock.isHeld) currentBlock.isHeld = false;
+        }
+    });
+
+    function loop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Background Glow
+        let grad = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 10, canvas.width/2, canvas.height/2, canvas.width);
+        grad.addColorStop(0, '#1e293b');
+        grad.addColorStop(1, '#0f172a');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0,0,canvas.width, canvas.height);
+
+        // Platform
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(platform.x, platform.y, platform.w, platform.h);
+        ctx.fillStyle = varColor('--accent');
+        ctx.fillRect(platform.x, platform.y, platform.w, 4);
+
+        // Crane / Magnet
+        ctx.strokeStyle = '#64748b';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(magnetX, 0);
+        ctx.lineTo(magnetX, 70);
+        ctx.stroke();
+        
+        ctx.fillStyle = '#94a3b8';
+        ctx.fillRect(magnetX - 25, 60, 50, 20);
+        ctx.fillStyle = currentBlock && currentBlock.isHeld ? varColor('--accent') : '#ef4444';
+        ctx.fillRect(magnetX - 15, 75, 30, 5);
+
+        if (state === 'play' || state === 'over') {
+            blocks.forEach(b => {
+                b.update();
+                b.draw();
+            });
+
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+                ctx.globalAlpha = 1;
+            });
+        }
+
+        requestAnimationFrame(loop);
+    }
+
+    function varColor(name) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+    loop();
+</script>
+</body>
+</html>

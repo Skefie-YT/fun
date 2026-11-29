@@ -1246,5 +1246,13 @@
     "category": "Puzzle",
     "accent": "#10B981",
     "addedAt": "2026-11-29T05:55:54Z"
+  },
+  {
+    "slug": "magneto-stack-physics",
+    "title": "Magneto Stack",
+    "description": "Control a magnetic crane to stack neon shapes. Switch polarities to pull or drop blocks on a wobbling platform!",
+    "category": "Physics",
+    "accent": "#F59E0B",
+    "addedAt": "2026-11-29T06:56:01Z"
   }
 ]
