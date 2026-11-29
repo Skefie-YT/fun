@@ -1350,5 +1350,13 @@
     "category": "Physics",
     "accent": "#F59E0B",
     "addedAt": "2026-11-29T22:39:48Z"
+  },
+  {
+    "slug": "pixel-pulse-chain",
+    "title": "Pixel Pulse Chain",
+    "description": "Tap or click tiles to trigger color-matching shockwaves and clear the grid in this explosive chain-reaction puzzle!",
+    "category": "Puzzle",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-11-29T23:39:48Z"
   }
 ]
