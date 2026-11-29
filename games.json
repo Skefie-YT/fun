@@ -1302,5 +1302,13 @@
     "category": "Reflex",
     "accent": "#F59E0B",
     "addedAt": "2026-11-29T15:38:26Z"
+  },
+  {
+    "slug": "neural-pattern-dash",
+    "title": "Neural Pattern Dash",
+    "description": "Watch the grid ignite, memorize the sequence, and trace the neural path before the timer hits zero!",
+    "category": "Reflex",
+    "accent": "#EC4899",
+    "addedAt": "2026-11-29T16:39:02Z"
   }
 ]
