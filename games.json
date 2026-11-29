@@ -1278,5 +1278,13 @@
     "category": "Puzzle",
     "accent": "#14B8A6",
     "addedAt": "2026-11-29T12:51:05Z"
+  },
+  {
+    "slug": "ion-guard-td",
+    "title": "Ion Guard TD",
+    "description": "Place ion turrets to protect your core from waves of void particles in this fast-paced miniature tower defense.",
+    "category": "Strategy",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-11-29T13:59:56Z"
   }
 ]

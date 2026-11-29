@@ -1,0 +1,374 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ion Guard TD</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #8B5CF6;
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+            background: var(--bg); font-family: 'Orbitron', sans-serif; color: var(--text);
+        }
+        #game-container {
+            position: relative; width: 100%; height: 100dvh; display: flex; flex-direction: column;
+        }
+        header {
+            height: 60px; padding: 0 15px; display: flex; align-items: center; justify-content: space-between;
+            background: rgba(15, 23, 42, 0.9); border-bottom: 2px solid var(--accent); z-index: 10;
+        }
+        .back-btn {
+            text-decoration: none; color: var(--text); background: var(--accent); padding: 5px 12px;
+            border-radius: 4px; font-size: 0.8rem; font-weight: bold;
+        }
+        .stats { display: flex; gap: 15px; font-size: 0.9rem; }
+        #canvas-wrap { flex: 1; position: relative; overflow: hidden; display: flex; justify-content: center; align-items: center; cursor: crosshair; }
+        canvas { background: #020617; max-width: 100%; max-height: 100%; touch-action: none; }
+        
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.9); display: flex; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 20; text-align: center; padding: 20px;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin: 0 0 10px 0; font-size: 2rem; text-transform: uppercase; }
+        .btn { 
+            background: var(--accent); border: none; color: white; padding: 12px 30px; 
+            font-family: inherit; font-size: 1.2rem; cursor: pointer; border-radius: 5px; 
+            margin-top: 20px; text-transform: uppercase; letter-spacing: 2px;
+        }
+        .btn:hover { filter: brightness(1.2); }
+        .info-btn { width: 30px; height: 30px; border-radius: 50%; border: 2px solid var(--accent); color: var(--accent); background: transparent; cursor: pointer; font-weight: bold; }
+        .bottom-bar { height: 70px; background: var(--panel); border-top: 1px solid #334155; display: flex; align-items: center; justify-content: center; gap: 10px; padding: 0 10px; }
+        .tower-slot {
+            width: 50px; height: 50px; border: 2px dashed #475569; border-radius: 8px; 
+            display: flex; align-items: center; justify-content: center; position: relative;
+        }
+        .tower-slot.active { border-color: var(--accent); background: rgba(139, 92, 246, 0.1); }
+        .cost { position: absolute; bottom: -20px; font-size: 0.7rem; color: #94a3b8; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <header>
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>HP: <span id="hp-val">10</span></div>
+            <div>SCORE: <span id="score-val">0</span></div>
+            <div>ION: <span id="currency-val">50</span></div>
+        </div>
+        <button class="info-btn" id="help-toggle">?</button>
+    </header>
+
+    <div id="canvas-wrap">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="start-overlay" class="overlay">
+            <h1>ION GUARD</h1>
+            <p>Deploy Ion Turrets to stop the void swarm.</p>
+            <p style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 20px;">Enemies grow stronger each wave.</p>
+            <button class="btn" id="start-btn">Initialize</button>
+        </div>
+
+        <div id="gameover-overlay" class="overlay hidden">
+            <h1 style="color: #ef4444;">CORE BREACHED</h1>
+            <p id="final-score">Score: 0</p>
+            <p id="best-score" style="font-size: 0.8rem; color: #94a3b8;">Best: 0</p>
+            <button class="btn" id="restart-btn">Restart</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h1>How to Play</h1>
+            <ul style="text-align: left; line-height: 1.6; font-size: 0.9rem;">
+                <li>Click empty ground to build a Turret (Cost: 20 Ion).</li>
+                <li>Protect the central Core from incoming Void Particles.</li>
+                <li>Defeated enemies drop Ion energy.</li>
+                <li>Survival earns higher scores and tougher waves.</li>
+            </ul>
+            <button class="btn" id="close-help">Got it</button>
+        </div>
+    </div>
+
+    <div class="bottom-bar">
+        <div class="tower-slot active">
+            <div style="width: 20px; height: 20px; background: var(--accent); border-radius: 3px;"></div>
+            <div class="cost">20 ION</div>
+        </div>
+        <div style="font-size: 0.8rem; color: #94a3b8; margin-left: 10px;">TAP GRID TO BUILD</div>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const HP_DISPLAY = document.getElementById('hp-val');
+const SCORE_DISPLAY = document.getElementById('score-val');
+const ION_DISPLAY = document.getElementById('currency-val');
+
+const slug = 'ion-guard-td';
+let state = 'start';
+let score = 0;
+let currency = 50;
+let hp = 10;
+let wave = 1;
+let lastTime = 0;
+let spawnTimer = 0;
+let particles = [];
+let enemies = [];
+let towers = [];
+let projectiles = [];
+
+const TOWER_COST = 20;
+const GRID_SIZE = 40;
+
+function resize() {
+    const parent = canvas.parentElement;
+    canvas.width = Math.min(parent.clientWidth, 600);
+    canvas.height = Math.min(parent.clientHeight, 600);
+}
+window.addEventListener('resize', resize);
+resize();
+
+class Particle {
+    constructor(x, y, color, speed) {
+        this.x = x; this.y = y; this.color = color;
+        this.vx = (Math.random() - 0.5) * speed;
+        this.vy = (Math.random() - 0.5) * speed;
+        this.life = 1.0;
+    }
+    update() { this.x += this.vx; this.y += this.vy; this.life -= 0.02; }
+    draw() {
+        ctx.globalAlpha = this.life;
+        ctx.fillStyle = this.color;
+        ctx.fillRect(this.x, this.y, 3, 3);
+        ctx.globalAlpha = 1;
+    }
+}
+
+class Enemy {
+    constructor() {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = Math.max(canvas.width, canvas.height) * 0.7;
+        this.x = canvas.width/2 + Math.cos(angle) * dist;
+        this.y = canvas.height/2 + Math.sin(angle) * dist;
+        this.hp = 2 + Math.floor(wave / 2);
+        this.maxHp = this.hp;
+        this.speed = 0.8 + (Math.random() * 0.5) + (wave * 0.05);
+        this.radius = 8;
+    }
+    update() {
+        const dx = canvas.width/2 - this.x;
+        const dy = canvas.height/2 - this.y;
+        const angle = Math.atan2(dy, dx);
+        this.x += Math.cos(angle) * this.speed;
+        this.y += Math.sin(angle) * this.speed;
+        
+        const d = Math.sqrt(dx*dx + dy*dy);
+        if (d < 20) {
+            hp--;
+            createExplosion(this.x, this.y, '#f43f5e', 10);
+            return false;
+        }
+        return this.hp > 0;
+    }
+    draw() {
+        ctx.fillStyle = '#ef4444';
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.fill();
+        // Health bar
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(this.x - 10, this.y - 15, 20, 3);
+        ctx.fillStyle = '#10b981';
+        ctx.fillRect(this.x - 10, this.y - 15, (this.hp / this.maxHp) * 20, 3);
+    }
+}
+
+class Tower {
+    constructor(x, y) {
+        this.x = x; this.y = y;
+        this.range = 100;
+        this.cooldown = 0;
+        this.fireRate = 45;
+    }
+    update() {
+        if (this.cooldown > 0) this.cooldown--;
+        if (this.cooldown <= 0) {
+            let target = null;
+            let minDist = this.range;
+            for (let e of enemies) {
+                const d = Math.sqrt((e.x - this.x)**2 + (e.y - this.y)**2);
+                if (d < minDist) {
+                    minDist = d;
+                    target = e;
+                }
+            }
+            if (target) {
+                projectiles.push(new Projectile(this.x, this.y, target));
+                this.cooldown = this.fireRate;
+            }
+        }
+    }
+    draw() {
+        ctx.fillStyle = '#8B5CF6';
+        ctx.strokeStyle = '#c084fc';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(this.x - 12, this.y - 12, 24, 24);
+        ctx.fillRect(this.x - 8, this.y - 8, 16, 16);
+        // Range indicator
+        ctx.beginPath();
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = 'rgba(139, 92, 246, 0.2)';
+        ctx.arc(this.x, this.y, this.range, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+}
+
+class Projectile {
+    constructor(x, y, target) {
+        this.x = x; this.y = y;
+        this.target = target;
+        this.speed = 5;
+    }
+    update() {
+        const dx = this.target.x - this.x;
+        const dy = this.target.y - this.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        if (dist < 5 || this.target.hp <= 0) {
+            if (this.target.hp > 0) {
+                this.target.hp -= 1;
+                if (this.target.hp <= 0) {
+                    score += 10;
+                    currency += 5;
+                }
+            }
+            return false;
+        }
+        this.x += (dx / dist) * this.speed;
+        this.y += (dy / dist) * this.speed;
+        return true;
+    }
+    draw() {
+        ctx.fillStyle = '#fbbf24';
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, 4, 0, Math.PI*2);
+        ctx.fill();
+    }
+}
+
+function createExplosion(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+        particles.push(new Particle(x, y, color, 3));
+    }
+}
+
+function initGame() {
+    score = 0;
+    currency = 50;
+    hp = 10;
+    wave = 1;
+    enemies = [];
+    towers = [];
+    projectiles = [];
+    particles = [];
+    state = 'play';
+    document.getElementById('start-overlay').classList.add('hidden');
+    document.getElementById('gameover-overlay').classList.add('hidden');
+}
+
+function gameOver() {
+    state = 'gameover';
+    const best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+    if (score > best) localStorage.setItem('fun_arcade_highscore_' + slug, score);
+    document.getElementById('gameover-overlay').classList.remove('hidden');
+    document.getElementById('final-score').innerText = 'Score: ' + score;
+    document.getElementById('best-score').innerText = 'Best: ' + Math.max(score, best);
+}
+
+canvas.addEventListener('mousedown', (e) => {
+    if (state !== 'play') return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    
+    // Check core distance
+    const distToCore = Math.sqrt((x - canvas.width/2)**2 + (y - canvas.height/2)**2);
+    if (distToCore < 40) return;
+
+    // Check proximity to other towers
+    for (let t of towers) {
+        if (Math.sqrt((x - t.x)**2 + (y - t.y)**2) < 30) return;
+    }
+
+    if (currency >= TOWER_COST) {
+        currency -= TOWER_COST;
+        towers.push(new Tower(x, y));
+        createExplosion(x, y, '#8B5CF6', 15);
+    }
+});
+
+function loop(timestamp) {
+    const dt = timestamp - lastTime;
+    lastTime = timestamp;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    if (state === 'play') {
+        // Update Logic
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+            enemies.push(new Enemy());
+            spawnTimer = Math.max(400, 2000 - (wave * 50));
+            if (enemies.length % 10 === 0) wave++;
+        }
+
+        enemies = enemies.filter(e => e.update());
+        towers.forEach(t => t.update());
+        projectiles = projectiles.filter(p => p.update());
+        particles = particles.filter(p => { p.update(); return p.life > 0; });
+
+        if (hp <= 0) gameOver();
+    }
+
+    // Draw Core
+    ctx.fillStyle = '#1e293b';
+    ctx.beginPath();
+    ctx.arc(canvas.width/2, canvas.height/2, 25, 0, Math.PI*2);
+    ctx.fill();
+    ctx.strokeStyle = '#60a5fa';
+    ctx.lineWidth = 3 + Math.sin(timestamp/200)*2;
+    ctx.stroke();
+    
+    // Draw Entities
+    towers.forEach(t => t.draw());
+    enemies.forEach(e => e.draw());
+    projectiles.forEach(p => p.draw());
+    particles.forEach(p => p.draw());
+
+    // HUD
+    HP_DISPLAY.innerText = Math.max(0, hp);
+    SCORE_DISPLAY.innerText = score;
+    ION_DISPLAY.innerText = currency;
+    
+    requestAnimationFrame(loop);
+}
+
+// UI events
+document.getElementById('start-btn').onclick = initGame;
+document.getElementById('restart-btn').onclick = initGame;
+document.getElementById('help-toggle').onclick = () => document.getElementById('help-overlay').classList.toggle('hidden');
+document.getElementById('close-help').onclick = () => document.getElementById('help-overlay').classList.add('hidden');
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
