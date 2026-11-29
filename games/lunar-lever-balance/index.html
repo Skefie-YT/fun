@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Lunar Lever</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #0EA5E9;
+            --bg: #030712;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100%;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            background: rgba(15, 23, 42, 0.8);
+            z-index: 10;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 14px;
+            padding: 6px 12px;
+            border: 1px solid var(--accent);
+            border-radius: 4px;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-weight: bold;
+        }
+        .help-btn {
+            background: none;
+            border: 2px solid var(--accent);
+            color: var(--accent);
+            border-radius: 50%;
+            width: 30px;
+            height: 30px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        canvas {
+            flex-grow: 1;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(3, 7, 18, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin-bottom: 0.5rem; }
+        p { max-width: 400px; line-height: 1.6; }
+        button.main-btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 20px;
+        }
+        .hint { font-size: 0.8rem; opacity: 0.7; margin-top: 20px; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                <span>Score: <span id="score-val">0</span></span>
+                <span>Best: <span id="best-val">0</span></span>
+            </div>
+            <button class="help-btn" id="help-toggle">?</button>
+        </header>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>LUNAR LEVER</h1>
+            <p>The lunar gravity is shifting! Tilt the lever to catch falling blocks and stack them high. Don't let your structure tip over!</p>
+            <button class="main-btn" id="start-btn">START MISSION</button>
+            <div class="hint">Move mouse or slide finger to tilt the seesaw</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1>MISSION OVER</h1>
+            <p id="final-score-text">You stacked 0 blocks!</p>
+            <button class="main-btn" id="restart-btn">TRY AGAIN</button>
+        </div>
+
+        <div id="how-to" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>1. Slide or move mouse left/right to tilt the lever.<br>
+               2. Catch falling blocks to gain points.<br>
+               3. Every 5 blocks, the wind gets stronger.<br>
+               4. Game ends if your lever tips too far or blocks fall off.</p>
+            <button class="main-btn" id="close-help">GOT IT</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreVal = document.getElementById('score-val');
+        const bestVal = document.getElementById('best-val');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over');
+        const helpScreen = document.getElementById('how-to');
+
+        let score = 0;
+        let bestScore = localStorage.getItem('fun_arcade_highscore_lunar-lever-balance') || 0;
+        bestVal.innerText = bestScore;
+
+        let gameActive = false;
+        let particles = [];
+        let blocks = [];
+        
+        // Physics Constants
+        const GRAVITY = 0.05;
+        const LEVER_WIDTH = 240;
+        const LEVER_HEIGHT = 10;
+        const BLOCK_SIZE = 30;
+
+        let leverAngle = 0;
+        let targetAngle = 0;
+        let leverY = 0;
+
+        class Block {
+            constructor(x, y, color) {
+                this.x = x;
+                this.y = y;
+                this.vy = 0;
+                this.vx = 0;
+                this.color = color;
+                this.size = BLOCK_SIZE;
+                this.isStacked = false;
+                this.rotation = 0;
+                this.relativeX = 0; // Position relative to lever center
+                this.heightLevel = 0; 
+            }
+
+            update() {
+                if (!this.isStacked) {
+                    this.vy += GRAVITY;
+                    this.y += this.vy;
+                    this.x += Math.sin(Date.now() / 1000) * 0.5; // Slight lunar drift
+                } else {
+                    // Stick to lever physics
+                    const cos = Math.cos(leverAngle);
+                    const sin = Math.sin(leverAngle);
+                    this.x = (canvas.width / 2) + this.relativeX * cos - (this.heightLevel * sin);
+                    this.y = leverY + this.relativeX * sin + (this.heightLevel * cos);
+                    this.rotation = leverAngle;
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.rotation);
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = this.color;
+                ctx.fillRect(-this.size/2, -this.size, this.size, this.size);
+                ctx.restore();
+            }
+        }
+
+        function init() {
+            resize();
+            blocks = [];
+            particles = [];
+            score = 0;
+            scoreVal.innerText = score;
+            leverAngle = 0;
+            targetAngle = 0;
+            leverY = canvas.height - 150;
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight - document.querySelector('header').offsetHeight;
+            leverY = canvas.height - 150;
+        }
+
+        window.addEventListener('resize', resize);
+
+        function spawnBlock() {
+            if (!gameActive) return;
+            const x = 50 + Math.random() * (canvas.width - 100);
+            const colors = ['#0EA5E9', '#38BDF8', '#7DD3FC', '#BAE6FD'];
+            blocks.push(new Block(x, -50, colors[Math.floor(Math.random() * colors.length)]));
+            setTimeout(spawnBlock, Math.max(800, 2500 - (score * 50)));
+        }
+
+        function createParticles(x, y, color) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    life: 1.0,
+                    color: color
+                });
+            }
+        }
+
+        function update() {
+            if (!gameActive) return;
+
+            // Smooth lever tilting
+            leverAngle += (targetAngle - leverAngle) * 0.1;
+
+            // Check for tipping game over
+            if (Math.abs(leverAngle) > Math.PI / 3) {
+                endGame();
+            }
+
+            for (let i = blocks.length - 1; i >= 0; i--) {
+                let b = blocks[i];
+                b.update();
+
+                // Collision with lever
+                if (!b.isStacked) {
+                    const cos = Math.cos(leverAngle);
+                    const sin = Math.sin(leverAngle);
+                    
+                    // Calculate coordinates relative to tilted lever line
+                    let dx = b.x - canvas.width / 2;
+                    let dy = b.y - leverY;
+                    let localX = dx * cos + dy * sin;
+                    let localY = -dx * sin + dy * cos;
+
+                    if (Math.abs(localX) < LEVER_WIDTH / 2 && Math.abs(localY) < 10 && b.vy > 0) {
+                        b.isStacked = true;
+                        b.relativeX = localX;
+                        // Stack height calculation
+                        let stackHeight = 0;
+                        blocks.forEach(other => {
+                            if (other.isStacked && other !== b && Math.abs(other.relativeX - b.relativeX) < BLOCK_SIZE) {
+                                stackHeight = Math.min(stackHeight, other.heightLevel - BLOCK_SIZE);
+                            }
+                        });
+                        b.heightLevel = stackHeight;
+                        score++;
+                        scoreVal.innerText = score;
+                        createParticles(b.x, b.y, b.color);
+                        
+                        // Weight influences lever balance
+                        targetAngle += (b.relativeX / (LEVER_WIDTH/2)) * 0.15;
+                    }
+                    
+                    if (b.y > canvas.height + 100) blocks.splice(i, 1);
+                } else {
+                    // If stacked block falls off screen
+                    if (b.x < -50 || b.x > canvas.width + 50) endGame();
+                }
+            }
+
+            particles.forEach((p, index) => {
+                p.x += p.vx; p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(index, 1);
+            });
+
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Background Stars
+            ctx.fillStyle = "white";
+            for(let i=0; i<30; i++) {
+                let s = Math.sin(Date.now()*0.001 + i) * 2;
+                ctx.globalAlpha = 0.5 + s*0.2;
+                ctx.fillRect((i*137)%canvas.width, (i*253)%canvas.height, 2, 2);
+            }
+            ctx.globalAlpha = 1.0;
+
+            // Lever Base
+            ctx.fillStyle = "#1e293b";
+            ctx.beginPath();
+            ctx.moveTo(canvas.width/2 - 20, leverY + 40);
+            ctx.lineTo(canvas.width/2 + 20, leverY + 40);
+            ctx.lineTo(canvas.width/2, leverY);
+            ctx.fill();
+
+            // Lever
+            ctx.save();
+            ctx.translate(canvas.width / 2, leverY);
+            ctx.rotate(leverAngle);
+            ctx.fillStyle = "#94a3b8";
+            ctx.fillRect(-LEVER_WIDTH / 2, -LEVER_HEIGHT / 2, LEVER_WIDTH, LEVER_HEIGHT);
+            // Danger zones
+            ctx.fillStyle = "rgba(255,0,0,0.3)";
+            ctx.fillRect(-LEVER_WIDTH/2, -LEVER_HEIGHT/2, 20, LEVER_HEIGHT);
+            ctx.fillRect(LEVER_WIDTH/2 - 20, -LEVER_HEIGHT/2, 20, LEVER_HEIGHT);
+            ctx.restore();
+
+            // Blocks
+            blocks.forEach(b => b.draw());
+
+            // Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            });
+            ctx.globalAlpha = 1.0;
+        }
+
+        function handleInput(e) {
+            if (!gameActive) return;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const ratio = (clientX / canvas.width) - 0.5;
+            targetAngle = ratio * (Math.PI / 2.5);
+        }
+
+        function startGame() {
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            gameActive = true;
+            init();
+            spawnBlock();
+            update();
+        }
+
+        function endGame() {
+            gameActive = false;
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('fun_arcade_highscore_lunar-lever-balance', bestScore);
+                bestVal.innerText = bestScore;
+            }
+            document.getElementById('final-score-text').innerText = `You stacked ${score} blocks safely!`;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        canvas.addEventListener('mousemove', handleInput);
+        canvas.addEventListener('touchmove', handleInput);
+        document.getElementById('start-btn').addEventListener('click', startGame);
+        document.getElementById('restart-btn').addEventListener('click', startGame);
+        document.getElementById('help-toggle').addEventListener('click', () => helpScreen.classList.remove('hidden'));
+        document.getElementById('close-help').addEventListener('click', () => helpScreen.classList.add('hidden'));
+
+        // Initial Draw
+        resize();
+        draw();
+    </script>
+</body>
+</html>
