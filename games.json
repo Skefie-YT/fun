@@ -1262,5 +1262,13 @@
     "category": "Puzzle",
     "accent": "#EC4899",
     "addedAt": "2026-11-29T10:47:33Z"
+  },
+  {
+    "slug": "echo-shade-duel",
+    "title": "Echo Shade Duel",
+    "description": "Watch the glowing grid pattern and replicate it perfectly before the timer runs out to win the memory duel!",
+    "category": "Puzzle",
+    "accent": "#EC4899",
+    "addedAt": "2026-11-29T11:44:49Z"
   }
 ]

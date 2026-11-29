@@ -1,0 +1,348 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Echo Shade Duel</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EC4899;
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            height: 100dvh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .header {
+            height: 60px;
+            padding: 0 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(15, 23, 42, 0.9);
+            border-bottom: 2px solid var(--surface);
+            z-index: 50;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: 700;
+            background: var(--surface);
+            padding: 6px 12px;
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-weight: 700;
+        }
+        .stat-val {
+            color: var(--accent);
+        }
+        .help-btn {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            background: var(--surface);
+            border: none;
+            color: var(--text);
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .game-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            position: relative;
+        }
+
+        .timer-bar {
+            width: 100%;
+            max-width: 300px;
+            height: 6px;
+            background: var(--surface);
+            margin-bottom: 20px;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .timer-fill {
+            height: 100%;
+            background: var(--accent);
+            width: 100%;
+            transition: width 0.1s linear;
+        }
+
+        .grid {
+            display: grid;
+            gap: 10px;
+            width: 100%;
+            max-width: 340px;
+            aspect-ratio: 1/1;
+        }
+        .cell {
+            background: var(--surface);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: background 0.2s, transform 0.1s, box-shadow 0.2s;
+            border: 2px solid transparent;
+        }
+        .cell.active {
+            background: var(--accent);
+            box-shadow: 0 0 20px var(--accent);
+            transform: scale(0.95);
+        }
+        .cell.wrong {
+            background: #ef4444;
+            box-shadow: 0 0 20px #ef4444;
+        }
+
+        .status-msg {
+            margin-top: 20px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            height: 1.5em;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+            color: var(--accent);
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            text-align: center;
+            padding: 40px;
+        }
+        .overlay h2 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            color: var(--accent);
+        }
+        .btn-primary {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 10px 20px rgba(236, 72, 153, 0.3);
+        }
+
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>Score <span class="stat-val" id="score-val">0</span></div>
+            <div>Best <span class="stat-val" id="best-val">0</span></div>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <div class="game-container">
+        <div class="timer-bar"><div class="timer-fill" id="timer-fill"></div></div>
+        <div class="grid" id="grid"></div>
+        <div class="status-msg" id="status-msg"></div>
+
+        <!-- Overlay: Start -->
+        <div id="start-overlay" class="overlay">
+            <h2>Echo Shade</h2>
+            <p>Memorize the glowing pattern and replicate it to proceed. Speed is key!</p>
+            <button class="btn-primary" onclick="startGame()">Start Duel</button>
+        </div>
+
+        <!-- Overlay: Game Over -->
+        <div id="gameover-overlay" class="overlay hidden">
+            <h2 id="go-title">System Outdated</h2>
+            <p>Final Score: <span id="final-score">0</span></p>
+            <button class="btn-primary" onclick="startGame()">Try Again</button>
+        </div>
+
+        <!-- Overlay: Help -->
+        <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+            <h2>How to Play</h2>
+            <p>1. Watch the grid flash pink.<br>2. Remember which tiles glowed.<br>3. Tap them all before the timer runs out!<br>4. Don't tap the wrong tile!</p>
+            <p style="font-size: 0.8rem; margin-top: 20px;">Click anywhere to close</p>
+        </div>
+    </div>
+
+    <script>
+        const slug = 'echo-shade-duel';
+        const gridEl = document.getElementById('grid');
+        const scoreVal = document.getElementById('score-val');
+        const bestVal = document.getElementById('best-val');
+        const timerFill = document.getElementById('timer-fill');
+        const statusMsg = document.getElementById('status-msg');
+        
+        let score = 0;
+        let gridSize = 3;
+        let sequence = [];
+        let playerSequence = [];
+        let isShowing = false;
+        let isPlaying = false;
+        let timerInterval = null;
+        let timeLeft = 100;
+
+        // Init
+        bestVal.textContent = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+
+        function startGame() {
+            score = 0;
+            gridSize = 3;
+            scoreVal.textContent = score;
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('gameover-overlay').classList.add('hidden');
+            nextLevel();
+        }
+
+        function nextLevel() {
+            isPlaying = true;
+            playerSequence = [];
+            sequence = [];
+            
+            // Difficulty scaling
+            if (score > 3) gridSize = 4;
+            if (score > 10) gridSize = 5;
+            
+            const count = 3 + Math.floor(score / 3);
+            createGrid();
+            generateSequence(count);
+            showSequence();
+        }
+
+        function createGrid() {
+            gridEl.innerHTML = '';
+            gridEl.style.gridTemplateColumns = `repeat(${gridSize}, 1fr)`;
+            for (let i = 0; i < gridSize * gridSize; i++) {
+                const cell = document.createElement('div');
+                cell.className = 'cell';
+                cell.dataset.id = i;
+                cell.addEventListener('mousedown', () => handleInput(i));
+                cell.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                    handleInput(i);
+                });
+                gridEl.appendChild(cell);
+            }
+        }
+
+        function generateSequence(count) {
+            const totalCells = gridSize * gridSize;
+            const available = Array.from({length: totalCells}, (_, i) => i);
+            for (let i = 0; i < count; i++) {
+                const idx = Math.floor(Math.random() * available.length);
+                sequence.push(available.splice(idx, 1)[0]);
+            }
+        }
+
+        async function showSequence() {
+            isShowing = true;
+            statusMsg.textContent = "WATCH";
+            timerFill.style.width = '100%';
+            
+            await new Promise(r => setTimeout(r, 600));
+            
+            for (let id of sequence) {
+                const cell = gridEl.children[id];
+                cell.classList.add('active');
+                await new Promise(r => setTimeout(r, 450 - Math.min(score * 15, 250)));
+                cell.classList.remove('active');
+                await new Promise(r => setTimeout(r, 100));
+            }
+            
+            isShowing = false;
+            statusMsg.textContent = "ECHO!";
+            startTimer();
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            timeLeft = 100;
+            const duration = Math.max(1000, 4000 - (score * 150));
+            const step = 100 / (duration / 50);
+            
+            timerInterval = setInterval(() => {
+                if (isShowing) return;
+                timeLeft -= step;
+                timerFill.style.width = timeLeft + '%';
+                if (timeLeft <= 0) gameOver("Time Out!");
+            }, 50);
+        }
+
+        function handleInput(id) {
+            if (isShowing || !isPlaying) return;
+            
+            const cell = gridEl.children[id];
+            if (cell.classList.contains('active')) return;
+
+            if (sequence.includes(id)) {
+                cell.classList.add('active');
+                playerSequence.push(id);
+                
+                if (playerSequence.length === sequence.length) {
+                    clearInterval(timerInterval);
+                    score++;
+                    scoreVal.textContent = score;
+                    statusMsg.textContent = "SYNCED";
+                    setTimeout(nextLevel, 600);
+                }
+            } else {
+                cell.classList.add('wrong');
+                gameOver("Neural Mismatch");
+            }
+        }
+
+        function gameOver(reason) {
+            isPlaying = false;
+            clearInterval(timerInterval);
+            statusMsg.textContent = reason;
+            
+            const best = parseInt(localStorage.getItem('fun_arcade_highscore_' + slug) || 0);
+            if (score > best) {
+                localStorage.setItem('fun_arcade_highscore_' + slug, score);
+                bestVal.textContent = score;
+            }
+
+            setTimeout(() => {
+                document.getElementById('go-title').textContent = reason;
+                document.getElementById('final-score').textContent = score;
+                document.getElementById('gameover-overlay').classList.remove('hidden');
+            }, 1000);
+        }
+
+        function toggleHelp() {
+            document.getElementById('help-overlay').classList.toggle('hidden');
+        }
+    </script>
+</body>
+</html>
