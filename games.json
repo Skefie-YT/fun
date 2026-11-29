@@ -1270,5 +1270,13 @@
     "category": "Puzzle",
     "accent": "#EC4899",
     "addedAt": "2026-11-29T11:44:49Z"
+  },
+  {
+    "slug": "spectra-link-chain",
+    "title": "Spectra Link Chain",
+    "description": "Drag to link matching cores and trigger tactical chain reactions to clear the board before it stabilizes!",
+    "category": "Puzzle",
+    "accent": "#14B8A6",
+    "addedAt": "2026-11-29T12:51:05Z"
   }
 ]

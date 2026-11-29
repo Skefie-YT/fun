@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Spectra Link Chain</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #14B8A6;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            height: 100dvh;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        header {
+            width: 100%;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.8);
+            z-index: 10;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 14px;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 5px 12px;
+            border-radius: 6px;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+        #grid-canvas {
+            flex-grow: 1;
+            cursor: crosshair;
+            max-width: 100%;
+            max-height: calc(100% - 120px);
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden {
+            display: none !important;
+        }
+        h1 {
+            color: var(--accent);
+            margin: 0 0 10px;
+            font-size: 2.5rem;
+        }
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-family: inherit;
+            font-weight: bold;
+            margin-top: 20px;
+        }
+        .btn:hover { opacity: 0.9; }
+        .how-to-btn {
+            background: rgba(255, 255, 255, 0.1);
+            color: var(--text);
+            border-radius: 50%;
+            width: 32px;
+            height: 32px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+            cursor: pointer;
+        }
+        .moves-bar {
+            position: absolute;
+            bottom: 20px;
+            width: 80%;
+            height: 8px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        #moves-fill {
+            height: 100%;
+            background: var(--accent);
+            width: 100%;
+            transition: width 0.3s ease;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                <span>SCORE: <span id="score-val">0</span></span>
+                <span>BEST: <span id="best-val">0</span></span>
+            </div>
+            <div class="how-to-btn" onclick="toggleHelp()">?</div>
+        </header>
+
+        <canvas id="grid-canvas"></canvas>
+        
+        <div class="moves-bar">
+            <div id="moves-fill"></div>
+        </div>
+
+        <div id="start-screen" class="overlay">
+            <h1>Spectra Link</h1>
+            <p>Drag to link 3+ matching cores. Large chains trigger pulse waves that ignite neighbors!</p>
+            <p style="font-size: 0.9rem; opacity: 0.7;">Keep the board clear before moves run out.</p>
+            <button class="btn" onclick="startGame()">INITIALIZE</button>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 id="over-title">SYSTEM STABLE</h1>
+            <p>Final Score: <span id="final-score">0</span></p>
+            <button class="btn" onclick="startGame()">REBOOT</button>
+        </div>
+
+        <div id="help-screen" class="overlay hidden" onclick="toggleHelp()">
+            <h2>How to Play</h2>
+            <p>1. Drag across cores of the same color to link them.</p>
+            <p>2. Link 3 or more to clear them.</p>
+            <p>3. Link 5+ to trigger a pulse wave that clears all matching neighbors.</p>
+            <p>4. Each link consumes energy. Clearing cores restores it.</p>
+            <p>(Click anywhere to close)</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('grid-canvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'spectra-link-chain';
+        
+        let grid = [];
+        const ROWS = 8;
+        const COLS = 6;
+        let cellSize = 0;
+        let score = 0;
+        let moves = 100;
+        let activeChain = [];
+        let particles = [];
+        let gameActive = false;
+
+        const COLORS = ['#14B8A6', '#F43F5E', '#8B5CF6', '#F59E0B', '#3B82F6'];
+
+        function init() {
+            resize();
+            window.addEventListener('resize', resize);
+            loadBest();
+            
+            canvas.addEventListener('mousedown', startLink);
+            canvas.addEventListener('mousemove', continueLink);
+            window.addEventListener('mouseup', endLink);
+            
+            canvas.addEventListener('touchstart', (e) => startLink(e.touches[0]));
+            canvas.addEventListener('touchmove', (e) => continueLink(e.touches[0]));
+            window.addEventListener('touchend', endLink);
+            
+            requestAnimationFrame(gameLoop);
+        }
+
+        function resize() {
+            const headerH = 60;
+            const footerH = 40;
+            canvas.width = window.innerWidth * window.devicePixelRatio;
+            canvas.height = (window.innerHeight - headerH - footerH) * window.devicePixelRatio;
+            canvas.style.width = window.innerWidth + 'px';
+            canvas.style.height = (window.innerHeight - headerH - footerH) + 'px';
+            cellSize = Math.min(canvas.width / (COLS + 1), canvas.height / (ROWS + 1));
+        }
+
+        function startGame() {
+            score = 0;
+            moves = 100;
+            grid = [];
+            for(let r=0; r<ROWS; r++) {
+                grid[r] = [];
+                for(let c=0; c<COLS; c++) {
+                    grid[r][c] = { 
+                        color: COLORS[Math.floor(Math.random()*COLORS.length)],
+                        scale: 1,
+                        pulse: 0
+                    };
+                }
+            }
+            updateHUD();
+            gameActive = true;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over').classList.add('hidden');
+        }
+
+        function startLink(e) {
+            if(!gameActive) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.clientX - rect.left) * window.devicePixelRatio;
+            const y = (e.clientY - rect.top) * window.devicePixelRatio;
+            const cell = getCellAt(x, y);
+            if(cell) activeChain = [cell];
+        }
+
+        function continueLink(e) {
+            if(!gameActive || activeChain.length === 0) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.clientX - rect.left) * window.devicePixelRatio;
+            const y = (e.clientY - rect.top) * window.devicePixelRatio;
+            const cell = getCellAt(x, y);
+            
+            if(cell) {
+                const last = activeChain[activeChain.length - 1];
+                if(cell.r === last.r && cell.c === last.c) return;
+                
+                // Backtracking
+                if(activeChain.length > 1) {
+                    const prev = activeChain[activeChain.length - 2];
+                    if(cell.r === prev.r && cell.c === prev.c) {
+                        activeChain.pop();
+                        return;
+                    }
+                }
+
+                const alreadyIn = activeChain.find(p => p.r === cell.r && p.c === cell.c);
+                const sameColor = grid[cell.r][cell.c].color === grid[last.r][last.c].color;
+                const adjacent = Math.abs(cell.r - last.r) <= 1 && Math.abs(cell.c - last.c) <= 1;
+
+                if(!alreadyIn && sameColor && adjacent) {
+                    activeChain.push(cell);
+                }
+            }
+        }
+
+        function endLink() {
+            if(!gameActive || activeChain.length === 0) return;
+            
+            if(activeChain.length >= 3) {
+                const color = grid[activeChain[0].r][activeChain[0].c].color;
+                let count = activeChain.length;
+                
+                // Big chain bonus
+                if(count >= 5) {
+                    triggerPulse(activeChain[activeChain.length-1], color);
+                }
+
+                processClear(activeChain);
+                moves = Math.min(100, moves + count * 0.5);
+                score += count * 10 * (activeChain.length - 2);
+                updateHUD();
+            } else {
+                moves -= 2;
+            }
+
+            activeChain = [];
+            if(moves <= 0) gameOver();
+        }
+
+        function triggerPulse(origin, color) {
+            for(let r=0; r<ROWS; r++) {
+                for(let c=0; c<COLS; c++) {
+                    if(grid[r][c].color === color) {
+                        if(!activeChain.some(p => p.r === r && p.c === c)) {
+                            createParticles(c, r, color);
+                            grid[r][c].color = COLORS[Math.floor(Math.random()*COLORS.length)];
+                            score += 5;
+                        }
+                    }
+                }
+            }
+        }
+
+        function processClear(chain) {
+            chain.forEach(p => {
+                createParticles(p.c, p.r, grid[p.r][p.c].color);
+                grid[p.r][p.c].color = COLORS[Math.floor(Math.random()*COLORS.length)];
+                grid[p.r][p.c].scale = 0;
+            });
+        }
+
+        function getCellAt(x, y) {
+            const gridW = COLS * cellSize;
+            const gridH = ROWS * cellSize;
+            const startX = (canvas.width - gridW) / 2;
+            const startY = (canvas.height - gridH) / 2;
+            
+            const c = Math.floor((x - startX) / cellSize);
+            const r = Math.floor((y - startY) / cellSize);
+            
+            if(r >= 0 && r < ROWS && c >= 0 && c < COLS) return {r, c};
+            return null;
+        }
+
+        function createParticles(c, r, color) {
+            const gridW = COLS * cellSize;
+            const gridH = ROWS * cellSize;
+            const startX = (canvas.width - gridW) / 2 + cellSize/2;
+            const startY = (canvas.height - gridH) / 2 + cellSize/2;
+            
+            for(let i=0; i<8; i++) {
+                particles.push({
+                    x: startX + c * cellSize,
+                    y: startY + r * cellSize,
+                    vx: (Math.random()-0.5) * 10,
+                    vy: (Math.random()-0.5) * 10,
+                    life: 1.0,
+                    color: color
+                });
+            }
+        }
+
+        function updateHUD() {
+            document.getElementById('score-val').innerText = Math.floor(score);
+            document.getElementById('moves-fill').style.width = moves + '%';
+            const best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+            document.getElementById('best-val').innerText = best;
+        }
+
+        function gameOver() {
+            gameActive = false;
+            document.getElementById('game-over').classList.remove('hidden');
+            document.getElementById('final-score').innerText = Math.floor(score);
+            
+            const best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+            if(score > best) {
+                localStorage.setItem('fun_arcade_highscore_' + slug, Math.floor(score));
+            }
+            updateHUD();
+        }
+
+        function toggleHelp() {
+            document.getElementById('help-screen').classList.toggle('hidden');
+        }
+
+        function loadBest() {
+            const best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+            document.getElementById('best-val').innerText = best;
+        }
+
+        function gameLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            const gridW = COLS * cellSize;
+            const gridH = ROWS * cellSize;
+            const startX = (canvas.width - gridW) / 2;
+            const startY = (canvas.height - gridH) / 2;
+
+            // Draw Grid Background
+            ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+            ctx.lineWidth = 2;
+            for(let r=0; r<=ROWS; r++) {
+                ctx.beginPath();
+                ctx.moveTo(startX, startY + r * cellSize);
+                ctx.lineTo(startX + gridW, startY + r * cellSize);
+                ctx.stroke();
+            }
+            for(let c=0; c<=COLS; c++) {
+                ctx.beginPath();
+                ctx.moveTo(startX + c * cellSize, startY);
+                ctx.lineTo(startX + c * cellSize, startY + gridH);
+                ctx.stroke();
+            }
+
+            // Draw Cores
+            if(grid.length) {
+                for(let r=0; r<ROWS; r++) {
+                    for(let c=0; c<COLS; c++) {
+                        const cell = grid[r][c];
+                        if(cell.scale < 1) cell.scale += 0.05;
+                        
+                        const cx = startX + c * cellSize + cellSize/2;
+                        const cy = startY + r * cellSize + cellSize/2;
+                        
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, (cellSize * 0.3) * cell.scale, 0, Math.PI*2);
+                        ctx.fillStyle = cell.color;
+                        ctx.shadowBlur = 15;
+                        ctx.shadowColor = cell.color;
+                        ctx.fill();
+                        ctx.shadowBlur = 0;
+
+                        // Inner glow
+                        ctx.beginPath();
+                        ctx.arc(cx, cy, (cellSize * 0.1) * cell.scale, 0, Math.PI*2);
+                        ctx.fillStyle = 'rgba(255,255,255,0.5)';
+                        ctx.fill();
+                    }
+                }
+            }
+
+            // Draw Active Chain
+            if(activeChain.length > 0) {
+                ctx.beginPath();
+                ctx.lineWidth = 6;
+                ctx.lineCap = 'round';
+                ctx.lineJoin = 'round';
+                ctx.strokeStyle = grid[activeChain[0].r][activeChain[0].c].color;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = ctx.strokeStyle;
+                
+                activeChain.forEach((p, i) => {
+                    const cx = startX + p.c * cellSize + cellSize/2;
+                    const cy = startY + p.r * cellSize + cellSize/2;
+                    if(i === 0) ctx.moveTo(cx, cy);
+                    else ctx.lineTo(cx, cy);
+                    
+                    // Highlight selected
+                    ctx.save();
+                    ctx.beginPath();
+                    ctx.arc(cx, cy, cellSize * 0.4, 0, Math.PI*2);
+                    ctx.fillStyle = 'rgba(255,255,255,0.1)';
+                    ctx.fill();
+                    ctx.restore();
+                });
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            }
+
+            // Draw Particles
+            for(let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if(p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            }
+            ctx.globalAlpha = 1.0;
+
+            if(gameActive) {
+                moves -= 0.015; // Slow decay
+                if(moves <= 0) gameOver();
+                updateHUD();
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        init();
+    </script>
+</body>
+</html>
