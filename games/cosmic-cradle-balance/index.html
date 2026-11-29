@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cosmic Cradle Balance</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0a0a12;
+        }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0; padding: 0;
+            background: var(--bg);
+            color: white;
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+        }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+        .ui-top {
+            position: absolute; top: 0; left: 0; width: 100%; padding: 15px 20px;
+            display: flex; justify-content: space-between; align-items: center;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.5), transparent);
+            z-index: 10;
+        }
+        .back-btn {
+            color: white; text-decoration: none; border: 2px solid white; padding: 5px 12px; border-radius: 4px; font-size: 14px;
+        }
+        .stats { text-align: center; }
+        .score-val { font-size: 24px; color: var(--accent); font-weight: bold; }
+        .best-val { font-size: 12px; opacity: 0.8; }
+        .help-btn { 
+            width: 32px; height: 32px; border: 2px solid white; border-radius: 50%; 
+            background: none; color: white; cursor: pointer; font-family: inherit;
+        }
+
+        .overlay {
+            position: fixed; inset: 0; background: rgba(0,0,0,0.85); 
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; padding: 20px; text-align: center;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin: 0 0 10px; }
+        .btn-play {
+            background: var(--accent); border: none; padding: 15px 40px; color: white;
+            font-family: inherit; font-size: 20px; border-radius: 8px; cursor: pointer;
+            margin-top: 20px; box-shadow: 0 4px 0 #9e3f02;
+        }
+        .btn-play:active { transform: translateY(2px); box-shadow: 0 2px 0 #9e3f02; }
+        
+        .controls-hint {
+            position: absolute; bottom: 20px; width: 100%; text-align: center;
+            font-size: 12px; opacity: 0.6; pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="ui-top">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div class="score-val" id="scoreDisplay">0</div>
+            <div class="best-val">BEST: <span id="bestDisplay">0</span></div>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="startOverlay" class="overlay">
+        <h1>COSMIC CRADLE</h1>
+        <p>Rotate the gravitational cradle to catch falling energy orbs. Keep the pile balanced as the stars grow heavy!</p>
+        <button class="btn-play" onclick="startGame()">START MISSION</button>
+        <div class="controls-hint">DRAG or MOUSE to Rotate Cradle</div>
+    </div>
+
+    <div id="gameOverOverlay" class="overlay hidden">
+        <h1 style="color: #ff4444;">SYSTEM CRASH</h1>
+        <p>The cradle has tipped too far. Energy containment lost.</p>
+        <div style="font-size: 24px; margin: 10px 0;">Score: <span id="finalScore">0</span></div>
+        <button class="btn-play" onclick="startGame()">REBOOT</button>
+    </div>
+
+    <div id="helpOverlay" class="overlay hidden" onclick="toggleHelp()">
+        <h1>HOW TO PLAY</h1>
+        <ul style="text-align: left; line-height: 1.6; max-width: 300px;">
+            <li>Move mouse/finger left/right to rotate the cradle.</li>
+            <li>Catch the falling orbs.</li>
+            <li>The more off-center you catch them, the more the cradle tilts!</li>
+            <li>Don't let any orbs fall out of the cradle.</li>
+        </ul>
+        <p>(Tap to Close)</p>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('scoreDisplay');
+        const bestDisplay = document.getElementById('bestDisplay');
+        const finalScore = document.getElementById('finalScore');
+        
+        let score = 0;
+        let bestScore = localStorage.getItem('fun_arcade_highscore_cosmic-cradle-balance') || 0;
+        bestDisplay.innerText = bestScore;
+
+        let gameState = 'START';
+        let particles = [];
+        let objects = [];
+        let cradle = {
+            x: 0, y: 0,
+            angle: 0,
+            width: 160,
+            height: 30,
+            targetAngle: 0,
+            tiltVelocity: 0
+        };
+
+        let spawnTimer = 0;
+        let lastTime = 0;
+        let mouseX = 0;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            cradle.x = canvas.width / 2;
+            cradle.y = canvas.height - 120;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function toggleHelp() {
+            document.getElementById('helpOverlay').classList.toggle('hidden');
+        }
+
+        function startGame() {
+            score = 0;
+            scoreDisplay.innerText = 0;
+            objects = [];
+            particles = [];
+            cradle.angle = 0;
+            cradle.tiltVelocity = 0;
+            gameState = 'PLAY';
+            document.getElementById('startOverlay').classList.add('hidden');
+            document.getElementById('gameOverOverlay').classList.add('hidden');
+            spawnTimer = 0;
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            finalScore.innerText = Math.floor(score);
+            if (score > bestScore) {
+                bestScore = Math.floor(score);
+                localStorage.setItem('fun_arcade_highscore_cosmic-cradle-balance', bestScore);
+                bestDisplay.innerText = bestScore;
+            }
+            document.getElementById('gameOverOverlay').classList.remove('hidden');
+        }
+
+        canvas.addEventListener('mousemove', (e) => mouseX = e.clientX);
+        canvas.addEventListener('touchmove', (e) => {
+            mouseX = e.touches[0].clientX;
+            e.preventDefault();
+        }, {passive: false});
+
+        function createOrb() {
+            const radius = 10 + Math.random() * 15;
+            return {
+                x: Math.random() * (canvas.width - 100) + 50,
+                y: -50,
+                vx: (Math.random() - 0.5) * 2,
+                vy: 2 + Math.random() * 2,
+                radius: radius,
+                color: `hsl(${Math.random() * 60 + 10}, 100%, 60%)`,
+                mass: radius / 10,
+                landed: false,
+                relativeX: 0,
+                relativeY: 0
+            };
+        }
+
+        function spawnParticle(x, y, color) {
+            for(let i=0; i<8; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random()-0.5)*10, 
+                    vy: (Math.random()-0.5)*10, 
+                    life: 1.0, 
+                    color
+                });
+            }
+        }
+
+        function update(dt) {
+            if (gameState !== 'PLAY') return;
+
+            // Control cradle target angle
+            let target = (mouseX - canvas.width / 2) / (canvas.width / 2) * 1.1;
+            cradle.angle += (target - cradle.angle) * 0.1;
+
+            // Spawn logic
+            spawnTimer -= dt;
+            if (spawnTimer <= 0) {
+                objects.push(createOrb());
+                spawnTimer = Math.max(0.5, 1.5 - (score * 0.01));
+            }
+
+            // Physics
+            for (let i = objects.length - 1; i >= 0; i--) {
+                let o = objects[i];
+                
+                if (!o.landed) {
+                    o.x += o.vx;
+                    o.y += o.vy;
+
+                    // Collision with cradle surface (arc detection simplified)
+                    let dx = o.x - cradle.x;
+                    let dy = o.y - cradle.y;
+                    
+                    // Rotate point to cradle space
+                    let rx = dx * Math.cos(-cradle.angle) - dy * Math.sin(-cradle.angle);
+                    let ry = dx * Math.sin(-cradle.angle) + dy * Math.cos(-cradle.angle);
+
+                    if (ry > -20 && ry < 10 && Math.abs(rx) < cradle.width / 2) {
+                        o.landed = true;
+                        o.relativeX = rx;
+                        o.relativeY = ry;
+                        score += 10;
+                        scoreDisplay.innerText = Math.floor(score);
+                        spawnParticle(o.x, o.y, o.color);
+                        
+                        // Physics impact: shift cradle based on weight and position
+                        cradle.tiltVelocity += (rx / (cradle.width / 2)) * 0.05;
+                    }
+
+                    if (o.y > canvas.height + 50) {
+                        gameOver();
+                    }
+                } else {
+                    // If landed, stay fixed on cradle
+                    let worldX = cradle.x + o.relativeX * Math.cos(cradle.angle) - o.relativeY * Math.sin(cradle.angle);
+                    let worldY = cradle.y + o.relativeX * Math.sin(cradle.angle) + o.relativeY * Math.cos(cradle.angle);
+                    o.x = worldX;
+                    o.y = worldY;
+
+                    // Apply gradual slide if tilted
+                    o.relativeX += Math.sin(cradle.angle) * 3;
+                    
+                    // Check if slid off
+                    if (Math.abs(o.relativeX) > cradle.width / 2 + o.radius) {
+                        o.landed = false;
+                        o.vx = Math.cos(cradle.angle) * 5 * (o.relativeX > 0 ? 1 : -1);
+                    }
+                }
+            }
+
+            // Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw background glow
+            const grad = ctx.createRadialGradient(canvas.width/2, canvas.height/2, 0, canvas.width/2, canvas.height/2, canvas.width);
+            grad.addColorStop(0, '#1a1a2e');
+            grad.addColorStop(1, '#0a0a12');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0,0,canvas.width, canvas.height);
+
+            // Draw Cradle
+            ctx.save();
+            ctx.translate(cradle.x, cradle.y);
+            ctx.rotate(cradle.angle);
+            
+            // Draw cradle arc
+            ctx.beginPath();
+            ctx.lineWidth = 6;
+            ctx.strokeStyle = '#E85D04';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#E85D04';
+            ctx.arc(0, -60, 80, 0.2 * Math.PI, 0.8 * Math.PI);
+            ctx.stroke();
+            
+            // Base plate
+            ctx.fillStyle = '#333';
+            ctx.fillRect(-cradle.width/2, -5, cradle.width, 10);
+            ctx.restore();
+
+            // Draw Orbs
+            objects.forEach(o => {
+                ctx.shadowBlur = o.landed ? 10 : 2;
+                ctx.shadowColor = o.color;
+                ctx.fillStyle = o.color;
+                ctx.beginPath();
+                ctx.arc(o.x, o.y, o.radius, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Glint
+                ctx.fillStyle = 'rgba(255,255,255,0.3)';
+                ctx.beginPath();
+                ctx.arc(o.x - o.radius*0.3, o.y - o.radius*0.3, o.radius*0.2, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Particles
+            ctx.shadowBlur = 0;
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 3, 3);
+            });
+            ctx.globalAlpha = 1.0;
+        }
+
+        function loop(timestamp) {
+            let dt = (timestamp - lastTime) / 1000;
+            if (!dt || dt > 0.1) dt = 0.016;
+            lastTime = timestamp;
+
+            update(dt);
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        requestAnimationFrame(loop);
+    </script>
+</body>
+</html>

@@ -1310,5 +1310,13 @@
     "category": "Reflex",
     "accent": "#EC4899",
     "addedAt": "2026-11-29T16:39:02Z"
+  },
+  {
+    "slug": "cosmic-cradle-balance",
+    "title": "Cosmic Cradle Balance",
+    "description": "Rotate the crescent cradle to catch falling nebulas and stack them high without tipping the balance!",
+    "category": "Physics",
+    "accent": "#E85D04",
+    "addedAt": "2026-11-29T17:39:08Z"
   }
 ]
