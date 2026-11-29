@@ -1206,5 +1206,13 @@
     "category": "Reflex",
     "accent": "#F59E0B",
     "addedAt": "2026-11-28T23:36:29Z"
+  },
+  {
+    "slug": "amber-bloom",
+    "title": "Amber Bloom",
+    "description": "Charge colored tiles to overload and trigger cascading chain reactions before your sparks run out.",
+    "category": "Puzzle",
+    "accent": "#F59E0B",
+    "addedAt": "2026-11-29T00:46:25Z"
   }
 ]
