@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Void Grid Path</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EC4899;
+            --bg: #0f172a;
+            --panel: #1e293b;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: white;
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            height: 60px;
+            padding: 0 15px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            font-size: 14px;
+            border: 1px solid var(--accent);
+            padding: 5px 10px;
+            border-radius: 4px;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-size: 14px;
+        }
+        .accent-text { color: var(--accent); }
+        #game-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 10px;
+        }
+        canvas {
+            max-width: 100%;
+            max-height: 100%;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            background: #020617;
+            border-radius: 8px;
+            touch-action: none;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin: 0 0 15px; }
+        p { max-width: 400px; line-height: 1.5; margin-bottom: 25px; }
+        button {
+            background: var(--accent);
+            border: none;
+            color: white;
+            padding: 12px 30px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 18px;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+        button:active { transform: scale(0.95); }
+        .help-btn {
+            background: none;
+            border: 1px solid #fff;
+            width: 30px;
+            height: 30px;
+            padding: 0;
+            border-radius: 50%;
+            font-size: 18px;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <a href="../../" class="back-btn">Back</a>
+    <div class="stats">
+        <div>LVL: <span id="lvl-val" class="accent-text">1</span></div>
+        <div>BEST: <span id="best-val" class="accent-text">0</span></div>
+    </div>
+    <button class="help-btn" onclick="toggleHelp()">?</button>
+</header>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1>VOID GRID PATH</h1>
+        <p>Rotate the tiles to create a glowing path from the Source (Pink) to the Core (Blue). Move fast—the Void is rising!</p>
+        <button onclick="startGame()">INITIALIZE</button>
+    </div>
+
+    <div id="game-over" class="overlay hidden">
+        <h1 id="status-title">SYSTEM FAILURE</h1>
+        <p id="status-desc">The void consumed the grid.</p>
+        <button onclick="startGame()">REBOOT</button>
+    </div>
+
+    <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+        <h1>HOW TO PLAY</h1>
+        <p>• Click/Tap a tile to rotate it 90 degrees.<br>• Connect the PINK source to the BLUE core.<br>• Gray tiles are path segments.<br>• The pink void bar rises from the bottom. If it hits an active tile or time runs out, you lose!</p>
+        <button>CLOSE</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const slug = 'void-grid-path';
+
+let gameState = 'START';
+let level = 1;
+let grid = [];
+let gridSize = 5;
+let cellSize = 70;
+let voidLevel = 0; // 0 to 100
+let voidSpeed = 0.15;
+let lastTime = 0;
+let sourcePos = {x: 0, y: 0};
+let targetPos = {x: 0, y: 0};
+
+const TILE_TYPES = [
+    { name: 'I', connections: [0, 2] }, // Straight
+    { name: 'L', connections: [0, 1] }, // Corner
+    { name: 'T', connections: [0, 1, 2] } // T-junction
+];
+
+function saveScore() {
+    const best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+    if (level > best) {
+        localStorage.setItem('fun_arcade_highscore_' + slug, level);
+        document.getElementById('best-val').innerText = level;
+    }
+}
+
+function initGrid() {
+    gridSize = Math.min(5 + Math.floor(level / 3), 8);
+    cellSize = Math.floor(Math.min(window.innerWidth * 0.8, window.innerHeight * 0.6) / gridSize);
+    canvas.width = gridSize * cellSize;
+    canvas.height = gridSize * cellSize;
+    
+    grid = [];
+    sourcePos = { x: Math.floor(gridSize/2), y: 0 };
+    targetPos = { x: Math.floor(gridSize/2), y: gridSize - 1 };
+    
+    for (let y = 0; y < gridSize; y++) {
+        grid[y] = [];
+        for (let x = 0; x < gridSize; x++) {
+            const typeIdx = Math.floor(Math.random() * TILE_TYPES.length);
+            grid[y][x] = {
+                type: TILE_TYPES[typeIdx],
+                rotation: Math.floor(Math.random() * 4),
+                active: false,
+                isSource: (x === sourcePos.x && y === sourcePos.y),
+                isTarget: (x === targetPos.x && y === targetPos.y)
+            };
+        }
+    }
+    voidLevel = 0;
+    voidSpeed = 0.1 + (level * 0.05);
+}
+
+function toggleHelp() {
+    document.getElementById('help-overlay').classList.toggle('hidden');
+}
+
+function startGame() {
+    level = 1;
+    document.getElementById('lvl-val').innerText = level;
+    document.getElementById('best-val').innerText = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+    document.getElementById('start-screen').classList.add('hidden');
+    document.getElementById('game-over').classList.add('hidden');
+    initGrid();
+    gameState = 'PLAYING';
+    requestAnimationFrame(gameLoop);
+}
+
+function getGlobalConnections(tile) {
+    return tile.type.connections.map(c => (c + tile.rotation) % 4);
+}
+
+function checkPath() {
+    // Reset active states
+    for (let y = 0; y < gridSize; y++) {
+        for (let x = 0; x < gridSize; x++) grid[y][x].active = false;
+    }
+
+    const queue = [sourcePos];
+    grid[sourcePos.y][sourcePos.x].active = true;
+    
+    let reachedTarget = false;
+
+    while (queue.length > 0) {
+        const {x, y} = queue.shift();
+        const currentTile = grid[y][x];
+        const currentConns = getGlobalConnections(currentTile);
+
+        if (x === targetPos.x && y === targetPos.y) reachedTarget = true;
+
+        const neighbors = [
+            { dx: 0, dy: -1, dir: 0, opp: 2 }, // Up
+            { dx: 1, dy: 0, dir: 1, opp: 3 },  // Right
+            { dx: 0, dy: 1, dir: 2, opp: 0 },  // Down
+            { dx: -1, dy: 0, dir: 3, opp: 1 }  // Left
+        ];
+
+        for (const n of neighbors) {
+            const nx = x + n.dx;
+            const ny = y + n.dy;
+            if (nx >= 0 && nx < gridSize && ny >= 0 && ny < gridSize) {
+                const nextTile = grid[ny][nx];
+                if (!nextTile.active && currentConns.includes(n.dir)) {
+                    const nextConns = getGlobalConnections(nextTile);
+                    if (nextConns.includes(n.opp)) {
+                        nextTile.active = true;
+                        queue.push({x: nx, y: ny});
+                    }
+                }
+            }
+        }
+    }
+
+    if (reachedTarget) {
+        level++;
+        document.getElementById('lvl-val').innerText = level;
+        saveScore();
+        initGrid();
+    }
+}
+
+function gameOver() {
+    gameState = 'GAMEOVER';
+    document.getElementById('game-over').classList.remove('hidden');
+    document.getElementById('status-title').innerText = "SYSTEM FAILURE";
+    document.getElementById('status-desc').innerText = `The void consumed your path at level ${level}.`;
+}
+
+function update(dt) {
+    if (gameState !== 'PLAYING') return;
+    voidLevel += voidSpeed * (dt / 16);
+    if (voidLevel >= 100) {
+        gameOver();
+    }
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Draw grid lines
+    ctx.strokeStyle = '#1e293b';
+    ctx.lineWidth = 1;
+    for(let i=0; i<=gridSize; i++) {
+        ctx.beginPath(); ctx.moveTo(i*cellSize, 0); ctx.lineTo(i*cellSize, canvas.height); ctx.stroke();
+        ctx.beginPath(); ctx.moveTo(0, i*cellSize); ctx.lineTo(canvas.width, i*cellSize); ctx.stroke();
+    }
+
+    // Draw tiles
+    for (let y = 0; y < gridSize; y++) {
+        for (let x = 0; x < gridSize; x++) {
+            const tile = grid[y][x];
+            const cx = x * cellSize + cellSize / 2;
+            const cy = y * cellSize + cellSize / 2;
+            
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(tile.rotation * Math.PI / 2);
+
+            // Tile color
+            ctx.strokeStyle = tile.active ? (tile.isSource ? '#EC4899' : (tile.isTarget ? '#3b82f6' : '#94a3b8')) : '#334155';
+            ctx.lineWidth = 6;
+            if (tile.active) {
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = ctx.strokeStyle;
+            }
+
+            const r = cellSize * 0.3;
+            tile.type.connections.forEach(conn => {
+                ctx.beginPath();
+                ctx.moveTo(0, 0);
+                if (conn === 0) ctx.lineTo(0, -cellSize/2);
+                if (conn === 1) ctx.lineTo(cellSize/2, 0);
+                if (conn === 2) ctx.lineTo(0, cellSize/2);
+                if (conn === 3) ctx.lineTo(-cellSize/2, 0);
+                ctx.stroke();
+            });
+
+            // Special nodes
+            if (tile.isSource || tile.isTarget) {
+                ctx.fillStyle = tile.isSource ? '#EC4899' : '#3b82f6';
+                ctx.beginPath();
+                ctx.arc(0,0, 8, 0, Math.PI*2);
+                ctx.fill();
+            }
+
+            ctx.restore();
+        }
+    }
+
+    // Draw Void
+    const voidHeight = (voidLevel / 100) * canvas.height;
+    ctx.fillStyle = 'rgba(236, 72, 153, 0.2)';
+    ctx.fillRect(0, canvas.height - voidHeight, canvas.width, voidHeight);
+    ctx.strokeStyle = '#EC4899';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, canvas.height - voidHeight);
+    ctx.lineTo(canvas.width, canvas.height - voidHeight);
+    ctx.stroke();
+}
+
+function gameLoop(time) {
+    const dt = time - lastTime;
+    lastTime = time;
+    update(dt);
+    draw();
+    if (gameState === 'PLAYING') requestAnimationFrame(gameLoop);
+}
+
+canvas.addEventListener('mousedown', (e) => {
+    if (gameState !== 'PLAYING') return;
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.floor((e.clientX - rect.left) / (rect.width / gridSize));
+    const y = Math.floor((e.clientY - rect.top) / (rect.height / gridSize));
+    if (grid[y] && grid[y][x]) {
+        grid[y][x].rotation = (grid[y][x].rotation + 1) % 4;
+        checkPath();
+    }
+});
+
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if (gameState !== 'PLAYING') return;
+    const rect = canvas.getBoundingClientRect();
+    const touch = e.touches[0];
+    const x = Math.floor((touch.clientX - rect.left) / (rect.width / gridSize));
+    const y = Math.floor((touch.clientY - rect.top) / (rect.height / gridSize));
+    if (grid[y] && grid[y][x]) {
+        grid[y][x].rotation = (grid[y][x].rotation + 1) % 4;
+        checkPath();
+    }
+}, {passive: false});
+
+// Initial setup
+initGrid();
+draw();
+</script>
+</body>
+</html>

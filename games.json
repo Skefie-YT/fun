@@ -1222,5 +1222,13 @@
     "category": "Arcade",
     "accent": "#EC4899",
     "addedAt": "2026-11-29T02:04:55Z"
+  },
+  {
+    "slug": "void-grid-path",
+    "title": "Void Grid Path",
+    "description": "Rotate path tiles to connect the power source to the target node before the creeping void wall consumes the grid!",
+    "category": "Puzzle",
+    "accent": "#EC4899",
+    "addedAt": "2026-11-29T03:52:27Z"
   }
 ]
