@@ -1286,5 +1286,13 @@
     "category": "Strategy",
     "accent": "#8B5CF6",
     "addedAt": "2026-11-29T13:59:56Z"
+  },
+  {
+    "slug": "flux-node-tactic",
+    "title": "Flux Node Tactic",
+    "description": "Rotate nodes to redirect the beam and power up all target cells before your battery runs out in this tactical logic puzzle.",
+    "category": "Puzzle",
+    "accent": "#EF4444",
+    "addedAt": "2026-11-29T14:46:29Z"
   }
 ]
