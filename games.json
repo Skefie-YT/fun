@@ -1462,5 +1462,13 @@
     "category": "Reflex",
     "accent": "#E85D04",
     "addedAt": "2026-11-30T20:05:06Z"
+  },
+  {
+    "slug": "crimson-bastion",
+    "title": "Crimson Bastion",
+    "description": "Aim your core cannon and deploy upgradeable defense pylons to survive relentless waves of void swarmers.",
+    "category": "Action",
+    "accent": "#EF4444",
+    "addedAt": "2026-11-30T21:48:19Z"
   }
 ]
