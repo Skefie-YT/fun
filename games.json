@@ -1358,5 +1358,13 @@
     "category": "Puzzle",
     "accent": "#0EA5E9",
     "addedAt": "2026-11-29T23:39:48Z"
+  },
+  {
+    "slug": "momentum-monarch",
+    "title": "Momentum Monarch",
+    "description": "Fling your energy crown between gravity pins to climb higher and escape the rising digital tide!",
+    "category": "Physics",
+    "accent": "#EC4899",
+    "addedAt": "2026-11-30T00:54:36Z"
   }
 ]

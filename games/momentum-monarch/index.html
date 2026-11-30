@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Momentum Monarch</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EC4899;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100dvh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            background: #020617;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        /* UI Elements */
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .hud-left {
+            display: flex;
+            gap: 15px;
+            pointer-events: auto;
+        }
+        .stat-box {
+            background: rgba(0,0,0,0.4);
+            padding: 5px 12px;
+            border-radius: 8px;
+            border: 1px solid rgba(236, 72, 153, 0.3);
+        }
+        .stat-label { font-size: 10px; color: var(--accent); text-transform: uppercase; font-weight: bold; }
+        .stat-value { font-size: 18px; font-weight: 700; }
+
+        .back-btn, .help-btn {
+            background: rgba(255,255,255,0.1);
+            color: white;
+            text-decoration: none;
+            padding: 8px 12px;
+            border-radius: 8px;
+            font-size: 14px;
+            border: 1px solid rgba(255,255,255,0.2);
+            pointer-events: auto;
+            cursor: pointer;
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            padding: 40px;
+            text-align: center;
+        }
+        .overlay h1 {
+            font-size: 32px;
+            margin: 0 0 10px;
+            color: var(--accent);
+            text-shadow: 0 0 20px rgba(236, 72, 153, 0.5);
+        }
+        .overlay p { font-size: 16px; margin-bottom: 30px; line-height: 1.5; opacity: 0.9; }
+        .btn-main {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            border-radius: 50px;
+            font-size: 20px;
+            font-weight: 700;
+            cursor: pointer;
+            box-shadow: 0 0 30px rgba(236, 72, 153, 0.3);
+            transition: transform 0.2s;
+        }
+        .btn-main:active { transform: scale(0.95); }
+        .hidden { display: none !important; }
+
+        #controls-hint {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            font-size: 12px;
+            opacity: 0.6;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud">
+        <div class="hud-left">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stat-box">
+                <div class="stat-label">Score</div>
+                <div class="stat-value" id="score-val">0</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-label">Best</div>
+                <div class="stat-value" id="best-val">0</div>
+            </div>
+        </div>
+        <button class="help-btn" id="help-trigger">?</button>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <div id="controls-hint">Drag and release to sling. Aim for the nodes!</div>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="overlay">
+        <h1>Momentum Monarch</h1>
+        <p>Pull back and sling your crown to latch onto neon nodes. Climb as high as you can to stay above the rising energy void!</p>
+        <button class="btn-main" onclick="startGame()">PLAY</button>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 id="over-title">Game Over</h1>
+        <p id="over-reason">The void has consumed you.</p>
+        <div class="stat-box" style="margin-bottom: 20px;">
+            <div class="stat-label">Final Score</div>
+            <div class="stat-value" id="final-score">0</div>
+        </div>
+        <button class="btn-main" onclick="startGame()">TRY AGAIN</button>
+    </div>
+
+    <!-- Help Overlay -->
+    <div id="help-overlay" class="overlay hidden">
+        <h1>How to Play</h1>
+        <p>1. <b>Drag</b> anywhere on the screen to aim (opposite direction).<br>2. <b>Release</b> to sling yourself toward a node.<br>3. Land on a node to latch on.<br>4. Don't let the bottom screen catch you!</p>
+        <button class="btn-main" onclick="toggleHelp()">GOT IT</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreVal = document.getElementById('score-val');
+    const bestVal = document.getElementById('best-val');
+    const helpOverlay = document.getElementById('help-overlay');
+    
+    const ACCENT = '#EC4899';
+    const STORAGE_KEY = 'fun_arcade_highscore_momentum-monarch';
+
+    let width, height, dpr;
+    let score = 0;
+    let bestScore = localStorage.getItem(STORAGE_KEY) || 0;
+    bestVal.textContent = bestScore;
+
+    let gameState = 'START'; // START, PLAYING, GAMEOVER
+    let player, nodes, particles, cameraY, slingStart, isDragging, voidY, spawnY;
+    
+    class Player {
+        constructor() {
+            this.reset();
+        }
+        reset() {
+            this.x = width / 2;
+            this.y = height - 150;
+            this.vx = 0;
+            this.vy = 0;
+            this.radius = 12;
+            this.attachedTo = null;
+            this.trail = [];
+        }
+        update() {
+            if (this.attachedTo) {
+                this.x = this.attachedTo.x;
+                this.y = this.attachedTo.y;
+                this.vx = 0;
+                this.vy = 0;
+            } else {
+                this.vy += 0.25; // gravity
+                this.x += this.vx;
+                this.y += this.vy;
+                this.vx *= 0.99;
+
+                // Collision with nodes
+                nodes.forEach(node => {
+                    const dx = this.x - node.x;
+                    const dy = this.y - node.y;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    if (dist < node.radius + this.radius && this.vy > -2) {
+                        this.attachedTo = node;
+                        if (node.y < spawnY + 200) {
+                             generateNodes();
+                        }
+                        score = Math.max(score, Math.floor((height - 150 - node.y) / 10));
+                        scoreVal.textContent = score;
+                    }
+                });
+
+                // Wall bounce
+                if (this.x < this.radius) { this.x = this.radius; this.vx *= -0.6; }
+                if (this.x > width - this.radius) { this.x = width - this.radius; this.vx *= -0.6; }
+            }
+
+            this.trail.push({x: this.x, y: this.y, alpha: 1});
+            if (this.trail.length > 15) this.trail.shift();
+            this.trail.forEach(t => t.alpha -= 0.05);
+        }
+        draw() {
+            this.trail.forEach(t => {
+                ctx.beginPath();
+                ctx.arc(t.x, t.y - cameraY, this.radius * t.alpha, 0, Math.PI*2);
+                ctx.fillStyle = `rgba(236, 72, 153, ${t.alpha * 0.3})`;
+                ctx.fill();
+            });
+            ctx.beginPath();
+            ctx.arc(this.x, this.y - cameraY, this.radius, 0, Math.PI*2);
+            ctx.fillStyle = ACCENT;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = ACCENT;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    class Node {
+        constructor(x, y) {
+            this.x = x;
+            this.y = y;
+            this.radius = 8 + Math.random() * 4;
+            this.pulse = 0;
+        }
+        draw() {
+            this.pulse += 0.05;
+            const s = Math.sin(this.pulse) * 3;
+            ctx.beginPath();
+            ctx.arc(this.x, this.y - cameraY, this.radius + s, 0, Math.PI*2);
+            ctx.strokeStyle = ACCENT;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.beginPath();
+            ctx.arc(this.x, this.y - cameraY, 3, 0, Math.PI*2);
+            ctx.fillStyle = "#fff";
+            ctx.fill();
+        }
+    }
+
+    function init() {
+        dpr = window.devicePixelRatio || 1;
+        width = canvas.clientWidth;
+        height = canvas.clientHeight;
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        ctx.scale(dpr, dpr);
+        
+        player = new Player();
+        resetGame();
+    }
+
+    function resetGame() {
+        score = 0;
+        scoreVal.textContent = "0";
+        cameraY = 0;
+        voidY = height + 300;
+        spawnY = height - 150;
+        nodes = [new Node(width/2, height - 150)];
+        player.reset();
+        player.attachedTo = nodes[0];
+        generateNodes();
+    }
+
+    function generateNodes() {
+        const targetY = player.y - 1000;
+        while (spawnY > targetY) {
+            const nx = 50 + Math.random() * (width - 100);
+            const ny = spawnY - (80 + Math.random() * 120);
+            nodes.push(new Node(nx, ny));
+            spawnY = ny;
+        }
+        // Cleanup old nodes
+        if (nodes.length > 30) nodes.splice(0, 10);
+    }
+
+    function startGame() {
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-over-screen').classList.add('hidden');
+        resetGame();
+        gameState = 'PLAYING';
+    }
+
+    function gameOver() {
+        gameState = 'GAMEOVER';
+        document.getElementById('game-over-screen').classList.remove('hidden');
+        document.getElementById('final-score').textContent = score;
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem(STORAGE_KEY, bestScore);
+            bestVal.textContent = bestScore;
+        }
+    }
+
+    function toggleHelp() {
+        helpOverlay.classList.toggle('hidden');
+    }
+
+    document.getElementById('help-trigger').onclick = toggleHelp;
+
+    // Input handling
+    const handleStart = (e) => {
+        if (gameState !== 'PLAYING') return;
+        const pos = getPos(e);
+        isDragging = true;
+        slingStart = pos;
+    };
+    const handleMove = (e) => {
+        if (!isDragging) return;
+        const pos = getPos(e);
+        slingStart.current = pos;
+    };
+    const handleEnd = () => {
+        if (!isDragging) return;
+        if (player.attachedTo && slingStart.current) {
+            const dx = slingStart.x - slingStart.current.x;
+            const dy = slingStart.y - slingStart.current.y;
+            const power = Math.min(Math.sqrt(dx*dx + dy*dy) * 0.15, 18);
+            const angle = Math.atan2(dy, dx);
+            
+            player.attachedTo = null;
+            player.vx = Math.cos(angle) * power;
+            player.vy = Math.sin(angle) * power;
+        }
+        isDragging = false;
+        slingStart = null;
+    };
+
+    function getPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    canvas.addEventListener('mousedown', handleStart);
+    canvas.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleEnd);
+    canvas.addEventListener('touchstart', handleStart);
+    canvas.addEventListener('touchmove', handleMove);
+    window.addEventListener('touchend', handleEnd);
+
+    function loop() {
+        ctx.clearRect(0, 0, width, height);
+
+        if (gameState === 'PLAYING') {
+            player.update();
+
+            // Smooth camera
+            const targetCam = player.y - height * 0.6;
+            cameraY += (targetCam - cameraY) * 0.1;
+
+            // Void logic
+            voidY -= (0.5 + score * 0.015);
+            if (player.y > voidY) gameOver();
+        }
+
+        // Draw background grid
+        ctx.strokeStyle = 'rgba(236, 72, 153, 0.05)';
+        ctx.lineWidth = 1;
+        for(let i = 0; i < width; i += 40) {
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, height); ctx.stroke();
+        }
+        for(let i = -(cameraY % 40); i < height; i += 40) {
+            ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(width, i); ctx.stroke();
+        }
+
+        // Draw nodes
+        nodes.forEach(n => n.draw());
+
+        // Draw sling line
+        if (isDragging && player.attachedTo && slingStart.current) {
+            ctx.beginPath();
+            ctx.moveTo(player.x, player.y - cameraY);
+            const dx = slingStart.x - slingStart.current.x;
+            const dy = slingStart.y - slingStart.current.y;
+            ctx.lineTo(player.x + dx, (player.y + dy) - cameraY);
+            ctx.strokeStyle = "rgba(255,255,255,0.4)";
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        player.draw();
+
+        // Draw Void
+        ctx.fillStyle = "rgba(236, 72, 153, 0.2)";
+        ctx.fillRect(0, voidY - cameraY, width, height);
+        ctx.fillStyle = ACCENT;
+        ctx.globalAlpha = 0.5 + Math.sin(Date.now() * 0.01) * 0.2;
+        ctx.fillRect(0, voidY - cameraY, width, 4);
+        ctx.globalAlpha = 1.0;
+
+        requestAnimationFrame(loop);
+    }
+
+    window.addEventListener('resize', init);
+    init();
+    loop();
+</script>
+</body>
+</html>
