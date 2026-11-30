@@ -1446,5 +1446,13 @@
     "category": "Reflex",
     "accent": "#F59E0B",
     "addedAt": "2026-11-30T17:58:52Z"
+  },
+  {
+    "slug": "grav-sling-ricochet",
+    "title": "Grav-Sling Ricochet",
+    "description": "Slingshot your energy orb through gravity fields to smash all targets using momentum and wall bounces!",
+    "category": "Physics",
+    "accent": "#EF4444",
+    "addedAt": "2026-11-30T19:02:11Z"
   }
 ]

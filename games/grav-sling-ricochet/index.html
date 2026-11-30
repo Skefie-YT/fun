@@ -1,0 +1,491 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Grav-Sling Ricochet</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Rajdhani:wght@500;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EF4444;
+            --bg: #0f172a;
+            --panel: rgba(30, 41, 59, 0.9);
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Rajdhani', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #ui-bar {
+            height: 60px;
+            padding: 0 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(0,0,0,0.3);
+            z-index: 10;
+            border-bottom: 2px solid var(--accent);
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.8rem;
+            border: 1px solid var(--accent);
+            padding: 5px 10px;
+            transition: 0.3s;
+        }
+        .back-btn:hover { background: var(--accent); }
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.9rem;
+        }
+        .stat-val { color: var(--accent); }
+        #help-btn {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 1px solid var(--text);
+            background: none;
+            color: var(--text);
+            cursor: pointer;
+        }
+        #game-container {
+            flex-grow: 1;
+            position: relative;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--panel);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden { display: none !important; }
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2.5rem;
+            color: var(--accent);
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+        }
+        .btn-main {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.2rem;
+            margin-top: 20px;
+            cursor: pointer;
+            clip-path: polygon(10% 0, 100% 0, 90% 100%, 0% 100%);
+            transition: transform 0.2s;
+        }
+        .btn-main:active { transform: scale(0.95); }
+        #how-to-overlay {
+            background: rgba(15, 23, 42, 0.95);
+        }
+        .hint-bar {
+            position: absolute;
+            bottom: 20px;
+            opacity: 0.6;
+            font-size: 0.8rem;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui-bar">
+    <a href="../../" class="back-btn">BACK</a>
+    <div class="stats">
+        <div>LEVEL: <span id="level-val" class="stat-val">1</span></div>
+        <div>BEST: <span id="best-val" class="stat-val">0</span></div>
+    </div>
+    <button id="help-btn">?</button>
+</div>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Start Screen -->
+    <div id="start-overlay" class="overlay">
+        <h1>GRAV-SLING</h1>
+        <p>Pull back and release to launch your orb.<br>Ricochet off walls and use Gravity Wells to smash targets.</p>
+        <button class="btn-main" onclick="startGame()">INITIALIZE</button>
+        <div class="hint-bar">DRAG TO AIM • RELEASE TO FIRE</div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="over-overlay" class="overlay hidden">
+        <h1 id="over-title">SYSTEM STABLE</h1>
+        <p id="over-msg">Level Complete!</p>
+        <button class="btn-main" id="over-btn">NEXT SECTOR</button>
+    </div>
+
+    <!-- How to Play -->
+    <div id="how-to-overlay" class="overlay hidden">
+        <h2>HOW TO PLAY</h2>
+        <ul style="text-align: left; margin: 20px 0; line-height: 1.6;">
+            <li>• Drag anywhere to aim your trajectory.</li>
+            <li>• Blue circles are <b>Gravity Wells</b> that bend your path.</li>
+            <li>• Red hexagons are <b>Targets</b>. Smash them all!</li>
+            <li>• Yellow boxes are <b>Boosters</b> that speed you up.</li>
+            <li>• You have limited shots per level.</li>
+        </ul>
+        <button class="btn-main" onclick="toggleHelp()">UNDERSTOOD</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const slug = 'grav-sling-ricochet';
+
+let width, height, dpr;
+let state = 'start';
+let level = 1;
+let bestLevel = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+document.getElementById('best-val').innerText = bestLevel;
+
+// Game Objects
+let ball = { x: 0, y: 0, vx: 0, vy: 0, radius: 10, active: false };
+let targets = [];
+let wells = [];
+let boosters = [];
+let particles = [];
+let dragStart = null;
+let dragCurrent = null;
+let shotsLeft = 3;
+
+function initCanvas() {
+    dpr = window.devicePixelRatio || 1;
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.scale(dpr, dpr);
+}
+
+function setupLevel(lvl) {
+    ball.active = false;
+    ball.vx = 0; ball.vy = 0;
+    ball.x = width * 0.15;
+    ball.y = height / 2;
+    shotsLeft = 3 + Math.floor(lvl/5);
+    
+    targets = [];
+    wells = [];
+    boosters = [];
+    
+    // Procedural generation based on level
+    const targetCount = 2 + Math.min(lvl, 6);
+    for(let i=0; i<targetCount; i++) {
+        targets.push({
+            x: width * 0.4 + Math.random() * (width * 0.5),
+            y: height * 0.2 + Math.random() * (height * 0.6),
+            radius: 15 + Math.random() * 10,
+            hit: false
+        });
+    }
+
+    const wellCount = Math.min(Math.floor(lvl/2), 4);
+    for(let i=0; i<wellCount; i++) {
+        wells.push({
+            x: width * 0.3 + Math.random() * (width * 0.4),
+            y: height * 0.1 + Math.random() * (height * 0.8),
+            strength: 1500 + Math.random() * 2000,
+            radius: 40
+        });
+    }
+
+    if(lvl > 3) {
+        boosters.push({
+            x: width * 0.5, y: height * 0.5, w: 40, h: 40
+        });
+    }
+
+    document.getElementById('level-val').innerText = level;
+}
+
+function startGame() {
+    document.getElementById('start-overlay').classList.add('hidden');
+    document.getElementById('over-overlay').classList.add('hidden');
+    state = 'play';
+    setupLevel(level);
+}
+
+function toggleHelp() {
+    document.getElementById('how-to-overlay').classList.toggle('hidden');
+}
+
+document.getElementById('help-btn').onclick = toggleHelp;
+
+// Input Handling
+const getPos = (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const t = e.touches ? e.touches[0] : e;
+    return { x: t.clientX - rect.left, y: t.clientY - rect.top };
+};
+
+canvas.addEventListener('mousedown', (e) => {
+    if(state !== 'play' || ball.active) return;
+    dragStart = getPos(e);
+});
+
+window.addEventListener('mousemove', (e) => {
+    if(!dragStart) return;
+    dragCurrent = getPos(e);
+});
+
+window.addEventListener('mouseup', () => {
+    if(dragStart && dragCurrent) {
+        const dx = dragStart.x - dragCurrent.x;
+        const dy = dragStart.y - dragCurrent.y;
+        const power = Math.min(Math.sqrt(dx*dx + dy*dy) * 0.15, 15);
+        const angle = Math.atan2(dy, dx);
+        
+        ball.vx = Math.cos(angle) * power;
+        ball.vy = Math.sin(angle) * power;
+        ball.active = true;
+        shotsLeft--;
+    }
+    dragStart = null;
+    dragCurrent = null;
+});
+
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    if(state !== 'play' || ball.active) return;
+    dragStart = getPos(e);
+}, {passive: false});
+
+canvas.addEventListener('touchmove', (e) => {
+    e.preventDefault();
+    if(!dragStart) return;
+    dragCurrent = getPos(e);
+}, {passive: false});
+
+canvas.addEventListener('touchend', (e) => {
+    if(dragStart && dragCurrent) {
+        const dx = dragStart.x - dragCurrent.x;
+        const dy = dragStart.y - dragCurrent.y;
+        const power = Math.min(Math.sqrt(dx*dx + dy*dy) * 0.15, 15);
+        const angle = Math.atan2(dy, dx);
+        
+        ball.vx = Math.cos(angle) * power;
+        ball.vy = Math.sin(angle) * power;
+        ball.active = true;
+        shotsLeft--;
+    }
+    dragStart = null;
+    dragCurrent = null;
+});
+
+function spawnParticles(x, y, color) {
+    for(let i=0; i<12; i++) {
+        particles.push({
+            x, y, 
+            vx: (Math.random()-0.5)*8, 
+            vy: (Math.random()-0.5)*8,
+            life: 1.0,
+            color
+        });
+    }
+}
+
+function update() {
+    if(state !== 'play') return;
+
+    if(ball.active) {
+        // Gravity logic
+        wells.forEach(w => {
+            const dx = w.x - ball.x;
+            const dy = w.y - ball.y;
+            const distSq = dx*dx + dy*dy;
+            const dist = Math.sqrt(distSq);
+            if(dist > 10) {
+                const force = w.strength / distSq;
+                ball.vx += (dx/dist) * force * 0.016;
+                ball.vy += (dy/dist) * force * 0.016;
+            }
+        });
+
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+
+        // Wall bounce
+        if(ball.x < ball.radius || ball.x > width - ball.radius) {
+            ball.vx *= -0.8;
+            ball.x = ball.x < ball.radius ? ball.radius : width - ball.radius;
+            spawnParticles(ball.x, ball.y, '#fff');
+        }
+        if(ball.y < ball.radius || ball.y > height - ball.radius) {
+            ball.vy *= -0.8;
+            ball.y = ball.y < ball.radius ? ball.radius : height - ball.radius;
+            spawnParticles(ball.x, ball.y, '#fff');
+        }
+
+        // Target collision
+        targets.forEach(t => {
+            if(!t.hit) {
+                const dx = ball.x - t.x;
+                const dy = ball.y - t.y;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                if(dist < ball.radius + t.radius) {
+                    t.hit = true;
+                    spawnParticles(t.x, t.y, '#EF4444');
+                    // Score/SFX logic here
+                }
+            }
+        });
+
+        // Check win/reset
+        const allHit = targets.every(t => t.hit);
+        const speed = Math.sqrt(ball.vx*ball.vx + ball.vy*ball.vy);
+        
+        if(allHit) {
+            level++;
+            if(level > bestLevel) {
+                bestLevel = level;
+                localStorage.setItem('fun_arcade_highscore_' + slug, bestLevel);
+                document.getElementById('best-val').innerText = bestLevel;
+            }
+            state = 'over';
+            document.getElementById('over-title').innerText = "SECTOR CLEAR";
+            document.getElementById('over-msg').innerText = "All targets neutralized. Moving to Level " + level;
+            document.getElementById('over-btn').innerText = "CONTINUE";
+            document.getElementById('over-btn').onclick = startGame;
+            document.getElementById('over-overlay').classList.remove('hidden');
+        } else if(speed < 0.2 && ball.active) {
+            ball.active = false;
+            if(shotsLeft <= 0) {
+                state = 'over';
+                document.getElementById('over-title').innerText = "MISSION FAILED";
+                document.getElementById('over-msg').innerText = "Energy depleted. System rebooting...";
+                document.getElementById('over-btn').innerText = "RETRY";
+                document.getElementById('over-btn').onclick = () => { level = 1; startGame(); };
+                document.getElementById('over-overlay').classList.remove('hidden');
+            }
+        }
+    }
+
+    particles.forEach((p, i) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.02;
+        if(p.life <= 0) particles.splice(i, 1);
+    });
+}
+
+function draw() {
+    ctx.clearRect(0, 0, width, height);
+
+    // Wells
+    wells.forEach(w => {
+        const grad = ctx.createRadialGradient(w.x, w.y, 5, w.x, w.y, w.radius);
+        grad.addColorStop(0, 'rgba(59, 130, 246, 0.5)');
+        grad.addColorStop(1, 'transparent');
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, w.radius, 0, Math.PI*2);
+        ctx.fill();
+        // Pulsing core
+        ctx.fillStyle = '#3b82f6';
+        ctx.beginPath();
+        ctx.arc(w.x, w.y, 4 + Math.sin(Date.now()*0.01)*2, 0, Math.PI*2);
+        ctx.fill();
+    });
+
+    // Targets
+    targets.forEach(t => {
+        if(!t.hit) {
+            ctx.strokeStyle = '#EF4444';
+            ctx.lineWidth = 3;
+            ctx.beginPath();
+            const sides = 6;
+            for(let i=0; i<sides; i++) {
+                const a = (i/sides) * Math.PI*2 + (Date.now()*0.002);
+                const px = t.x + Math.cos(a) * t.radius;
+                const py = t.y + Math.sin(a) * t.radius;
+                if(i===0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(239, 68, 68, 0.2)';
+            ctx.fill();
+        }
+    });
+
+    // Aiming Line
+    if(dragStart && dragCurrent) {
+        const dx = dragStart.x - dragCurrent.x;
+        const dy = dragStart.y - dragCurrent.y;
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+        ctx.beginPath();
+        ctx.moveTo(ball.x, ball.y);
+        ctx.lineTo(ball.x + dx, ball.y + dy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+
+    // Ball
+    ctx.fillStyle = '#fff';
+    ctx.shadowBlur = 10;
+    ctx.shadowColor = '#fff';
+    ctx.beginPath();
+    ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI*2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // UI overlays on canvas
+    ctx.fillStyle = '#fff';
+    ctx.font = '14px Orbitron';
+    ctx.fillText(`SHOTS: ${shotsLeft}`, 20, height - 20);
+
+    // Particles
+    particles.forEach(p => {
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 3, 3);
+    });
+    ctx.globalAlpha = 1;
+
+    update();
+    requestAnimationFrame(draw);
+}
+
+window.addEventListener('resize', initCanvas);
+initCanvas();
+draw();
+</script>
+</body>
+</html>
