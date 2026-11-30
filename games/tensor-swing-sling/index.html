@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tensor Swing Sling</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --accent: #F59E0B; --bg: #0f172a; }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; padding: 0; background: var(--bg); color: white; font-family: 'Orbitron', sans-serif; overflow: hidden; height: 100dvh; touch-action: none; }
+        #game-container { position: relative; width: 100%; height: 100dvh; display: flex; flex-direction: column; }
+        .hud { position: absolute; top: 0; left: 0; width: 100%; height: 60px; display: flex; align-items: center; justify-content: space-between; padding: 0 20px; z-index: 10; background: rgba(15, 23, 42, 0.8); border-bottom: 1px solid rgba(245, 158, 11, 0.3); }
+        .back-btn { color: white; text-decoration: none; font-size: 14px; border: 1px solid var(--accent); padding: 5px 12px; border-radius: 4px; transition: 0.2s; }
+        .back-btn:hover { background: var(--accent); }
+        .score-box { text-align: center; }
+        .score-label { font-size: 10px; color: var(--accent); display: block; }
+        .score-val { font-size: 20px; font-weight: bold; }
+        .help-btn { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--accent); background: none; color: white; cursor: pointer; }
+        
+        canvas { width: 100%; height: 100%; cursor: crosshair; }
+
+        .overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; text-align: center; padding: 20px; }
+        .overlay h1 { color: var(--accent); margin-bottom: 10px; font-size: 2.5rem; text-shadow: 0 0 10px var(--accent); }
+        .btn { background: var(--accent); color: #000; border: none; padding: 15px 40px; font-family: 'Orbitron'; font-weight: bold; border-radius: 8px; cursor: pointer; margin-top: 20px; transition: transform 0.2s; }
+        .btn:hover { transform: scale(1.1); }
+        .hidden { display: none !important; }
+        .controls-hint { margin-top: 20px; font-size: 12px; opacity: 0.7; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div class="hud">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="score-box">
+                <span class="score-label">SCORE</span>
+                <span id="current-score" class="score-val">0</span>
+            </div>
+            <div class="score-box">
+                <span class="score-label">BEST</span>
+                <span id="best-score" class="score-val">0</span>
+            </div>
+            <button class="help-btn" onclick="toggleHelp()">?</button>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-overlay" class="overlay">
+            <h1>TENSOR SWING</h1>
+            <p>Click and hold to grapple energy anchors.<br>Build momentum and slingshot yourself upward!</p>
+            <button class="btn" onclick="startGame()">INITIALIZE</button>
+            <div class="controls-hint">LMB / Touch to Grapple | Release to Launch</div>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <ul style="text-align: left; line-height: 1.6;">
+                <li>Gravity is pulling you down!</li>
+                <li>Click/Touch anywhere to attach a tether to the closest anchor.</li>
+                <li>Swing like a pendulum to build speed.</li>
+                <li>Release to launch yourself toward higher nodes.</li>
+                <li>Collect small energy sparks for bonus points.</li>
+                <li>Don't fall off the bottom!</li>
+            </ul>
+            <button class="btn" onclick="toggleHelp()">CLOSE</button>
+        </div>
+
+        <div id="game-over-overlay" class="overlay hidden">
+            <h1 id="over-title">SYSTEM FAILURE</h1>
+            <p id="over-score-text">Final Score: 0</p>
+            <button class="btn" onclick="startGame()">REBOOT</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'tensor-swing-sling';
+        const storageKey = 'fun_arcade_highscore_' + slug;
+
+        let score = 0;
+        let bestScore = localStorage.getItem(storageKey) || 0;
+        let gameState = 'START';
+        let cameraY = 0;
+        let particles = [];
+
+        const player = {
+            x: 0, y: 0, vx: 0, vy: 0,
+            radius: 12, tethered: null, 
+            tetherLength: 0,
+            angle: 0,
+            trail: []
+        };
+
+        let anchors = [];
+        let collectibles = [];
+        const VIEW_HEIGHT = 800;
+        const VIEW_WIDTH = 450;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            updateBestScore();
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        function toggleHelp() {
+            document.getElementById('help-overlay').classList.toggle('hidden');
+        }
+
+        function startGame() {
+            score = 0;
+            cameraY = 0;
+            player.x = canvas.width / 2;
+            player.y = canvas.height - 150;
+            player.vx = 0;
+            player.vy = -5;
+            player.tethered = null;
+            player.trail = [];
+            anchors = [];
+            collectibles = [];
+            particles = [];
+            
+            // Initial anchors
+            for(let i=0; i<10; i++) {
+                generateAnchor(canvas.height - (i * 200) - 400);
+            }
+
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('game-over-overlay').classList.add('hidden');
+            gameState = 'PLAYING';
+            document.getElementById('current-score').innerText = '0';
+        }
+
+        function generateAnchor(y) {
+            anchors.push({
+                x: 100 + Math.random() * (canvas.width - 200),
+                y: y,
+                r: 8 + Math.random() * 10,
+                pulse: 0
+            });
+            if(Math.random() > 0.5) {
+                collectibles.push({
+                    x: 50 + Math.random() * (canvas.width - 100),
+                    y: y - 100,
+                    active: true
+                });
+            }
+        }
+
+        function updateBestScore() {
+            bestScore = localStorage.getItem(storageKey) || 0;
+            document.getElementById('best-score').innerText = bestScore;
+        }
+
+        function handleInput(down) {
+            if(gameState !== 'PLAYING') return;
+            if(down) {
+                let closest = null;
+                let minDist = 400;
+                anchors.forEach(a => {
+                    const d = Math.hypot(player.x - a.x, player.y - a.y);
+                    if(d < minDist) {
+                        minDist = d;
+                        closest = a;
+                    }
+                });
+                if(closest) {
+                    player.tethered = closest;
+                    player.tetherLength = Math.hypot(player.x - closest.x, player.y - closest.y);
+                    player.angle = Math.atan2(player.y - closest.y, player.x - closest.x);
+                }
+            } else {
+                player.tethered = null;
+            }
+        }
+
+        window.addEventListener('mousedown', () => handleInput(true));
+        window.addEventListener('mouseup', () => handleInput(false));
+        window.addEventListener('touchstart', (e) => { e.preventDefault(); handleInput(true); });
+        window.addEventListener('touchend', (e) => { e.preventDefault(); handleInput(false); });
+
+        function update() {
+            if(gameState !== 'PLAYING') return;
+
+            // Physics
+            if(player.tethered) {
+                const anchor = player.tethered;
+                const grav = 0.45;
+                const angAcc = -grav * Math.sin(player.angle) / player.tetherLength;
+                
+                // Simplified pendulum angular update
+                const dx = player.x - anchor.x;
+                const dy = player.y - anchor.y;
+                let ang = Math.atan2(dy, dx);
+                
+                // Keep velocity tangential
+                const speed = Math.hypot(player.vx, player.vy);
+                ang += (player.vx > 0 ? 1 : -1) * (speed / player.tetherLength);
+                
+                player.angle = ang;
+                player.vx = -Math.sin(player.angle) * speed;
+                player.vy = Math.cos(player.angle) * speed;
+                
+                player.x = anchor.x + Math.cos(player.angle) * player.tetherLength;
+                player.y = anchor.y + Math.sin(player.angle) * player.tetherLength;
+                
+                // Add energy if swinging down
+                if(player.vy > 0) player.vx *= 1.005;
+            } else {
+                player.vy += 0.25; // Gravity
+                player.x += player.vx;
+                player.y += player.vy;
+                player.vx *= 0.99; // Air resistance
+            }
+
+            // Boundaries (Horizontal Bounce)
+            if(player.x < player.radius) { player.x = player.radius; player.vx *= -0.6; }
+            if(player.x > canvas.width - player.radius) { player.x = canvas.width - player.radius; player.vx *= -0.6; }
+
+            // Camera follow
+            const targetCam = player.y - canvas.height * 0.6;
+            if(targetCam < cameraY) cameraY += (targetCam - cameraY) * 0.1;
+
+            // Trail
+            player.trail.unshift({x: player.x, y: player.y});
+            if(player.trail.length > 15) player.trail.pop();
+
+            // Spawn new anchors
+            if(anchors[anchors.length-1].y > cameraY - 400) {
+                generateAnchor(anchors[anchors.length-1].y - 250);
+            }
+
+            // Collectibles
+            collectibles.forEach(c => {
+                if(c.active && Math.hypot(player.x - c.x, player.y - c.y) < 30) {
+                    c.active = false;
+                    score += 500;
+                    spawnExplosion(c.x, c.y, '#F59E0B');
+                }
+            });
+
+            // Score based on height
+            const currentHeightScore = Math.floor(Math.abs(Math.min(0, player.y - (canvas.height - 150))) / 10);
+            if(currentHeightScore > score) score = currentHeightScore;
+            document.getElementById('current-score').innerText = score;
+
+            // Death condition
+            if(player.y > cameraY + canvas.height + 100) {
+                gameOver();
+            }
+
+            // Cleanup offscreen anchors
+            if(anchors.length > 20) anchors.shift();
+        }
+
+        function spawnExplosion(x, y, color) {
+            for(let i=0; i<10; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random()-0.5)*10, 
+                    vy: (Math.random()-0.5)*10, 
+                    life: 1.0,
+                    color: color
+                });
+            }
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            document.getElementById('over-score-text').innerText = 'Final Score: ' + score;
+            document.getElementById('game-over-overlay').classList.remove('hidden');
+            if(score > bestScore) {
+                localStorage.setItem(storageKey, score);
+                updateBestScore();
+                document.getElementById('over-title').innerText = 'NEW RECORD!';
+            } else {
+                document.getElementById('over-title').innerText = 'SYSTEM FAILURE';
+            }
+        }
+
+        function draw() {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            ctx.translate(0, -cameraY);
+
+            // Draw Grid lines
+            ctx.strokeStyle = 'rgba(245, 158, 11, 0.05)';
+            ctx.lineWidth = 1;
+            for(let i=0; i<20; i++) {
+                const gy = Math.floor(cameraY / 100) * 100 + (i * 100);
+                ctx.beginPath();
+                ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy);
+                ctx.stroke();
+            }
+
+            // Draw Tether
+            if(player.tethered) {
+                ctx.beginPath();
+                ctx.moveTo(player.x, player.y);
+                ctx.lineTo(player.tethered.x, player.tethered.y);
+                ctx.strokeStyle = '#F59E0B';
+                ctx.setLineDash([5, 5]);
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Draw Anchors
+            anchors.forEach(a => {
+                const grad = ctx.createRadialGradient(a.x, a.y, 0, a.x, a.y, a.r * 2);
+                grad.addColorStop(0, '#F59E0B');
+                grad.addColorStop(1, 'transparent');
+                ctx.fillStyle = grad;
+                ctx.beginPath();
+                ctx.arc(a.x, a.y, a.r * 2, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.fillStyle = 'white';
+                ctx.beginPath();
+                ctx.arc(a.x, a.y, a.r * 0.5, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Draw Collectibles
+            collectibles.forEach(c => {
+                if(!c.active) return;
+                ctx.fillStyle = '#F59E0B';
+                ctx.beginPath();
+                const time = Date.now() * 0.005;
+                const s = 6 + Math.sin(time) * 2;
+                ctx.rect(c.x-s, c.y-s, s*2, s*2);
+                ctx.fill();
+            });
+
+            // Draw Particles
+            particles.forEach((p, index) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if(p.life <= 0) particles.splice(index, 1);
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 4, 4);
+                ctx.globalAlpha = 1;
+            });
+
+            // Draw Player Trail
+            player.trail.forEach((t, i) => {
+                ctx.globalAlpha = (1 - i/player.trail.length) * 0.5;
+                ctx.fillStyle = '#F59E0B';
+                ctx.beginPath();
+                ctx.arc(t.x, t.y, player.radius * (1 - i/player.trail.length), 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1;
+
+            // Draw Player
+            ctx.fillStyle = 'white';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#F59E0B';
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            ctx.restore();
+
+            // Danger line
+            ctx.fillStyle = 'rgba(255, 0, 0, 0.2)';
+            ctx.fillRect(0, canvas.height - 20, canvas.width, 20);
+
+            requestAnimationFrame(() => {
+                update();
+                draw();
+            });
+        }
+
+        draw();
+    </script>
+</body>
+</html>
