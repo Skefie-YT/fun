@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Orbit Grapple Surge</title>
+    <style>
+        :root { --accent: #EC4899; --bg: #0f172a; --text: #f8fafc; }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; height: 100dvh; display: flex; flex-direction: column; }
+        canvas { display: block; touch-action: none; background: #000; flex: 1; }
+        
+        .ui-bar { background: #1e293b; padding: 10px 15px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid var(--accent); }
+        .back-btn { color: var(--text); text-decoration: none; font-weight: bold; background: #334155; padding: 5px 12px; border-radius: 4px; font-size: 14px; }
+        .stats { display: flex; gap: 20px; font-weight: bold; font-family: monospace; }
+        .how-to-btn { background: var(--accent); color: white; border: none; width: 24px; height: 24px; border-radius: 50%; cursor: pointer; font-weight: bold; }
+
+        .overlay { position: fixed; inset: 0; background: rgba(0,0,0,0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; padding: 20px; text-align: center; }
+        .hidden { display: none; }
+        h1 { margin: 0 0 10px; color: var(--accent); }
+        .btn { background: var(--accent); color: white; border: none; padding: 12px 30px; font-size: 18px; border-radius: 8px; cursor: pointer; font-weight: bold; transition: transform 0.1s; margin-top: 20px; }
+        .btn:active { transform: scale(0.95); }
+        .hint { font-size: 14px; color: #94a3b8; margin-top: 15px; }
+        #about-overlay { font-size: 15px; line-height: 1.5; max-width: 400px; }
+    </style>
+</head>
+<body>
+    <div class="ui-bar">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>SCORE: <span id="score">0</span></div>
+            <div>BEST: <span id="best">0</span></div>
+        </div>
+        <button class="how-to-btn" onclick="toggleAbout()">?</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="start-overlay" class="overlay">
+        <h1>ORBIT GRAPPLE SURGE</h1>
+        <p>Hold to grapple onto nearby cores. Use momentum to sling upwards and survive the rising void wall!</p>
+        <button class="btn" onclick="startGame()">INITIALIZE</button>
+        <div class="hint">Hold Space or Touch to Grapple</div>
+    </div>
+
+    <div id="about-overlay" class="overlay hidden">
+        <h2>How to Play</h2>
+        <p>1. Your ship falls naturally due to gravity.<br>2. <b>Press and Hold</b> to fire a tether to the nearest anchor core.<br>3. <b>Release</b> at the right moment to slingshot yourself higher.<br>4. Collect Pink Shards for points.<br>5. Stay above the bottom of the screen!</p>
+        <button class="btn" onclick="toggleAbout()">Got It</button>
+    </div>
+
+    <div id="gameover-overlay" class="overlay hidden">
+        <h1 style="color: #ef4444;">SYSTEM COLLAPSE</h1>
+        <p>Your momentum failed you.</p>
+        <div style="font-size: 24px; margin: 10px 0;">Score: <span id="final-score">0</span></div>
+        <button class="btn" onclick="startGame()">RETRY</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const finalScoreEl = document.getElementById('final-score');
+        const storageKey = 'fun_arcade_highscore_orbit-grapple-surge';
+
+        let state = 'start';
+        let score = 0;
+        let highscore = localStorage.getItem(storageKey) || 0;
+        bestEl.innerText = highscore;
+
+        let player, cores, shards, particles, camY, isGrappling, targetCore, voidY;
+        const GRAVITY = 0.18;
+        const FRICTION = 0.995;
+        const MAX_TETHER_DIST = 300;
+
+        function initGame() {
+            player = {
+                x: canvas.width / 2,
+                y: canvas.height - 200,
+                vx: 0,
+                vy: -5,
+                radius: 8,
+                angle: 0
+            };
+            cores = [];
+            shards = [];
+            particles = [];
+            camY = 0;
+            voidY = canvas.height + 200;
+            isGrappling = false;
+            targetCore = null;
+            score = 0;
+            scoreEl.innerText = score;
+
+            // Initial cores
+            for (let i = 0; i < 8; i++) spawnCore(canvas.height - i * 180);
+        }
+
+        function spawnCore(y) {
+            cores.push({
+                x: 50 + Math.random() * (canvas.width - 100),
+                y: y,
+                radius: 12 + Math.random() * 8,
+                rot: Math.random() * Math.PI * 2,
+                rotSpd: (Math.random() - 0.5) * 0.05
+            });
+        }
+
+        function spawnShard(y) {
+            shards.push({
+                x: 30 + Math.random() * (canvas.width - 60),
+                y: y,
+                size: 6,
+                collected: false
+            });
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = canvas.parentElement.clientHeight;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        function toggleAbout() {
+            document.getElementById('about-overlay').classList.toggle('hidden');
+        }
+
+        function startGame() {
+            initGame();
+            state = 'playing';
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('gameover-overlay').classList.add('hidden');
+        }
+
+        function gameOver() {
+            state = 'gameover';
+            finalScoreEl.innerText = Math.floor(score);
+            if (score > highscore) {
+                highscore = Math.floor(score);
+                localStorage.setItem(storageKey, highscore);
+                bestEl.innerText = highscore;
+            }
+            document.getElementById('gameover-overlay').classList.remove('hidden');
+        }
+
+        const inputStart = (e) => { if (state === 'playing') isGrappling = true; };
+        const inputEnd = (e) => { isGrappling = false; targetCore = null; };
+
+        window.addEventListener('mousedown', inputStart);
+        window.addEventListener('mouseup', inputEnd);
+        window.addEventListener('touchstart', (e) => { e.preventDefault(); inputStart(); }, {passive: false});
+        window.addEventListener('touchend', inputEnd);
+        window.addEventListener('keydown', (e) => { if(e.code === 'Space') inputStart(); });
+        window.addEventListener('keyup', (e) => { if(e.code === 'Space') inputEnd(); });
+
+        function update() {
+            if (state !== 'playing') return;
+
+            player.vy += GRAVITY;
+            player.vx *= FRICTION;
+            player.vy *= FRICTION;
+
+            if (isGrappling) {
+                if (!targetCore) {
+                    let nearest = null;
+                    let minDist = MAX_TETHER_DIST;
+                    cores.forEach(c => {
+                        const d = Math.hypot(player.x - c.x, player.y - c.y);
+                        if (d < minDist) {
+                            minDist = d;
+                            nearest = c;
+                        }
+                    });
+                    targetCore = nearest;
+                }
+
+                if (targetCore) {
+                    const dx = targetCore.x - player.x;
+                    const dy = targetCore.y - player.y;
+                    const dist = Math.hypot(dx, dy);
+                    const force = 0.45;
+                    player.vx += (dx / dist) * force;
+                    player.vy += (dy / dist) * force;
+                }
+            }
+
+            player.x += player.vx;
+            player.y += player.vy;
+
+            // Cam follow
+            const targetCam = canvas.height * 0.6 - player.y;
+            if (targetCam > camY) camY += (targetCam - camY) * 0.1;
+
+            // Bounds
+            if (player.x < 0 || player.x > canvas.width) player.vx *= -0.8;
+
+            // Shards
+            shards.forEach(s => {
+                if (!s.collected && Math.hypot(player.x - s.x, player.y - s.y) < 30) {
+                    s.collected = true;
+                    score += 50;
+                    scoreEl.innerText = Math.floor(score);
+                    createExplosion(s.x, s.y, '#EC4899');
+                }
+            });
+
+            // Cleanup and Spawn
+            cores = cores.filter(c => c.y + camY < canvas.height + 200);
+            shards = shards.filter(s => !s.collected && s.y + camY < canvas.height + 200);
+
+            while (cores.length < 12) {
+                const lastY = cores.length > 0 ? cores[cores.length-1].y : player.y;
+                spawnCore(lastY - 180);
+                if (Math.random() > 0.4) spawnShard(lastY - 90);
+            }
+
+            // Scoring altitude
+            const altitudeScore = Math.floor(Math.max(0, (canvas.height - 200 - player.y) / 10));
+            if (altitudeScore > (score - 5000)) { // simplified blend of shards + altitude
+                score = Math.max(score, altitudeScore);
+                scoreEl.innerText = Math.floor(score);
+            }
+
+            // Particles
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+
+            // Death condition: bottom of screen
+            if (player.y + camY > canvas.height + 50) gameOver();
+        }
+
+        function createExplosion(x, y, color) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    life: 1,
+                    color: color
+                });
+            }
+        }
+
+        function draw() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            ctx.translate(0, camY);
+
+            // Draw Shards
+            shards.forEach(s => {
+                ctx.fillStyle = '#EC4899';
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#EC4899';
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.size, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Draw Cores
+            cores.forEach(c => {
+                ctx.strokeStyle = '#3b82f6';
+                ctx.lineWidth = 3;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#3b82f6';
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, c.radius, 0, Math.PI * 2);
+                ctx.stroke();
+                
+                // Inner pulse
+                ctx.globalAlpha = 0.3;
+                ctx.fillStyle = '#3b82f6';
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, c.radius * 0.6, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.globalAlpha = 1.0;
+            });
+
+            // Draw Tether
+            if (isGrappling && targetCore) {
+                ctx.beginPath();
+                ctx.moveTo(player.x, player.y);
+                ctx.lineTo(targetCore.x, targetCore.y);
+                ctx.strokeStyle = '#fff';
+                ctx.setLineDash([5, 5]);
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Draw Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 3, 3);
+            });
+            ctx.globalAlpha = 1.0;
+
+            // Draw Player
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#fff';
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+
+            // Draw Danger Zone indicator
+            if (player.y + camY > canvas.height - 150) {
+                ctx.fillStyle = `rgba(236, 72, 153, ${Math.abs(Math.sin(Date.now()/200)) * 0.3})`;
+                ctx.fillRect(0, canvas.height - 20, canvas.width, 20);
+            }
+        }
+
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        loop();
+    </script>
+</body>
+</html>

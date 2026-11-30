@@ -1374,5 +1374,13 @@
     "category": "Reflex",
     "accent": "#8B5CF6",
     "addedAt": "2026-11-30T03:59:02Z"
+  },
+  {
+    "slug": "orbit-grapple-surge",
+    "title": "Orbit Grapple Surge",
+    "description": "Tap and hold to tether to moving gravity cores and slingshot your ship through the neon void to collect pulse shards.",
+    "category": "Physics",
+    "accent": "#EC4899",
+    "addedAt": "2026-11-30T05:16:37Z"
   }
 ]
