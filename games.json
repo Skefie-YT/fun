@@ -1470,5 +1470,13 @@
     "category": "Action",
     "accent": "#EF4444",
     "addedAt": "2026-11-30T21:48:19Z"
+  },
+  {
+    "slug": "zenith-pivot-stack",
+    "title": "Zenith Pivot Stack",
+    "description": "Drop neon weights onto a pivoting beam and balance the scales to build the highest tower in the sky!",
+    "category": "Physics",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-11-30T23:01:51Z"
   }
 ]

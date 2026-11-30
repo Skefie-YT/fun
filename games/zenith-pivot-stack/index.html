@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Zenith Pivot Stack</title>
+    <style>
+        :root {
+            --accent: #0EA5E9;
+            --bg: #0f172a;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            touch-action: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: white;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #ui {
+            position: absolute;
+            top: 0; left: 0; width: 100%;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .btn {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            border: 1px solid rgba(255,255,255,0.3);
+            padding: 8px 16px;
+            border-radius: 8px;
+            cursor: pointer;
+            pointer-events: auto;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 14px;
+        }
+        .btn:hover { background: var(--accent); }
+        #scores {
+            text-align: center;
+            text-shadow: 0 2px 4px rgba(0,0,0,0.5);
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            padding: 20px;
+            text-align: center;
+        }
+        .hidden { display: none !important; }
+        h1 { margin: 0 0 10px 0; color: var(--accent); }
+        p { max-width: 400px; line-height: 1.5; }
+        .ctrl-hint {
+            margin-top: 30px;
+            opacity: 0.6;
+            font-size: 0.8rem;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui">
+        <a href="../../" class="back-btn btn">Back</a>
+        <div id="scores">
+            <div style="font-size: 0.8rem; opacity: 0.8;">SCORE</div>
+            <div id="cur-score" style="font-size: 1.5rem; font-weight: bold;">0</div>
+        </div>
+        <button class="btn" id="help-btn">?</button>
+    </div>
+
+    <div id="start-screen" class="overlay">
+        <h1>Zenith Pivot Stack</h1>
+        <p>Drop glowing blocks onto the tilting beam. Keep the beam balanced as the stack grows! If the beam touches the ground or a block falls, it's game over.</p>
+        <button class="btn" id="start-btn" style="padding: 15px 40px; font-size: 1.2rem;">START GAME</button>
+        <div class="ctrl-hint">Tap or Click to Drop Blocks</div>
+    </div>
+
+    <div id="game-over" class="overlay hidden">
+        <h1 style="color: #ef4444;">System Collapse</h1>
+        <p>Your tower became unstable.</p>
+        <div style="font-size: 2rem; margin: 10px 0;" id="final-score">0</div>
+        <div style="margin-bottom: 20px; opacity: 0.8;">BEST: <span id="best-score">0</span></div>
+        <button class="btn" id="restart-btn">TRY AGAIN</button>
+    </div>
+
+    <div id="help-overlay" class="overlay hidden">
+        <h1>How to Play</h1>
+        <p>1. A block moves back and forth at the top.<br>2. Tap anywhere to drop the block.<br>3. Land blocks on the beam or other blocks.<br>4. Watch the balance! Heavier weight on one side tilts the beam.<br>5. Don't let the beam ends touch the floor!</p>
+        <button class="btn" id="close-help">GOT IT</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'zenith-pivot-stack';
+
+        // Game State
+        let score = 0;
+        let highscore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        let gameState = 'START'; // START, PLAYING, GAMEOVER
+        let lastTime = 0;
+        
+        // Physics Constants
+        const GRAVITY = 0.25;
+        const FRICTION = 0.98;
+        const BEAM_WIDTH = 300;
+        const BEAM_HEIGHT = 15;
+
+        // Entities
+        let beam = { angle: 0, angVel: 0, x: 0, y: 0 };
+        let blocks = [];
+        let activeBlock = null;
+        let dropper = { x: 0, dir: 1, speed: 3 };
+
+        function init() {
+            resize();
+            resetGame();
+            requestAnimationFrame(loop);
+        }
+
+        function resetGame() {
+            score = 0;
+            updateScoreDisplay();
+            beam = {
+                x: canvas.width / 2,
+                y: canvas.height - 120,
+                angle: 0,
+                angVel: 0
+            };
+            blocks = [];
+            spawnBlock();
+            gameState = 'PLAYING';
+        }
+
+        function spawnBlock() {
+            const size = 30 + Math.random() * 20;
+            activeBlock = {
+                x: dropper.x,
+                y: 80,
+                w: size,
+                h: size,
+                vy: 0,
+                dropped: false,
+                mass: size / 10
+            };
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            if (beam) beam.x = canvas.width / 2;
+        }
+
+        function update(dt) {
+            if (gameState !== 'PLAYING') return;
+
+            // Move Dropper
+            if (!activeBlock || !activeBlock.dropped) {
+                dropper.x += dropper.speed * dropper.dir;
+                if (dropper.x > canvas.width - 50 || dropper.x < 50) dropper.dir *= -1;
+                if (activeBlock) activeBlock.x = dropper.x;
+            }
+
+            // Update Dropped Block
+            if (activeBlock && activeBlock.dropped) {
+                activeBlock.vy += GRAVITY;
+                activeBlock.y += activeBlock.vy;
+
+                // Check Collision with Beam or Stack
+                const bY = beam.y - 10; 
+                // Simplify: check if hit beam line
+                const relX = activeBlock.x - beam.x;
+                const beamEdgeY = beam.y + Math.sin(beam.angle) * relX;
+                
+                if (activeBlock.y + activeBlock.h/2 >= beamEdgeY) {
+                    // Snap to beam
+                    const distFromCenter = relX;
+                    if (Math.abs(distFromCenter) < BEAM_WIDTH/2 + 10) {
+                        // Landed
+                        activeBlock.relX = relX;
+                        activeBlock.landedAngle = beam.angle;
+                        blocks.push(activeBlock);
+                        score++;
+                        updateScoreDisplay();
+                        dropper.speed += 0.1;
+                        spawnBlock();
+                    } else {
+                        // Fell off
+                        gameOver();
+                    }
+                }
+            }
+
+            // Physics: Tilt Beam based on blocks
+            let torque = 0;
+            blocks.forEach(b => {
+                torque += b.relX * b.mass * 0.0001;
+            });
+            
+            beam.angVel += torque;
+            beam.angVel *= FRICTION;
+            beam.angle += beam.angVel;
+
+            // Game Over Check: Beam hits floor
+            const tipY1 = beam.y + Math.sin(beam.angle) * (BEAM_WIDTH/2);
+            const tipY2 = beam.y - Math.sin(beam.angle) * (BEAM_WIDTH/2);
+            if (tipY1 > canvas.height - 20 || tipY2 > canvas.height - 20 || Math.abs(beam.angle) > 1.2) {
+                gameOver();
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Draw Floor
+            ctx.fillStyle = '#1e293b';
+            ctx.fillRect(0, canvas.height - 40, canvas.width, 40);
+
+            // Draw Pivot Base
+            ctx.beginPath();
+            ctx.moveTo(beam.x - 20, canvas.height - 40);
+            ctx.lineTo(beam.x + 20, canvas.height - 40);
+            ctx.lineTo(beam.x, beam.y);
+            ctx.fillStyle = '#334155';
+            ctx.fill();
+
+            // Draw Beam
+            ctx.save();
+            ctx.translate(beam.x, beam.y);
+            ctx.rotate(beam.angle);
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#0EA5E9';
+            ctx.fillStyle = '#0EA5E9';
+            ctx.fillRect(-BEAM_WIDTH/2, -BEAM_HEIGHT/2, BEAM_WIDTH, BEAM_HEIGHT);
+            
+            // Draw Stacked Blocks
+            blocks.forEach(b => {
+                ctx.fillStyle = '#38bdf8';
+                ctx.shadowBlur = 5;
+                ctx.fillRect(b.relX - b.w/2, -BEAM_HEIGHT/2 - b.h, b.w, b.h);
+                ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+                ctx.strokeRect(b.relX - b.w/2, -BEAM_HEIGHT/2 - b.h, b.w, b.h);
+            });
+            ctx.restore();
+
+            // Draw Active Block
+            if (activeBlock && !activeBlock.dropped) {
+                ctx.fillStyle = '#fef08a';
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#fef08a';
+                ctx.fillRect(activeBlock.x - activeBlock.w/2, activeBlock.y - activeBlock.h/2, activeBlock.w, activeBlock.h);
+            } else if (activeBlock) {
+                ctx.fillStyle = '#fef08a';
+                ctx.fillRect(activeBlock.x - activeBlock.w/2, activeBlock.y - activeBlock.h/2, activeBlock.w, activeBlock.h);
+            }
+
+            // Draw Dropper Line
+            ctx.setLineDash([5, 5]);
+            ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+            ctx.beginPath();
+            ctx.moveTo(dropper.x, 0);
+            ctx.lineTo(dropper.x, canvas.height);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        function loop(t) {
+            const dt = t - lastTime;
+            lastTime = t;
+            update(dt);
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        function updateScoreDisplay() {
+            document.getElementById('cur-score').innerText = score;
+        }
+
+        function gameOver() {
+            if (gameState === 'GAMEOVER') return;
+            gameState = 'GAMEOVER';
+            if (score > highscore) {
+                highscore = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, highscore);
+            }
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('best-score').innerText = highscore;
+            document.getElementById('game-over').classList.remove('hidden');
+        }
+
+        // Input Handlers
+        function handleInput() {
+            if (gameState === 'PLAYING' && activeBlock && !activeBlock.dropped) {
+                activeBlock.dropped = true;
+            }
+        }
+
+        window.addEventListener('mousedown', handleInput);
+        window.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleInput();
+        }, {passive: false});
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') handleInput();
+        });
+
+        document.getElementById('start-btn').onclick = () => {
+            document.getElementById('start-screen').classList.add('hidden');
+            resetGame();
+        };
+
+        document.getElementById('restart-btn').onclick = () => {
+            document.getElementById('game-over').classList.add('hidden');
+            resetGame();
+        };
+
+        document.getElementById('help-btn').onclick = () => {
+            document.getElementById('help-overlay').classList.remove('hidden');
+        };
+
+        document.getElementById('close-help').onclick = () => {
+            document.getElementById('help-overlay').classList.add('hidden');
+        };
+
+        window.addEventListener('resize', resize);
+        init();
+    </script>
+</body>
+</html>
