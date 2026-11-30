@@ -1,0 +1,407 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rhythm Ring Pulse</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #F59E0B;
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100dvh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .top-bar {
+            width: 100%;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 100;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(5px);
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: 700;
+            padding: 8px 16px;
+            border-radius: 8px;
+            background: var(--surface);
+            transition: opacity 0.2s;
+        }
+        .stats {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        .score-val { font-size: 1.5rem; font-weight: 700; color: var(--accent); }
+        .best-val { font-size: 0.8rem; opacity: 0.7; }
+
+        canvas {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+            padding: 20px;
+            text-align: center;
+        }
+        .hidden { display: none !important; }
+        
+        h1 { font-size: 2.5rem; margin-bottom: 10px; color: var(--accent); }
+        p { max-width: 400px; margin-bottom: 20px; line-height: 1.6; }
+
+        .btn {
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            background: var(--accent);
+            color: var(--bg);
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.1s;
+        }
+        .btn:active { transform: scale(0.95); }
+
+        .help-btn {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: var(--surface);
+            border: none;
+            color: var(--text);
+            font-weight: 700;
+            cursor: pointer;
+        }
+
+        #combo-display {
+            position: absolute;
+            bottom: 15%;
+            width: 100%;
+            text-align: center;
+            pointer-events: none;
+            z-index: 10;
+            font-size: 2rem;
+            font-weight: 700;
+            opacity: 0;
+            transform: translateY(20px);
+            transition: all 0.2s;
+        }
+        #combo-display.active {
+            opacity: 1;
+            transform: translateY(0);
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="top-bar">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div class="score-val" id="score">0</div>
+            <div class="best-val">BEST: <span id="best-score">0</span></div>
+        </div>
+        <button class="help-btn" id="help-trigger">?</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+    
+    <div id="combo-display">10X COMBO</div>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="overlay">
+        <h1>Rhythm Ring Pulse</h1>
+        <p>A pulse-pounding rhythm challenge. Tap when the shrinking note rings perfectly overlap the static target pulse!</p>
+        <button class="btn" id="start-btn">START BEAT</button>
+        <div style="margin-top: 20px; font-size: 0.8rem; opacity: 0.6;">Controls: Tap, Click, or Press SPACE</div>
+    </div>
+
+    <!-- How to Play -->
+    <div id="help-overlay" class="overlay hidden">
+        <h2>How to Play</h2>
+        <p>1. Notes shrink toward the center.<br>2. Tap exactly when they hit the colored target ring.<br>3. Accuracy builds your combo and score.<br>4. Missing notes costs life energy!</p>
+        <button class="btn" id="close-help">GOT IT</button>
+    </div>
+
+    <!-- Game Over -->
+    <div id="game-over" class="overlay hidden">
+        <h2 id="over-msg">SYSTEM SYNC LOST</h2>
+        <p>Your combo broke at <span id="final-score">0</span>.</p>
+        <button class="btn" id="restart-btn">RETRY</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best-score');
+    const comboEl = document.getElementById('combo-display');
+    const finalScoreEl = document.getElementById('final-score');
+
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_rhythm-ring-pulse') || 0;
+    let combo = 0;
+    let life = 100;
+    let gameActive = false;
+    let notes = [];
+    let particles = [];
+    let lastTime = 0;
+    let spawnTimer = 0;
+    let spawnRate = 1500;
+    let targetRadius = 60;
+    let flash = 0;
+
+    bestEl.innerText = bestScore;
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        targetRadius = Math.min(canvas.width, canvas.height) * 0.15;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    class Note {
+        constructor() {
+            this.r = Math.max(canvas.width, canvas.height) * 0.8;
+            this.speed = (0.003 + (score / 100000)) * (canvas.width > 600 ? 1 : 0.8);
+            this.active = true;
+            this.color = `hsl(${Math.random() * 360}, 70%, 60%)`;
+        }
+        update(dt) {
+            this.r -= this.r * this.speed * dt * 0.1;
+            if (this.r < targetRadius * 0.6) {
+                this.active = false;
+                return 'miss';
+            }
+            return null;
+        }
+    }
+
+    class Particle {
+        constructor(x, y, color) {
+            this.x = x; this.y = y; this.color = color;
+            this.vx = (Math.random() - 0.5) * 10;
+            this.vy = (Math.random() - 0.5) * 10;
+            this.life = 1.0;
+        }
+        update() {
+            this.x += this.vx; this.y += this.vy;
+            this.life -= 0.02;
+        }
+    }
+
+    function spawnNote() {
+        notes.push(new Note());
+        spawnRate = Math.max(600, 1500 - (score * 0.5));
+    }
+
+    function triggerInput() {
+        if (!gameActive) return;
+        
+        let hit = false;
+        for (let i = 0; i < notes.length; i++) {
+            const note = notes[i];
+            const diff = Math.abs(note.r - targetRadius);
+            
+            if (diff < 25) {
+                // Hit!
+                const accuracy = 1 - (diff / 25);
+                const points = Math.floor(100 * accuracy) + (combo * 10);
+                score += points;
+                combo++;
+                life = Math.min(100, life + 2);
+                note.active = false;
+                createExplosion(note.color);
+                hit = true;
+                flash = 0.5;
+                showCombo();
+                break;
+            }
+        }
+
+        if (!hit) {
+            fail();
+        }
+        scoreEl.innerText = score;
+    }
+
+    function fail() {
+        combo = 0;
+        life -= 15;
+        hideCombo();
+        if (life <= 0) endGame();
+    }
+
+    function createExplosion(color) {
+        for (let i = 0; i < 12; i++) {
+            particles.push(new Particle(canvas.width / 2, canvas.height / 2, color));
+        }
+    }
+
+    function showCombo() {
+        if (combo < 2) return;
+        comboEl.innerText = combo + "X COMBO";
+        comboEl.classList.add('active');
+    }
+
+    function hideCombo() {
+        comboEl.classList.remove('active');
+    }
+
+    function loop(timestamp) {
+        if (!gameActive) return;
+        const dt = timestamp - lastTime;
+        lastTime = timestamp;
+
+        ctx.fillStyle = `rgba(15, 23, 42, ${0.3 + flash})`;
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        flash *= 0.9;
+
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+
+        // Draw Target Ring
+        ctx.beginPath();
+        ctx.arc(cx, cy, targetRadius, 0, Math.PI * 2);
+        ctx.strokeStyle = '#F59E0B';
+        ctx.lineWidth = 4 + (Math.sin(timestamp * 0.01) * 2);
+        ctx.stroke();
+
+        // Life Bar
+        ctx.fillStyle = '#1e293b';
+        ctx.fillRect(cx - 100, cy + targetRadius + 40, 200, 10);
+        ctx.fillStyle = life > 30 ? '#10b981' : '#ef4444';
+        ctx.fillRect(cx - 100, cy + targetRadius + 40, life * 2, 10);
+
+        // Handle Notes
+        spawnTimer += dt;
+        if (spawnTimer > spawnRate) {
+            spawnNote();
+            spawnTimer = 0;
+        }
+
+        for (let i = notes.length - 1; i >= 0; i--) {
+            const status = notes[i].update(dt);
+            if (status === 'miss') {
+                fail();
+                notes.splice(i, 1);
+                continue;
+            }
+            if (!notes[i].active) {
+                notes.splice(i, 1);
+                continue;
+            }
+
+            ctx.beginPath();
+            ctx.arc(cx, cy, notes[i].r, 0, Math.PI * 2);
+            ctx.strokeStyle = notes[i].color;
+            ctx.lineWidth = 3;
+            ctx.stroke();
+        }
+
+        // Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            particles[i].update();
+            if (particles[i].life <= 0) {
+                particles.splice(i, 1);
+            } else {
+                ctx.globalAlpha = particles[i].life;
+                ctx.fillStyle = particles[i].color;
+                ctx.fillRect(particles[i].x, particles[i].y, 4, 4);
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        requestAnimationFrame(loop);
+    }
+
+    function startGame() {
+        score = 0;
+        combo = 0;
+        life = 100;
+        notes = [];
+        particles = [];
+        gameActive = true;
+        scoreEl.innerText = '0';
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-over').classList.add('hidden');
+        lastTime = performance.now();
+        requestAnimationFrame(loop);
+    }
+
+    function endGame() {
+        gameActive = false;
+        finalScoreEl.innerText = score;
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_rhythm-ring-pulse', bestScore);
+            bestEl.innerText = bestScore;
+        }
+        document.getElementById('game-over').classList.remove('hidden');
+    }
+
+    // Inputs
+    window.addEventListener('mousedown', (e) => {
+        if(e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') triggerInput();
+    });
+    window.addEventListener('touchstart', (e) => {
+        if(e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') {
+            e.preventDefault();
+            triggerInput();
+        }
+    }, {passive: false});
+    window.addEventListener('keydown', (e) => {
+        if (e.code === 'Space') triggerInput();
+    });
+
+    // UI Events
+    document.getElementById('start-btn').onclick = startGame;
+    document.getElementById('restart-btn').onclick = startGame;
+    document.getElementById('help-trigger').onclick = () => document.getElementById('help-overlay').classList.remove('hidden');
+    document.getElementById('close-help').onclick = () => document.getElementById('help-overlay').classList.add('hidden');
+
+</script>
+</body>
+</html>
