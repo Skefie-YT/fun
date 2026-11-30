@@ -1,0 +1,393 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Flare Evade Blitz</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0a0a0a;
+            --text: #ffffff;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            touch-action: none;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .hud > * {
+            pointer-events: auto;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-size: 14px;
+            border: 1px solid var(--accent);
+            padding: 5px 12px;
+            border-radius: 4px;
+            background: rgba(232, 93, 4, 0.1);
+        }
+        .stats {
+            text-align: center;
+            flex-grow: 1;
+        }
+        .score-val { color: var(--accent); font-weight: bold; }
+        .btn-help {
+            background: none;
+            border: 1px solid var(--text);
+            color: var(--text);
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle, #1a1a1a 0%, #000 100%);
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden { display: none !important; }
+
+        h1 { font-size: 2.5rem; margin-bottom: 1rem; color: var(--accent); text-shadow: 0 0 15px var(--accent); }
+        .instructions { max-width: 400px; line-height: 1.6; margin-bottom: 2rem; color: #ccc; }
+        .btn-main {
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            background: var(--accent);
+            color: white;
+            border: none;
+            cursor: pointer;
+            font-family: inherit;
+            border-radius: 5px;
+            box-shadow: 0 0 20px var(--accent);
+        }
+        .btn-main:active { transform: scale(0.95); }
+
+        .shockwave-meter {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 200px;
+            height: 10px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 5px;
+            overflow: hidden;
+        }
+        #meter-fill {
+            width: 0%;
+            height: 100%;
+            background: var(--accent);
+            box-shadow: 0 0 10px var(--accent);
+            transition: width 0.2s;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            SCORE: <span id="score-display" class="score-val">0</span> | BEST: <span id="best-display" class="score-val">0</span>
+        </div>
+        <button class="btn-help" onclick="toggleHelp()">?</button>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <div class="shockwave-meter">
+        <div id="meter-fill"></div>
+    </div>
+
+    <div id="start-screen" class="overlay">
+        <h1>FLARE EVADE</h1>
+        <p class="instructions">Drag your core to dodge lethal solar flares. Collect <span style="color:#fff">Pulse Shards</span> to charge your Shockwave. Once full, a burst will clear all nearby threats!</p>
+        <button class="btn-main" onclick="startGame()">START MISSION</button>
+    </div>
+
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 style="color: #ff3333">CRITICAL FAILURE</h1>
+        <p id="final-score-text" style="margin-bottom: 20px">Score: 0</p>
+        <button class="btn-main" onclick="startGame()">REBOOT SYSTEM</button>
+    </div>
+
+    <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+        <h2>HOW TO PLAY</h2>
+        <ul style="list-style: none; margin: 20px 0; text-align: left;">
+            <li>• DRAG/MOVE to control your Core.</li>
+            <li>• DODGE the orange Flare projectiles.</li>
+            <li>• COLLECT white Pulse Shards.</li>
+            <li>• SHOCKWAVE triggers automatically at 100% charge.</li>
+        </ul>
+        <p style="font-size: 0.8rem; opacity: 0.7">Click anywhere to return</p>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreDisplay = document.getElementById('score-display');
+    const bestDisplay = document.getElementById('best-display');
+    const finalScoreText = document.getElementById('final-score-text');
+    const meterFill = document.getElementById('meter-fill');
+
+    const slug = 'flare-evade-blitz';
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+    bestDisplay.innerText = bestScore;
+
+    let gameActive = false;
+    let player = { x: 0, y: 0, radius: 12, charge: 0 };
+    let particles = [];
+    let enemies = [];
+    let items = [];
+    let shockwaves = [];
+    let frame = 0;
+    let spawnRate = 40;
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        player.x = canvas.width / 2;
+        player.y = canvas.height / 2;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Input Handling
+    const handleInput = (e) => {
+        if (!gameActive) return;
+        const t = e.touches ? e.touches[0] : e;
+        const rect = canvas.getBoundingClientRect();
+        player.x = t.clientX - rect.left;
+        player.y = t.clientY - rect.top;
+    };
+    canvas.addEventListener('mousemove', handleInput);
+    canvas.addEventListener('touchmove', (e) => { e.preventDefault(); handleInput(e); }, { passive: false });
+
+    function toggleHelp() {
+        document.getElementById('help-overlay').classList.toggle('hidden');
+    }
+
+    function startGame() {
+        score = 0;
+        frame = 0;
+        spawnRate = 40;
+        player.charge = 0;
+        enemies = [];
+        items = [];
+        particles = [];
+        shockwaves = [];
+        gameActive = true;
+        scoreDisplay.innerText = "0";
+        meterFill.style.width = '0%';
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-over-screen').classList.add('hidden');
+        requestAnimationFrame(gameLoop);
+    }
+
+    function gameOver() {
+        gameActive = false;
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+            bestDisplay.innerText = bestScore;
+        }
+        finalScoreText.innerText = `SHARDS COLLECTED: ${score}`;
+        document.getElementById('game-over-screen').classList.remove('hidden');
+    }
+
+    function createExplosion(x, y, color, count = 8) {
+        for (let i = 0; i < count; i++) {
+            particles.push({
+                x, y,
+                vx: (Math.random() - 0.5) * 10,
+                vy: (Math.random() - 0.5) * 10,
+                life: 1,
+                color
+            });
+        }
+    }
+
+    function triggerShockwave() {
+        shockwaves.push({ x: player.x, y: player.y, r: 0, maxR: 250 });
+        player.charge = 0;
+        meterFill.style.width = '0%';
+        createExplosion(player.x, player.y, '#fff', 20);
+    }
+
+    function gameLoop() {
+        if (!gameActive) return;
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        frame++;
+
+        // Spawn logic
+        if (frame % Math.max(10, Math.floor(spawnRate)) === 0) {
+            const side = Math.floor(Math.random() * 4);
+            let ex, ey;
+            if (side === 0) { ex = Math.random() * canvas.width; ey = -20; }
+            else if (side === 1) { ex = Math.random() * canvas.width; ey = canvas.height + 20; }
+            else if (side === 2) { ex = -20; ey = Math.random() * canvas.height; }
+            else { ex = canvas.width + 20; ey = Math.random() * canvas.height; }
+
+            const angle = Math.atan2(player.y - ey, player.x - ex);
+            const speed = 2 + Math.random() * 3 + (frame / 2000);
+            enemies.push({ x: ex, y: ey, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, r: 6 });
+            if (spawnRate > 15) spawnRate -= 0.1;
+        }
+
+        if (frame % 120 === 0) {
+            items.push({
+                x: 30 + Math.random() * (canvas.width - 60),
+                y: 30 + Math.random() * (canvas.height - 60),
+                r: 8,
+                pulse: 0
+            });
+        }
+
+        // Update & Draw Items
+        for (let i = items.length - 1; i >= 0; i--) {
+            let it = items[i];
+            it.pulse += 0.1;
+            const glow = 8 + Math.sin(it.pulse) * 4;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = "#fff";
+            ctx.fillStyle = "#fff";
+            ctx.beginPath();
+            ctx.arc(it.x, it.y, glow, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            const dist = Math.hypot(player.x - it.x, player.y - it.y);
+            if (dist < player.radius + it.r) {
+                items.splice(i, 1);
+                score++;
+                scoreDisplay.innerText = score;
+                player.charge += 20;
+                if (player.charge >= 100) triggerShockwave();
+                meterFill.style.width = player.charge + '%';
+                createExplosion(it.x, it.y, '#fff', 5);
+            }
+        }
+
+        // Update Shockwaves
+        for (let i = shockwaves.length - 1; i >= 0; i--) {
+            let s = shockwaves[i];
+            s.r += 8;
+            ctx.strokeStyle = `rgba(232, 93, 4, ${1 - s.r / s.maxR})`;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+            ctx.stroke();
+            if (s.r > s.maxR) shockwaves.splice(i, 1);
+        }
+
+        // Update & Draw Enemies
+        for (let i = enemies.length - 1; i >= 0; i--) {
+            let e = enemies[i];
+            e.x += e.vx;
+            e.y += e.vy;
+
+            ctx.fillStyle = "#E85D04";
+            ctx.beginPath();
+            ctx.arc(e.x, e.y, e.r, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Collision Player
+            const dist = Math.hypot(player.x - e.x, player.y - e.y);
+            if (dist < player.radius + e.r) {
+                gameOver();
+            }
+
+            // Collision Shockwave
+            shockwaves.forEach(s => {
+                const sDist = Math.hypot(s.x - e.x, s.y - e.y);
+                if (Math.abs(sDist - s.r) < 15) {
+                    createExplosion(e.x, e.y, '#E85D04', 3);
+                    enemies.splice(i, 1);
+                }
+            });
+
+            // Cleanup
+            if (e.x < -50 || e.x > canvas.width + 50 || e.y < -50 || e.y > canvas.height + 50) {
+                enemies.splice(i, 1);
+            }
+        }
+
+        // Update Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            if (p.life <= 0) particles.splice(i, 1);
+            else {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 3, 3);
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        // Draw Player
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = "#E85D04";
+        ctx.fillStyle = "#fff";
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.strokeStyle = "#E85D04";
+        ctx.lineWidth = 3;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        requestAnimationFrame(gameLoop);
+    }
+</script>
+</body>
+</html>

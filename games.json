@@ -1478,5 +1478,13 @@
     "category": "Physics",
     "accent": "#0EA5E9",
     "addedAt": "2026-11-30T23:01:51Z"
+  },
+  {
+    "slug": "flare-evade-blitz",
+    "title": "Flare Evade Blitz",
+    "description": "Drag your core to dodge high-speed solar flares and collect pulse shards to trigger powerful screen-clearing shockwaves!",
+    "category": "Reflex",
+    "accent": "#E85D04",
+    "addedAt": "2026-11-30T23:59:03Z"
   }
 ]
