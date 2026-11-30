@@ -1438,5 +1438,13 @@
     "category": "Puzzle",
     "accent": "#EF4444",
     "addedAt": "2026-11-30T16:56:08Z"
+  },
+  {
+    "slug": "synth-sync-strobe",
+    "title": "Synth Sync Strobe",
+    "description": "Tap the left or right zones as the beat bars hit the triggers to stay in sync and build your synthwave combo!",
+    "category": "Reflex",
+    "accent": "#F59E0B",
+    "addedAt": "2026-11-30T17:58:52Z"
   }
 ]
