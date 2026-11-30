@@ -1414,5 +1414,13 @@
     "category": "Reflex",
     "accent": "#F59E0B",
     "addedAt": "2026-11-30T13:01:09Z"
+  },
+  {
+    "slug": "rhythm-relay-swipe",
+    "title": "Rhythm Relay Swipe",
+    "description": "Swipe or use arrow keys in rhythm with the moving bars to clear the path and build your high score!",
+    "category": "Reflex",
+    "accent": "#E85D04",
+    "addedAt": "2026-11-30T14:31:30Z"
   }
 ]

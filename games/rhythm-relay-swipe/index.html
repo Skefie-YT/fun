@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rhythm Relay Swipe</title>
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0d0d0d;
+            --panel: rgba(255, 255, 255, 0.08);
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: white;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #game-container {
+            position: relative;
+            flex-grow: 1;
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            background: radial-gradient(circle at center, #1a1a1a 0%, #000 100%);
+            overflow: hidden;
+        }
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 15px;
+            background: rgba(0,0,0,0.5);
+            z-index: 100;
+            position: relative;
+        }
+        .back-btn, .icon-btn {
+            color: white;
+            text-decoration: none;
+            background: var(--panel);
+            padding: 6px 12px;
+            border-radius: 4px;
+            font-size: 14px;
+            border: 1px solid rgba(255,255,255,0.1);
+            cursor: pointer;
+        }
+        .stats {
+            text-align: center;
+            pointer-events: none;
+        }
+        .score-val { color: var(--accent); font-weight: bold; font-size: 1.2rem; }
+
+        #canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+            padding: 20px;
+            text-align: center;
+        }
+        .hidden { display: none !important; }
+        h1 { margin: 0 0 10px 0; color: var(--accent); font-size: 2rem; text-transform: uppercase; letter-spacing: 2px; }
+        .btn-main {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            border-radius: 30px;
+            cursor: pointer;
+            margin-top: 20px;
+            font-weight: bold;
+            box-shadow: 0 0 15px var(--accent);
+        }
+        .how-to { font-size: 0.9rem; line-height: 1.5; color: #ccc; max-width: 300px; }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            color: #555;
+            font-size: 0.8rem;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="top-bar">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            Score: <span id="score-display" class="score-val">0</span><br>
+            <small>Best: <span id="best-display">0</span></small>
+        </div>
+        <button class="icon-btn" id="how-btn">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="canvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>RHYTHM RELAY</h1>
+            <p class="how-to">Swipe or use Arrow Keys in the direction of the rhythm bar when it hits the strike zone.</p>
+            <button class="btn-main" id="start-btn">START BEAT</button>
+            <div class="controls-hint">Arrows / Mouse Drag / Touch Swipe</div>
+        </div>
+
+        <div id="game-over-screen" class="overlay hidden">
+            <h1 id="over-title">OFF BEAT!</h1>
+            <p id="final-score-msg">You reached a score of 0</p>
+            <button class="btn-main" id="restart-btn">REPLAY</button>
+        </div>
+
+        <div id="about-overlay" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p class="how-to">
+                1. Watch the bars travel down the track.<br>
+                2. Swipe LEFT, RIGHT, or UP when the bar enters the orange timing ring.<br>
+                3. Don't miss! The tempo increases as you score.<br>
+                4. Perfect timing gives more points.
+            </p>
+            <button class="btn-main" id="close-about-btn">GOT IT</button>
+        </div>
+    </div>
+
+    <script>
+        const slug = 'rhythm-relay-swipe';
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const aboutOverlay = document.getElementById('about-overlay');
+        const scoreDisplay = document.getElementById('score-display');
+        const bestDisplay = document.getElementById('best-display');
+
+        let score = 0;
+        let bestScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        bestDisplay.innerText = bestScore;
+
+        let gameState = 'START';
+        let notes = [];
+        let particles = [];
+        let frame = 0;
+        let tempo = 1.0;
+        let lastNoteFrame = 0;
+        let nextNoteInterval = 90;
+        let strikeZoneY = 0;
+        let shake = 0;
+
+        const TYPES = [
+            { dir: 'left', color: '#00d2ff', xMult: -1 },
+            { dir: 'up', color: '#ffffff', xMult: 0 },
+            { dir: 'right', color: '#ff0055', xMult: 1 }
+        ];
+
+        // Touch/Mouse logic
+        let startX, startY;
+        window.addEventListener('mousedown', e => { startX = e.clientX; startY = e.clientY; });
+        window.addEventListener('mouseup', e => handleSwipe(e.clientX, e.clientY));
+        window.addEventListener('touchstart', e => { startX = e.touches[0].clientX; startY = e.touches[0].clientY; });
+        window.addEventListener('touchend', e => handleSwipe(e.changedTouches[0].clientX, e.changedTouches[0].clientY));
+        
+        window.addEventListener('keydown', e => {
+            if(gameState !== 'PLAYING') return;
+            if(e.key === 'ArrowLeft') processInput('left');
+            if(e.key === 'ArrowRight') processInput('right');
+            if(e.key === 'ArrowUp') processInput('up');
+        });
+
+        function handleSwipe(endX, endY) {
+            if(gameState !== 'PLAYING') return;
+            const dx = endX - startX;
+            const dy = endY - startY;
+            if(Math.abs(dx) < 20 && Math.abs(dy) < 20) return;
+            if(Math.abs(dx) > Math.abs(dy)) {
+                processInput(dx > 0 ? 'right' : 'left');
+            } else {
+                if(dy < 0) processInput('up');
+            }
+        }
+
+        function resize() {
+            canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+            canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+            strikeZoneY = canvas.height * 0.8;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function spawnNote() {
+            const type = TYPES[Math.floor(Math.random() * TYPES.length)];
+            notes.push({
+                y: -50,
+                type: type,
+                hit: false
+            });
+        }
+
+        function spawnParticles(x, y, color) {
+            for(let i=0; i<12; i++) {
+                particles.push({
+                    x: x, y: y,
+                    vx: (Math.random() - 0.5) * 15,
+                    vy: (Math.random() - 0.5) * 15,
+                    life: 1.0,
+                    color: color
+                });
+            }
+        }
+
+        function processInput(dir) {
+            let hit = false;
+            for(let note of notes) {
+                if(!note.hit) {
+                    const dist = Math.abs(note.y - strikeZoneY);
+                    if(dist < 100 && note.type.dir === dir) {
+                        note.hit = true;
+                        const accuracy = Math.max(0, 1 - (dist / 100));
+                        const points = Math.floor(10 + (accuracy * 40));
+                        score += points;
+                        scoreDisplay.innerText = score;
+                        spawnParticles(canvas.width/2 + (note.type.xMult * 80), strikeZoneY, note.type.color);
+                        hit = true;
+                        tempo += 0.005;
+                        break;
+                    }
+                }
+            }
+            if(!hit) shake = 10;
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            gameOverScreen.classList.remove('hidden');
+            document.getElementById('final-score-msg').innerText = `You reached a score of ${score}`;
+            if(score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+                bestDisplay.innerText = bestScore;
+            }
+        }
+
+        function update() {
+            if(gameState !== 'PLAYING') return;
+
+            frame++;
+            if(frame - lastNoteFrame > Math.max(25, nextNoteInterval / tempo)) {
+                spawnNote();
+                lastNoteFrame = frame;
+            }
+
+            for(let i = notes.length - 1; i >= 0; i--) {
+                const n = notes[i];
+                n.y += (5 * tempo);
+                
+                if(!n.hit && n.y > strikeZoneY + 120) {
+                    gameOver();
+                }
+                if(n.hit && n.y > canvas.height + 50) {
+                    notes.splice(i, 1);
+                }
+            }
+
+            for(let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.04;
+                if(p.life <= 0) particles.splice(i, 1);
+            }
+
+            if(shake > 0) shake *= 0.9;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            if(shake > 0) {
+                ctx.save();
+                ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake);
+            }
+
+            // Draw Tracks
+            ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+            ctx.lineWidth = 2;
+            [-1, 0, 1].forEach(m => {
+                ctx.beginPath();
+                ctx.moveTo(canvas.width/2 + (m * 80), 0);
+                ctx.lineTo(canvas.width/2 + (m * 80), canvas.height);
+                ctx.stroke();
+            });
+
+            // Strike Zone UI
+            ctx.strokeStyle = '#E85D04';
+            ctx.lineWidth = 4;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.arc(canvas.width/2, strikeZoneY, 120, 0, Math.PI*2);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Notes
+            notes.forEach(n => {
+                if(n.hit) return;
+                const x = canvas.width/2 + (n.type.xMult * 80);
+                ctx.fillStyle = n.type.color;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = n.type.color;
+                
+                ctx.save();
+                ctx.translate(x, n.y);
+                ctx.beginPath();
+                if(n.type.dir === 'up') {
+                    ctx.moveTo(0, -20); ctx.lineTo(20, 20); ctx.lineTo(-20, 20); 
+                } else if(n.type.dir === 'left') {
+                    ctx.moveTo(-20, 0); ctx.lineTo(20, -20); ctx.lineTo(20, 20);
+                } else {
+                    ctx.moveTo(20, 0); ctx.lineTo(-20, -20); ctx.lineTo(-20, 20);
+                }
+                ctx.closePath();
+                ctx.fill();
+                ctx.restore();
+                ctx.shadowBlur = 0;
+            });
+
+            // Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            });
+            ctx.globalAlpha = 1.0;
+
+            if(shake > 0) ctx.restore();
+
+            requestAnimationFrame(() => {
+                update();
+                draw();
+            });
+        }
+
+        document.getElementById('start-btn').onclick = () => {
+            startScreen.classList.add('hidden');
+            score = 0;
+            scoreDisplay.innerText = "0";
+            tempo = 1.2;
+            notes = [];
+            gameState = 'PLAYING';
+        };
+
+        document.getElementById('restart-btn').onclick = () => {
+            gameOverScreen.classList.add('hidden');
+            score = 0;
+            scoreDisplay.innerText = "0";
+            tempo = 1.2;
+            notes = [];
+            gameState = 'PLAYING';
+        };
+
+        document.getElementById('how-btn').onclick = () => aboutOverlay.classList.remove('hidden');
+        document.getElementById('close-about-btn').onclick = () => aboutOverlay.classList.add('hidden');
+
+        draw();
+    </script>
+</body>
+</html>
