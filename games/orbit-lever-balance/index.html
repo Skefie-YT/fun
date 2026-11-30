@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Orbit Lever</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #F59E0B;
+            --bg: #0f172a;
+        }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; background: var(--bg); font-family: 'Outfit', sans-serif; color: white; }
+        
+        #game-container { position: relative; width: 100%; height: 100%; max-width: 600px; margin: 0 auto; background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%); overflow: hidden; }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+        .ui-layer { position: absolute; top: 0; left: 0; width: 100%; padding: 15px; pointer-events: none; display: flex; justify-content: space-between; align-items: flex-start; z-index: 10; }
+        .ui-group { pointer-events: auto; display: flex; flex-direction: column; gap: 5px; }
+        .btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 8px 15px; border-radius: 8px; cursor: pointer; text-decoration: none; font-size: 14px; backdrop-filter: blur(5px); }
+        .btn:hover { background: rgba(255,255,255,0.2); }
+        .score-box { background: rgba(0,0,0,0.4); padding: 10px 20px; border-radius: 12px; border-left: 4px solid var(--accent); pointer-events: none; }
+        .score-val { font-size: 24px; font-weight: bold; display: block; }
+        .score-label { font-size: 10px; text-transform: uppercase; letter-spacing: 1px; color: #94a3b8; }
+
+        .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; padding: 40px; text-align: center; transition: opacity 0.3s; }
+        .hidden { display: none !important; opacity: 0; pointer-events: none; }
+        h1 { font-size: 3rem; margin: 0 0 10px; color: var(--accent); text-shadow: 0 0 20px rgba(245, 158, 11, 0.3); }
+        .overlay p { margin-bottom: 30px; line-height: 1.6; color: #cbd5e1; }
+        .big-btn { background: var(--accent); color: #000; border: none; padding: 15px 40px; border-radius: 50px; font-weight: bold; font-size: 1.2rem; cursor: pointer; transform: scale(1); transition: transform 0.2s; }
+        .big-btn:active { transform: scale(0.95); }
+
+        .how-to-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 15px; width: 100%; max-width: 400px; margin-bottom: 30px; text-align: left; }
+        .how-item { font-size: 0.85rem; background: rgba(255,255,255,0.05); padding: 10px; border-radius: 8px; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="ui-layer">
+        <div class="ui-group">
+            <a href="../../" class="btn">Back</a>
+            <div class="score-box">
+                <span class="score-label">Score</span>
+                <span class="score-val" id="currentScore">0</span>
+            </div>
+        </div>
+        <div class="ui-group" style="align-items: flex-end;">
+            <button class="btn" id="howBtn">?</button>
+            <div class="score-box">
+                <span class="score-label">Best</span>
+                <span class="score-val" id="bestScore">0</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- Overlays -->
+    <div id="startOverlay" class="overlay">
+        <h1>ORBIT LEVER</h1>
+        <p>Catch falling cubes and balance them on the central pivot beam. Don't let your stack fall into the void!</p>
+        <div class="how-to-grid">
+            <div class="how-item"><strong>Move:</strong> Mouse / Touch Left & Right</div>
+            <div class="how-item"><strong>Goal:</strong> Stack high to multiply points</div>
+            <div class="how-item"><strong>Physics:</strong> Center of mass matters!</div>
+            <div class="how-item"><strong>Danger:</strong> Avoid tilting too far</div>
+        </div>
+        <button class="big-btn" id="startBtn">START MISSION</button>
+    </div>
+
+    <div id="gameOverOverlay" class="overlay hidden">
+        <h2 style="font-size: 2rem;">SYSTEM COLLAPSE</h2>
+        <p id="finalStats">Score: 0</p>
+        <button class="big-btn" id="restartBtn">RETRY</button>
+    </div>
+
+    <div id="infoOverlay" class="overlay hidden">
+        <h2 style="color: var(--accent);">How to Play</h2>
+        <p>Use your finger or mouse to move the pivot beam. Catch the falling energy blocks. The more blocks you stack without them falling off, the higher your multiplier. Keep the beam level—if the blocks slide off or the beam tips too violently, the mission ends.</p>
+        <button class="btn" id="closeInfoBtn">Got it</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const currentScoreEl = document.getElementById('currentScore');
+    const bestScoreEl = document.getElementById('bestScore');
+    const finalStatsEl = document.getElementById('finalStats');
+    
+    // Game Config
+    const SLUG = 'orbit-lever-balance';
+    const ACCENT = '#F59E0B';
+    let score = 0;
+    let best = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+    bestScoreEl.innerText = best;
+
+    let gameActive = false;
+    let particles = [];
+    let blocks = [];
+    let lever = { x: 0, y: 0, width: 220, angle: 0, targetX: 0 };
+    let nextSpawn = 0;
+    let shake = 0;
+
+    // Audio context (Web Audio API)
+    let audioCtx;
+    function playTone(freq, type, dur) {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+    }
+
+    function resize() {
+        canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+        canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        lever.y = canvas.offsetHeight - 100;
+        lever.targetX = canvas.offsetWidth / 2;
+        lever.x = lever.targetX;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Interaction
+    const updateInput = (e) => {
+        const x = e.touches ? e.touches[0].clientX : e.clientX;
+        const rect = canvas.getBoundingClientRect();
+        lever.targetX = x - rect.left;
+    };
+    canvas.addEventListener('mousemove', updateInput);
+    canvas.addEventListener('touchmove', (e) => { updateInput(e); e.preventDefault(); }, {passive: false});
+
+    class Block {
+        constructor(x) {
+            this.w = 30 + Math.random() * 20;
+            this.h = 20 + Math.random() * 10;
+            this.x = x;
+            this.y = -50;
+            this.vx = 0;
+            this.vy = 2 + Math.random() * 2;
+            this.angle = 0;
+            this.va = 0;
+            this.attached = false;
+            this.color = `hsl(${Math.random() * 40 + 20}, 90%, 60%)`;
+            this.localX = 0;
+        }
+
+        update() {
+            if (!this.attached) {
+                this.y += this.vy;
+                // Collision with lever
+                const dx = this.x - lever.x;
+                const dy = this.y - lever.y;
+                const rotatedX = dx * Math.cos(-lever.angle) - dy * Math.sin(-lever.angle);
+                const rotatedY = dx * Math.sin(-lever.angle) + dy * Math.cos(-lever.angle);
+
+                if (Math.abs(rotatedY) < this.h/2 + 5 && Math.abs(rotatedX) < lever.width/2) {
+                    this.attached = true;
+                    this.localX = rotatedX;
+                    this.angle = lever.angle;
+                    score++;
+                    currentScoreEl.innerText = score;
+                    playTone(200 + (score * 10), 'square', 0.1);
+                    spawnParticles(this.x, this.y, this.color);
+                }
+
+                if (this.y > canvas.offsetHeight + 100) return true;
+            } else {
+                // Gravity physics on lever
+                const gravity = 0.0004;
+                lever.angle += this.localX * gravity;
+                
+                // Position based on lever anchor and angle
+                this.x = lever.x + this.localX * Math.cos(lever.angle);
+                this.y = lever.y + this.localX * Math.sin(lever.angle);
+                this.angle = lever.angle;
+
+                // Slide off logic
+                if (Math.abs(lever.angle) > 0.4) {
+                    this.localX += lever.angle * 5;
+                }
+
+                if (Math.abs(this.localX) > lever.width / 2 + 10) {
+                    gameOver();
+                }
+            }
+            return false;
+        }
+
+        draw() {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.angle);
+            ctx.fillStyle = this.color;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = this.color;
+            ctx.fillRect(-this.w/2, -this.h/2, this.w, this.h);
+            ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+            ctx.strokeRect(-this.w/2, -this.h/2, this.w, this.h);
+            ctx.restore();
+        }
+    }
+
+    function spawnParticles(x, y, color) {
+        for(let i=0; i<8; i++) {
+            particles.push({
+                x, y, 
+                vx: (Math.random()-0.5)*10, 
+                vy: (Math.random()-0.5)*10, 
+                life: 1.0, 
+                color
+            });
+        }
+    }
+
+    function reset() {
+        score = 0;
+        currentScoreEl.innerText = '0';
+        blocks = [];
+        particles = [];
+        lever.angle = 0;
+        gameActive = true;
+        document.querySelectorAll('.overlay').forEach(o => o.classList.add('hidden'));
+    }
+
+    function gameOver() {
+        if (!gameActive) return;
+        gameActive = false;
+        playTone(100, 'sawtooth', 0.5);
+        shake = 20;
+        if (score > best) {
+            best = score;
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, best);
+            bestScoreEl.innerText = best;
+        }
+        finalStatsEl.innerText = `Final Score: ${score}`;
+        document.getElementById('gameOverOverlay').classList.remove('hidden');
+    }
+
+    function loop(t) {
+        ctx.clearRect(0, 0, canvas.offsetWidth, canvas.offsetHeight);
+
+        if (shake > 0) {
+            ctx.save();
+            ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake);
+            shake *= 0.9;
+        }
+
+        // Background stars
+        ctx.fillStyle = 'rgba(255,255,255,0.05)';
+        for(let i=0; i<5; i++) ctx.fillRect(Math.sin(t/1000 + i)*200 + 300, Math.cos(t/1500 + i)*400 + 300, 2, 2);
+
+        if (gameActive) {
+            // Smooth move lever
+            lever.x += (lever.targetX - lever.x) * 0.15;
+            lever.angle *= 0.98; // Friction
+
+            if (t > nextSpawn) {
+                blocks.push(new Block(Math.random() * (canvas.offsetWidth - 100) + 50));
+                nextSpawn = t + Math.max(500, 2000 - score * 50);
+            }
+        }
+
+        // Draw Lever Base (Pivot Point)
+        ctx.beginPath();
+        ctx.arc(lever.x, lever.y, 15, 0, Math.PI * 2);
+        ctx.fillStyle = '#475569';
+        ctx.fill();
+
+        // Draw Lever
+        ctx.save();
+        ctx.translate(lever.x, lever.y);
+        ctx.rotate(lever.angle);
+        ctx.fillStyle = ACCENT;
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = ACCENT;
+        ctx.fillRect(-lever.width/2, -4, lever.width, 8);
+        ctx.restore();
+
+        // Update and Draw Blocks
+        blocks = blocks.filter(b => !b.update());
+        blocks.forEach(b => b.draw());
+
+        // Particles
+        particles = particles.filter(p => {
+            p.x += p.vx; p.y += p.vy;
+            p.life -= 0.02;
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, 4, 4);
+            ctx.globalAlpha = 1;
+            return p.life > 0;
+        });
+
+        if (shake > 0) ctx.restore();
+        if (Math.abs(lever.angle) > 1.2) gameOver();
+
+        requestAnimationFrame(loop);
+    }
+
+    // UI Buttons
+    document.getElementById('startBtn').onclick = reset;
+    document.getElementById('restartBtn').onclick = reset;
+    document.getElementById('howBtn').onclick = () => document.getElementById('infoOverlay').classList.remove('hidden');
+    document.getElementById('closeInfoBtn').onclick = () => document.getElementById('infoOverlay').classList.add('hidden');
+
+    requestAnimationFrame(loop);
+</script>
+</body>
+</html>

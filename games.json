@@ -1382,5 +1382,13 @@
     "category": "Physics",
     "accent": "#EC4899",
     "addedAt": "2026-11-30T05:16:37Z"
+  },
+  {
+    "slug": "orbit-lever-balance",
+    "title": "Orbit Lever",
+    "description": "Pivot a cosmic beam to catch falling energy cubes and stack them high without tipping the balance into the void!",
+    "category": "Physics",
+    "accent": "#F59E0B",
+    "addedAt": "2026-11-30T07:19:28Z"
   }
 ]
