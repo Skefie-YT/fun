@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Shard Weave</title>
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0a0a12;
+            --text: #ffffff;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            height: 100dvh;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            display: flex;
+            flex-direction: column;
+        }
+        .hud {
+            position: absolute;
+            top: 0;
+            width: 100%;
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            background: linear-gradient(to bottom, rgba(10,10,18,0.8), transparent);
+        }
+        .back-btn {
+            color: #fff;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 14px;
+            padding: 5px 10px;
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 4px;
+        }
+        .stats {
+            text-align: center;
+            flex-grow: 1;
+        }
+        .stats div {
+            font-size: 12px;
+            opacity: 0.8;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .stats span {
+            font-size: 20px;
+            font-weight: 900;
+            color: var(--accent);
+        }
+        .help-btn {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 1px solid #fff;
+            background: none;
+            color: #fff;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle at center, #1a1a2e 0%, #0a0a12 100%);
+        }
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            text-align: center;
+            padding: 20px;
+        }
+        .overlay h1 {
+            font-size: 42px;
+            color: var(--accent);
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            font-style: italic;
+        }
+        .overlay p {
+            margin-bottom: 25px;
+            line-height: 1.5;
+            max-width: 400px;
+        }
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(232, 93, 4, 0.4);
+            transition: transform 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+        .hidden {
+            display: none !important;
+        }
+        .controls-hint {
+            position: absolute;
+            bottom: 30px;
+            font-size: 12px;
+            opacity: 0.5;
+        }
+        .score-list {
+            margin-top: 15px;
+            font-size: 18px;
+        }
+        .score-list span {
+            color: var(--accent);
+            font-weight: bold;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div class="hud">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                <div>Score</div>
+                <span id="current-score">0</span>
+            </div>
+            <button class="help-btn" id="help-toggle">?</button>
+        </div>
+
+        <canvas id="canvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>SHARD WEAVE</h1>
+            <p>Move your core and shrink to navigate through the tightening gaps of the fractal storm. Collect energy bits to boost your multiplier!</p>
+            <button class="btn" id="start-btn">PLAY NOW</button>
+            <div class="controls-hint">DRAG or MOUSE to Move &bull; SPACE or HOLD to Shrink</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1>COLLAPSED</h1>
+            <div class="score-list">
+                SCORE: <span id="final-score">0</span><br>
+                BEST: <span id="best-score">0</span>
+            </div>
+            <button class="btn" style="margin-top:20px" id="restart-btn">TRY AGAIN</button>
+        </div>
+
+        <div id="how-to-play" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>1. Move with Mouse/Touch to dodge shards.<br>2. Hold any key or touch with a second finger to <b>Shrink</b> and fit through narrow gaps.<br>3. Collect Yellow Bits for points.<br>4. Don't touch the red shards!</p>
+            <button class="btn" id="close-help">GOT IT</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'shard-weave-reflex';
+        const accentColor = '#E85D04';
+
+        // Game State
+        let score = 0;
+        let highscore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        let isPlaying = false;
+        let isShrinking = false;
+        let gameLoop;
+        let frameCount = 0;
+        let difficulty = 1;
+        let speed = 3;
+
+        const player = {
+            x: 0, y: 0,
+            targetX: 0, targetY: 0,
+            radius: 12,
+            normalRadius: 12,
+            shrinkRadius: 5,
+            color: accentColor
+        };
+
+        let obstacles = [];
+        let collectibles = [];
+        let particles = [];
+
+        // Resize handling
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            player.x = canvas.width / 2;
+            player.y = canvas.height * 0.8;
+            player.targetX = player.x;
+            player.targetY = player.y;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Inputs
+        const updateInput = (x, y) => {
+            player.targetX = x;
+            player.targetY = y;
+        };
+
+        window.addEventListener('mousemove', e => updateInput(e.clientX, e.clientY));
+        window.addEventListener('touchmove', e => {
+            e.preventDefault();
+            const touch = e.touches[0];
+            updateInput(touch.clientX, touch.clientY);
+            isShrinking = e.touches.length > 1;
+        }, { passive: false });
+
+        window.addEventListener('mousedown', () => isShrinking = true);
+        window.addEventListener('mouseup', () => isShrinking = false);
+        window.addEventListener('touchstart', e => {
+             if(e.touches.length > 1) isShrinking = true;
+        });
+        window.addEventListener('touchend', () => isShrinking = false);
+
+        window.addEventListener('keydown', e => {
+            if (e.code === 'Space') isShrinking = true;
+        });
+        window.addEventListener('keyup', e => {
+            if (e.code === 'Space') isShrinking = false;
+        });
+
+        document.getElementById('start-btn').onclick = startGame;
+        document.getElementById('restart-btn').onclick = startGame;
+        document.getElementById('help-toggle').onclick = () => document.getElementById('how-to-play').classList.remove('hidden');
+        document.getElementById('close-help').onclick = () => document.getElementById('how-to-play').classList.add('hidden');
+
+        function startGame() {
+            score = 0;
+            difficulty = 1;
+            speed = 4;
+            obstacles = [];
+            collectibles = [];
+            particles = [];
+            isPlaying = true;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over').classList.add('hidden');
+            updateScore(0);
+            animate();
+        }
+
+        function updateScore(val) {
+            score += val;
+            document.getElementById('current-score').innerText = Math.floor(score);
+        }
+
+        function spawnObstacle() {
+            const gapSize = Math.max(40, 100 - (difficulty * 5));
+            const type = Math.random();
+            
+            if (type > 0.4) {
+                // Horizontal Bar with Gap
+                const gapX = Math.random() * (canvas.width - gapSize);
+                obstacles.push({
+                    type: 'bar',
+                    x: 0, y: -20, w: gapX, h: 15,
+                    vx: 0, vy: speed
+                });
+                obstacles.push({
+                    type: 'bar',
+                    x: gapX + gapSize, y: -20, w: canvas.width, h: 15,
+                    vx: 0, vy: speed
+                });
+            } else {
+                // Individual Shard
+                obstacles.push({
+                    type: 'shard',
+                    x: Math.random() * canvas.width, y: -50, 
+                    r: 15 + Math.random() * 20,
+                    vx: (Math.random() - 0.5) * 2, vy: speed * 1.2,
+                    rot: 0, rotS: (Math.random() - 0.5) * 0.1
+                });
+            }
+        }
+
+        function spawnCollectible() {
+            collectibles.push({
+                x: Math.random() * (canvas.width - 20) + 10,
+                y: -20,
+                vy: speed * 0.8
+            });
+        }
+
+        function createExplosion(x, y, color) {
+            for (let i = 0; i < 15; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1,
+                    color: color
+                });
+            }
+        }
+
+        function gameOver() {
+            isPlaying = false;
+            if (score > highscore) {
+                highscore = Math.floor(score);
+                localStorage.setItem('fun_arcade_highscore_' + slug, highscore);
+            }
+            document.getElementById('final-score').innerText = Math.floor(score);
+            document.getElementById('best-score').innerText = highscore;
+            document.getElementById('game-over').classList.remove('hidden');
+            createExplosion(player.x, player.y, accentColor);
+        }
+
+        function animate() {
+            if (!isPlaying) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            frameCount++;
+
+            // Smooth Move Player
+            player.x += (player.targetX - player.x) * 0.15;
+            player.y += (player.targetY - player.y) * 0.15;
+            
+            // Shrink logic
+            const targetRadius = isShrinking ? player.shrinkRadius : player.normalRadius;
+            player.radius += (targetRadius - player.radius) * 0.2;
+
+            // Spawn logic
+            if (frameCount % Math.max(15, Math.floor(60 / difficulty)) === 0) spawnObstacle();
+            if (frameCount % 80 === 0) spawnCollectible();
+            difficulty += 0.0005;
+            speed += 0.001;
+
+            // Draw & Update Obstacles
+            ctx.fillStyle = '#ff3333';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#ff0000';
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                const o = obstacles[i];
+                o.y += o.vy;
+                o.x += o.vx;
+
+                if (o.type === 'bar') {
+                    ctx.fillRect(o.x, o.y, o.w, o.h);
+                    // AABB Collision
+                    if (player.x + player.radius > o.x && player.x - player.radius < o.x + o.w &&
+                        player.y + player.radius > o.y && player.y - player.radius < o.y + o.h) {
+                        gameOver();
+                    }
+                } else {
+                    o.rot += o.rotS;
+                    ctx.save();
+                    ctx.translate(o.x, o.y);
+                    ctx.rotate(o.rot);
+                    ctx.beginPath();
+                    ctx.moveTo(o.r, 0);
+                    for(let j=1; j<3; j++) ctx.lineTo(Math.cos(j*Math.PI*2/3)*o.r, Math.sin(j*Math.PI*2/3)*o.r);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.restore();
+                    
+                    // Circle Collision
+                    const dx = player.x - o.x;
+                    const dy = player.y - o.y;
+                    if (Math.sqrt(dx*dx + dy*dy) < player.radius + o.r * 0.7) gameOver();
+                }
+
+                if (o.y > canvas.height + 100) obstacles.splice(i, 1);
+            }
+
+            // Draw & Update Collectibles
+            ctx.fillStyle = '#ffd700';
+            ctx.shadowColor = '#ffd700';
+            for (let i = collectibles.length - 1; i >= 0; i--) {
+                const c = collectibles[i];
+                c.y += c.vy;
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, 6, 0, Math.PI * 2);
+                ctx.fill();
+
+                const dx = player.x - c.x;
+                const dy = player.y - c.y;
+                if (Math.sqrt(dx*dx + dy*dy) < player.radius + 10) {
+                    updateScore(10 * difficulty);
+                    collectibles.splice(i, 1);
+                    // Sound-like feedback: tiny shake or particle
+                }
+                else if (c.y > canvas.height) collectibles.splice(i, 1);
+            }
+
+            // Draw Particles
+            ctx.shadowBlur = 0;
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 3, 3);
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            ctx.globalAlpha = 1;
+
+            // Draw Player
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = player.color;
+            ctx.fillStyle = player.color;
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Inner core
+            ctx.fillStyle = "#fff";
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius * 0.5, 0, Math.PI * 2);
+            ctx.fill();
+            
+            updateScore(0.05); // Passive score
+            requestAnimationFrame(animate);
+        }
+    </script>
+</body>
+</html>
