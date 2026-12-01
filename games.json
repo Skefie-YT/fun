@@ -1518,5 +1518,13 @@
     "category": "Reflex",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-01T09:28:09Z"
+  },
+  {
+    "slug": "prism-pivot-physics",
+    "title": "Prism Pivot",
+    "description": "Pivot the light-bar to catch falling energy crystals and stack them into a stable prism tower without toppling over!",
+    "category": "Physics",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-01T12:01:02Z"
   }
 ]

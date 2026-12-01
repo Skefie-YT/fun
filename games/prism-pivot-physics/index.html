@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Prism Pivot</title>
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0a0a0c;
+            --panel: rgba(255, 255, 255, 0.08);
+        }
+        * { box-sizing: border-box; touch-action: none; user-select: none; }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: white;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            height: 60px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 20px;
+            background: rgba(0,0,0,0.4);
+            z-index: 10;
+        }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            font-weight: bold;
+            border: 1px solid var(--panel);
+            padding: 5px 12px;
+            border-radius: 4px;
+            transition: 0.2s;
+        }
+        .back-btn:hover { background: var(--panel); }
+        .stats { font-size: 1.1rem; letter-spacing: 1px; }
+        .help-btn {
+            background: var(--panel);
+            border: none;
+            color: white;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        canvas {
+            width: 100%;
+            height: calc(100% - 60px);
+            display: block;
+            background: radial-gradient(circle at center, #1a1a20 0%, #0a0a0c 100%);
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            padding: 20px;
+            text-align: center;
+        }
+        h1 { color: var(--accent); margin: 0 0 10px 0; font-size: 2.5rem; }
+        p { max-width: 400px; line-height: 1.6; color: #ccc; }
+        button.primary-btn {
+            background: var(--accent);
+            border: none;
+            color: white;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 20px;
+            box-shadow: 0 4px 15px rgba(232, 93, 4, 0.4);
+        }
+        button.primary-btn:hover { transform: scale(1.05); }
+        .hidden { display: none !important; }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            color: #666;
+            font-size: 0.8rem;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">Score: <span id="score">0</span> | Best: <span id="best">0</span></div>
+            <button class="help-btn" onclick="toggleHelp()">?</button>
+        </header>
+        <canvas id="canvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>PRISM PIVOT</h1>
+            <p>Pivot the beam to catch falling energy shards. Build a stable stack to increase your score multiplier. Don't let the shards fall into the void!</p>
+            <button class="primary-btn" onclick="startGame()">START MISSION</button>
+            <div class="controls-hint">DRAG or MOVE MOUSE to pivot the beam</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 id="over-title">SYSTEM COLLAPSE</h1>
+            <p>Your stack became unstable and fell into the void.</p>
+            <p>Score: <span id="final-score">0</span></p>
+            <button class="primary-btn" onclick="startGame()">TRY AGAIN</button>
+        </div>
+
+        <div id="help-screen" class="overlay hidden" onclick="toggleHelp()">
+            <h1>HOW TO PLAY</h1>
+            <p>• Move your mouse or finger to tilt the central beam.<br>• Catch falling shards to build your stack.<br>• Center-weighted shards are more stable.<br>• The higher the stack, the faster they fall!</p>
+            <p style="font-size: 0.9rem; color: var(--accent);">Tap anywhere to close</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const finalScoreEl = document.getElementById('final-score');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over');
+        const helpScreen = document.getElementById('help-screen');
+
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_prism-pivot-physics') || 0;
+        bestEl.textContent = best;
+
+        let active = false;
+        let mouseX = 0;
+        let beamAngle = 0;
+        let targetAngle = 0;
+        let shards = [];
+        let stacked = [];
+        let frame = 0;
+        let spawnRate = 90;
+        let difficulty = 1;
+
+        const BEAM_WIDTH = 140;
+        const BEAM_HEIGHT = 10;
+        const GRAVITY = 0.15;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight - 60;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        window.addEventListener('mousemove', e => {
+            mouseX = e.clientX;
+            updateTargetAngle();
+        });
+        window.addEventListener('touchmove', e => {
+            mouseX = e.touches[0].clientX;
+            updateTargetAngle();
+        });
+
+        function updateTargetAngle() {
+            const centerX = canvas.width / 2;
+            const dist = (mouseX - centerX) / (canvas.width / 2);
+            targetAngle = dist * Math.PI * 0.25; // Max 45 degrees
+        }
+
+        function toggleHelp() {
+            helpScreen.classList.toggle('hidden');
+        }
+
+        class Shard {
+            constructor() {
+                this.w = 20 + Math.random() * 20;
+                this.h = 10 + Math.random() * 10;
+                this.x = (Math.random() * (canvas.width - 100)) + 50;
+                this.y = -50;
+                this.vy = 2 + Math.random() * 2;
+                this.color = `hsl(${20 + Math.random() * 30}, 90%, 50%)`;
+                this.angle = (Math.random() - 0.5) * 0.5;
+            }
+
+            update() {
+                this.y += this.vy * difficulty;
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = this.color;
+                ctx.fillRect(-this.w/2, -this.h/2, this.w, this.h);
+                ctx.restore();
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            difficulty = 1;
+            shards = [];
+            stacked = [];
+            active = true;
+            spawnRate = 90;
+            beamAngle = 0;
+            targetAngle = 0;
+            scoreEl.textContent = '0';
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            requestAnimationFrame(loop);
+        }
+
+        function endGame() {
+            active = false;
+            if (score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_prism-pivot-physics', best);
+                bestEl.textContent = best;
+            }
+            finalScoreEl.textContent = score;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        function checkCollision(shard) {
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height * 0.75;
+            
+            // Top surface of stack or beam
+            let targetY = centerY;
+            let tilt = beamAngle;
+            
+            if (stacked.length > 0) {
+                const top = stacked[stacked.length - 1];
+                targetY = top.y - top.h/2;
+            }
+
+            // Simple collision check relative to beam pivot
+            const dx = shard.x - centerX;
+            const rotatedY = centerY + Math.sin(beamAngle) * dx;
+            
+            // Check if shard hits the surface area of the beam/stack
+            if (shard.y + shard.h/2 >= rotatedY && shard.y - shard.h/2 <= rotatedY + 20) {
+                if (Math.abs(dx) < BEAM_WIDTH / 2 + 10) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        function loop() {
+            if (!active) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            frame++;
+
+            // Update Difficulty
+            difficulty += 0.0001;
+            if (frame % 300 === 0 && spawnRate > 40) spawnRate -= 5;
+
+            // Smooth Angle Transition
+            beamAngle += (targetAngle - beamAngle) * 0.1;
+
+            // Draw Beam Base
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height * 0.75;
+            ctx.strokeStyle = '#444';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(centerX - 20, canvas.height);
+            ctx.lineTo(centerX, centerY);
+            ctx.lineTo(centerX + 20, canvas.height);
+            ctx.stroke();
+
+            // Draw Beam
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.rotate(beamAngle);
+            ctx.fillStyle = '#E85D04';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#E85D04';
+            ctx.fillRect(-BEAM_WIDTH/2, -BEAM_HEIGHT/2, BEAM_WIDTH, BEAM_HEIGHT);
+            
+            // Draw Stacked
+            let currentOffset = -BEAM_HEIGHT/2;
+            let stackUnbalance = 0;
+
+            stacked.forEach((s, i) => {
+                ctx.fillStyle = s.color;
+                ctx.shadowColor = s.color;
+                ctx.fillRect(s.relX - s.w/2, currentOffset - s.h, s.w, s.h);
+                currentOffset -= s.h;
+                stackUnbalance += s.relX * 0.1;
+            });
+            ctx.restore();
+
+            // Physics: Stack tilt influence
+            targetAngle += (stackUnbalance / 1000);
+
+            // Spawn
+            if (frame % spawnRate === 0) {
+                shards.push(new Shard());
+            }
+
+            // Update Shards
+            for (let i = shards.length - 1; i >= 0; i--) {
+                const s = shards[i];
+                s.update();
+                s.draw();
+
+                if (checkCollision(s)) {
+                    // Calculate relative position to beam pivot
+                    const dx = s.x - centerX;
+                    const dy = s.y - centerY;
+                    // Convert world dx to local beam space dx
+                    const relX = dx * Math.cos(-beamAngle) - dy * Math.sin(-beamAngle);
+                    
+                    stacked.push({...s, relX: relX});
+                    shards.splice(i, 1);
+                    score += 10 + (stacked.length * 2);
+                    scoreEl.textContent = score;
+
+                    // Check if stack topples (too far off center)
+                    if (Math.abs(relX) > BEAM_WIDTH/2 + 5) {
+                        endGame();
+                    }
+                } else if (s.y > canvas.height + 50) {
+                    shards.splice(i, 1);
+                    // Penalty for missing
+                    if(stacked.length > 0) {
+                        endGame();
+                    }
+                }
+            }
+
+            // Win condition for game stability check
+            if (Math.abs(beamAngle) > Math.PI * 0.45) {
+                endGame();
+            }
+
+            requestAnimationFrame(loop);
+        }
+    </script>
+</body>
+</html>
