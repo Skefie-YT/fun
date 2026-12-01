@@ -1,0 +1,802 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Blaze Link</title>
+<style>
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-touch-callout: none;
+  }
+  body, html {
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: #0f0907;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, sans-serif;
+    color: #fff;
+  }
+  #app {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    height: 100dvh;
+    position: relative;
+  }
+  header {
+    height: 52px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 14px;
+    background: rgba(232, 93, 4, 0.08);
+    border-bottom: 1px solid rgba(232, 93, 4, 0.25);
+    z-index: 10;
+  }
+  .back-btn {
+    color: #ff9e00;
+    text-decoration: none;
+    font-weight: 700;
+    font-size: 14px;
+    padding: 6px 12px;
+    border-radius: 6px;
+    background: rgba(255, 158, 0, 0.15);
+    border: 1px solid rgba(255, 158, 0, 0.3);
+    transition: background 0.2s;
+  }
+  .back-btn:active { background: rgba(255, 158, 0, 0.35); }
+  .stats-hud {
+    display: flex;
+    gap: 16px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.1;
+  }
+  .stat span:first-child {
+    font-size: 10px;
+    color: #e85d04;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .stat span:last-child {
+    font-size: 16px;
+    font-weight: 800;
+    color: #fff;
+  }
+  .hdr-btns {
+    display: flex;
+    gap: 8px;
+  }
+  .icon-btn {
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid rgba(255, 255, 255, 0.2);
+    color: #fff;
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    font-weight: bold;
+    font-size: 14px;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+  }
+  .icon-btn:active { transform: scale(0.92); background: rgba(255, 255, 255, 0.2); }
+  main {
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    touch-action: none;
+  }
+  footer {
+    height: 32px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    background: rgba(0, 0, 0, 0.4);
+    font-size: 12px;
+    color: #ff9e00;
+    letter-spacing: 0.3px;
+    border-top: 1px solid rgba(232, 93, 4, 0.15);
+    z-index: 10;
+  }
+  /* Overlays */
+  .overlay {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background: rgba(15, 9, 7, 0.92);
+    backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    text-align: center;
+    z-index: 50;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease;
+  }
+  .overlay.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .modal-box {
+    background: rgba(30, 16, 12, 0.95);
+    border: 1px solid rgba(232, 93, 4, 0.5);
+    box-shadow: 0 0 35px rgba(232, 93, 4, 0.25);
+    border-radius: 16px;
+    padding: 28px 24px;
+    max-width: 360px;
+    width: 90%;
+  }
+  h1 {
+    color: #ff7b00;
+    font-size: 28px;
+    margin-bottom: 8px;
+    text-shadow: 0 0 15px rgba(232, 93, 4, 0.5);
+    letter-spacing: 1px;
+  }
+  h2 {
+    color: #ffaa00;
+    font-size: 22px;
+    margin-bottom: 12px;
+  }
+  p {
+    font-size: 14px;
+    color: #ddd;
+    line-height: 1.4;
+    margin-bottom: 16px;
+  }
+  .rules-list {
+    text-align: left;
+    font-size: 13px;
+    color: #ffcaa5;
+    margin-bottom: 20px;
+    line-height: 1.5;
+    padding-left: 18px;
+  }
+  .btn {
+    display: inline-block;
+    background: linear-gradient(135deg, #e85d04 0%, #dc2f02 100%);
+    color: #fff;
+    font-weight: 800;
+    font-size: 16px;
+    border: none;
+    border-radius: 10px;
+    padding: 12px 28px;
+    cursor: pointer;
+    box-shadow: 0 4px 15px rgba(232, 93, 4, 0.4);
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .btn:active {
+    transform: scale(0.96);
+    box-shadow: 0 2px 8px rgba(232, 93, 4, 0.3);
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <a href="../../" class="back-btn">Back</a>
+    <div class="stats-hud">
+      <div class="stat"><span>Energy</span><span id="hud-moves">20</span></div>
+      <div class="stat"><span>Score</span><span id="hud-score">0</span></div>
+      <div class="stat"><span>Best</span><span id="hud-best">0</span></div>
+    </div>
+    <div class="hdr-btns">
+      <button id="mute-btn" class="icon-btn" aria-label="Toggle Sound">🔊</button>
+      <button id="help-btn" class="icon-btn" aria-label="How to Play">?</button>
+    </div>
+  </header>
+
+  <main id="canvas-container">
+    <canvas id="game-canvas"></canvas>
+  </main>
+
+  <footer>Tap nodes to unleash fire blasts & clear colors!</footer>
+
+  <!-- Start Overlay -->
+  <div id="start-modal" class="overlay active">
+    <div class="modal-box">
+      <h1>BLAZE LINK</h1>
+      <p>Ignite charged gems to shoot 4-way fiery laser blasts that detonate matching colors in explosive chains!</p>
+      <ul class="rules-list">
+        <li>Tap charged nodes to trigger cross-bursts.</li>
+        <li>Matching colors hit by fire detonate sequentially!</li>
+        <li>Huge combos recover spent Energy and boost multipliers.</li>
+      </ul>
+      <button id="start-btn" class="btn">IGNITE GRID</button>
+    </div>
+  </div>
+
+  <!-- Help Overlay -->
+  <div id="help-modal" class="overlay">
+    <div class="modal-box">
+      <h2>HOW TO PLAY</h2>
+      <ul class="rules-list">
+        <li><b>Tapping a gem</b> consumes 1 Energy move and triggers a vertical & horizontal fire blast.</li>
+        <li><b>Cross Blasts</b> detonate any matching gems along the direct line, causing them to explode and fire their own blasts!</li>
+        <li><b>Combos & Cascades</b> refill energy (+1 energy per 4+ chain) and grant massive score multipliers.</li>
+      </ul>
+      <button id="resume-btn" class="btn">CONTINUE</button>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div id="gameover-modal" class="overlay">
+    <div class="modal-box">
+      <h2>DEPLETED!</h2>
+      <p id="gameover-summary">You scored 0 points!</p>
+      <button id="restart-btn" class="btn">PLAY AGAIN</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const SLUG = 'blaze-link';
+  const STORAGE_KEY = 'fun_arcade_highscore_' + SLUG;
+  
+  // Web Audio Context
+  let audioCtx = null;
+  let soundMuted = false;
+
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  function playTone(freq, type = 'sine', duration = 0.15, vol = 0.2) {
+    if (soundMuted || !audioCtx) return;
+    try {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch (e) {}
+  }
+
+  function playExplodeSound(combo) {
+    if (soundMuted || !audioCtx) return;
+    try {
+      const baseFreq = 180 + Math.min(combo * 65, 800);
+      playTone(baseFreq, 'triangle', 0.22, 0.25);
+      setTimeout(() => playTone(baseFreq * 1.5, 'sine', 0.18, 0.18), 40);
+    } catch (e) {}
+  }
+
+  function playFireWhoosh() {
+    if (soundMuted || !audioCtx) return;
+    try {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(320, audioCtx.currentTime);
+      osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.18);
+      gain.gain.setValueAtTime(0.15, audioCtx.currentTime);
+      gain.gain.linearRampToValueAtTime(0.01, audioCtx.currentTime + 0.18);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + 0.18);
+    } catch (e) {}
+  }
+
+  // Game parameters & colors
+  const COLS = 7;
+  const ROWS = 7;
+  const GEM_COLORS = [
+    { name: 'ember', color: '#ff4800', light: '#ffa200' },
+    { name: 'ruby', color: '#d00000', light: '#ff5454' },
+    { name: 'gold', color: '#ffb703', light: '#ffea00' },
+    { name: 'amethyst', color: '#9d4edd', light: '#d08cff' },
+    { name: 'cyan', color: '#00b4d8', light: '#90e0ef' }
+  ];
+
+  // Canvas & sizing
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  const container = document.getElementById('canvas-container');
+
+  let grid = [];
+  let score = 0;
+  let moves = 22;
+  let bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10);
+  let isResolving = false;
+  let shakeTime = 0;
+  let shakeStrength = 0;
+  
+  let particles = [];
+  let beams = [];
+  let floatingTexts = [];
+
+  let cellSize = 44;
+  let offsetX = 0;
+  let offsetY = 0;
+
+  // UI Elements
+  const hudScore = document.getElementById('hud-score');
+  const hudMoves = document.getElementById('hud-moves');
+  const hudBest = document.getElementById('hud-best');
+  const startModal = document.getElementById('start-modal');
+  const helpModal = document.getElementById('help-modal');
+  const gameoverModal = document.getElementById('gameover-modal');
+  const startBtn = document.getElementById('start-btn');
+  const helpBtn = document.getElementById('help-btn');
+  const resumeBtn = document.getElementById('resume-btn');
+  const restartBtn = document.getElementById('restart-btn');
+  const muteBtn = document.getElementById('mute-btn');
+  const gameoverSummary = document.getElementById('gameover-summary');
+
+  hudBest.textContent = bestScore;
+
+  function resize() {
+    const w = container.clientWidth;
+    const h = container.clientHeight;
+    canvas.width = w * window.devicePixelRatio;
+    canvas.height = h * window.devicePixelRatio;
+    canvas.style.width = w + 'px';
+    canvas.style.height = h + 'px';
+
+    const maxGridW = Math.min(w * 0.92, 440);
+    const maxGridH = Math.min(h * 0.92, 440);
+    cellSize = Math.floor(Math.min(maxGridW / COLS, maxGridH / ROWS));
+    
+    offsetX = Math.floor((w - cellSize * COLS) / 2);
+    offsetY = Math.floor((h - cellSize * ROWS) / 2);
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+
+  function initGrid() {
+    grid = [];
+    for (let r = 0; r < ROWS; r++) {
+      const row = [];
+      for (let c = 0; c < COLS; c++) {
+        row.push(createGem(r, c));
+      }
+      grid.push(row);
+    }
+  }
+
+  function createGem(r, c) {
+    const typeIdx = Math.floor(Math.random() * GEM_COLORS.length);
+    return {
+      r,
+      c,
+      type: typeIdx,
+      scale: 1,
+      alpha: 1,
+      exploding: false,
+      popTimer: 0,
+      pulse: Math.random() * Math.PI * 2
+    };
+  }
+
+  function triggerShake(strength, duration) {
+    shakeStrength = strength;
+    shakeTime = duration;
+  }
+
+  // Visual blast beams
+  function addBeam(r, c, dirX, dirY, length, color) {
+    beams.push({
+      r, c, dirX, dirY, length, color, life: 1.0
+    });
+  }
+
+  function addFloatingText(x, y, text, color) {
+    floatingTexts.push({
+      x, y, text, color, life: 1.0, dy: -1.2
+    });
+  }
+
+  function addSparks(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = 2 + Math.random() * 5;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        color,
+        size: 3 + Math.random() * 3,
+        life: 1.0,
+        decay: 0.025 + Math.random() * 0.03
+      });
+    }
+  }
+
+  // Chain Reaction logic
+  async function handleTileTap(c, r) {
+    if (isResolving || moves <= 0) return;
+    initAudio();
+    const rootGem = grid[r][c];
+    if (!rootGem || rootGem.exploding) return;
+
+    moves--;
+    hudMoves.textContent = moves;
+    isResolving = true;
+    playFireWhoosh();
+
+    let comboChain = 0;
+    const queue = [{ r, c, type: rootGem.type, depth: 0 }];
+    const visited = new Set();
+    visited.add(`${r},${c}`);
+
+    while (queue.length > 0) {
+      const levelNodes = [...queue];
+      queue.length = 0;
+      comboChain++;
+
+      const dirs = [{x: 1, y: 0}, {x: -1, y: 0}, {x: 0, y: 1}, {x: 0, y: -1}];
+
+      for (const node of levelNodes) {
+        const gem = grid[node.r][node.c];
+        if (!gem) continue;
+        gem.exploding = true;
+
+        const colorInfo = GEM_COLORS[node.type];
+        const gx = offsetX + node.c * cellSize + cellSize / 2;
+        const gy = offsetY + node.r * cellSize + cellSize / 2;
+        addSparks(gx, gy, colorInfo.light, 14);
+        playExplodeSound(comboChain);
+
+        // Cast cross beams and trigger matches in lines
+        for (const d of dirs) {
+          let dist = 1;
+          while (true) {
+            const nr = node.r + d.y * dist;
+            const nc = node.c + d.x * dist;
+            if (nr < 0 || nr >= ROWS || nc < 0 || nc >= COLS) {
+              addBeam(node.r, node.c, d.x, d.y, dist - 1, colorInfo.light);
+              break;
+            }
+            const targetGem = grid[nr][nc];
+            if (targetGem && targetGem.type === node.type && !visited.has(`${nr},${nc}`)) {
+              visited.add(`${nr},${nc}`);
+              queue.push({ r: nr, c: nc, type: targetGem.type, depth: node.depth + 1 });
+              addBeam(node.r, node.c, d.x, d.y, dist, colorInfo.light);
+              break; // Matches stop blast propagation in this direct path
+            }
+            dist++;
+          }
+        }
+      }
+
+      triggerShake(Math.min(comboChain * 2.5, 12), 10);
+
+      // Score addition for wave
+      const wavePoints = levelNodes.length * 50 * comboChain;
+      score += wavePoints;
+      hudScore.textContent = score;
+      const centerNode = levelNodes[0];
+      addFloatingText(
+        offsetX + centerNode.c * cellSize + cellSize / 2,
+        offsetY + centerNode.r * cellSize,
+        `+${wavePoints} (${comboChain}x)`,
+        GEM_COLORS[centerNode.type].light
+      );
+
+      await new Promise(res => setTimeout(res, 120));
+    }
+
+    // Combo bonuses: recover energy
+    if (comboChain >= 3) {
+      const energyGain = Math.floor(comboChain / 2);
+      moves += energyGain;
+      hudMoves.textContent = moves;
+      addFloatingText(container.clientWidth / 2, offsetY - 20, `+${energyGain} ENERGY!`, '#ffea00');
+    }
+
+    await dropAndRefill();
+    isResolving = false;
+
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(STORAGE_KEY, bestScore.toString());
+      hudBest.textContent = bestScore;
+    }
+
+    if (moves <= 0) {
+      setTimeout(endGame, 500);
+    }
+  }
+
+  async function dropAndRefill() {
+    // Replace exploding gems and cascade downward
+    for (let c = 0; c < COLS; c++) {
+      let emptySpot = ROWS - 1;
+      for (let r = ROWS - 1; r >= 0; r--) {
+        if (!grid[r][c].exploding) {
+          if (emptySpot !== r) {
+            grid[emptySpot][c] = grid[r][c];
+            grid[emptySpot][c].r = emptySpot;
+          }
+          emptySpot--;
+        }
+      }
+      for (let r = emptySpot; r >= 0; r--) {
+        const newGem = createGem(r, c);
+        newGem.scale = 0.2;
+        grid[r][c] = newGem;
+      }
+    }
+    // Quick pop animation
+    let progress = 0;
+    while (progress < 1) {
+      progress += 0.15;
+      for (let r = 0; r < ROWS; r++) {
+        for (let c = 0; c < COLS; c++) {
+          if (grid[r][c].scale < 1) {
+            grid[r][c].scale = Math.min(1, grid[r][c].scale + 0.15);
+          }
+        }
+      }
+      await new Promise(res => requestAnimationFrame(res));
+    }
+  }
+
+  function endGame() {
+    gameoverSummary.innerHTML = `You scorched the board for <b>${score}</b> points!<br>` +
+      (score >= bestScore ? `🔥 <b>NEW HIGH SCORE!</b>` : `Personal Best: ${bestScore}`);
+    gameoverModal.classList.add('active');
+  }
+
+  function resetGame() {
+    score = 0;
+    moves = 20;
+    hudScore.textContent = score;
+    hudMoves.textContent = moves;
+    particles = [];
+    beams = [];
+    floatingTexts = [];
+    initGrid();
+    gameoverModal.classList.remove('active');
+    helpModal.classList.remove('active');
+  }
+
+  // Input Listeners
+  function handlePointerDown(e) {
+    const rect = canvas.getBoundingClientRect();
+    const clientX = e.clientX || (e.touches && e.touches[0].clientX);
+    const clientY = e.clientY || (e.touches && e.touches[0].clientY);
+    if (clientX === undefined || clientY === undefined) return;
+
+    const px = clientX - rect.left;
+    const py = clientY - rect.top;
+
+    const col = Math.floor((px - offsetX) / cellSize);
+    const row = Math.floor((py - offsetY) / cellSize);
+
+    if (col >= 0 && col < COLS && row >= 0 && row < ROWS) {
+      handleTileTap(col, row);
+    }
+  }
+
+  canvas.addEventListener('pointerdown', handlePointerDown);
+
+  startBtn.addEventListener('click', () => {
+    initAudio();
+    startModal.classList.remove('active');
+    resetGame();
+  });
+
+  restartBtn.addEventListener('click', () => {
+    initAudio();
+    resetGame();
+  });
+
+  helpBtn.addEventListener('click', () => {
+    helpModal.classList.add('active');
+  });
+
+  resumeBtn.addEventListener('click', () => {
+    helpModal.classList.remove('active');
+  });
+
+  muteBtn.addEventListener('click', () => {
+    soundMuted = !soundMuted;
+    muteBtn.textContent = soundMuted ? '🔇' : '🔊';
+    if (!soundMuted) initAudio();
+  });
+
+  // Rendering Loop
+  function render() {
+    ctx.save();
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    const dpr = window.devicePixelRatio || 1;
+    ctx.scale(dpr, dpr);
+
+    // Screen shake
+    if (shakeTime > 0) {
+      shakeTime--;
+      const sX = (Math.random() - 0.5) * shakeStrength;
+      const sY = (Math.random() - 0.5) * shakeStrength;
+      ctx.translate(sX, sY);
+    }
+
+    // Draw Grid Board Frame
+    const boardX = offsetX;
+    const boardY = offsetY;
+    const boardW = cellSize * COLS;
+    const boardH = cellSize * ROWS;
+
+    ctx.fillStyle = 'rgba(20, 10, 6, 0.7)';
+    ctx.strokeStyle = 'rgba(232, 93, 4, 0.3)';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.roundRect(boardX - 6, boardY - 6, boardW + 12, boardH + 12, 12);
+    ctx.fill();
+    ctx.stroke();
+
+    // Draw cell backgrounds
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const x = offsetX + c * cellSize;
+        const y = offsetY + r * cellSize;
+        ctx.fillStyle = (r + c) % 2 === 0 ? 'rgba(255, 255, 255, 0.02)' : 'rgba(0, 0, 0, 0.15)';
+        ctx.fillRect(x + 2, y + 2, cellSize - 4, cellSize - 4);
+      }
+    }
+
+    // Draw Cross Beams
+    for (let i = beams.length - 1; i >= 0; i--) {
+      const b = beams[i];
+      b.life -= 0.065;
+      if (b.life <= 0) {
+        beams.splice(i, 1);
+        continue;
+      }
+      const bx = offsetX + b.c * cellSize + cellSize / 2;
+      const by = offsetY + b.r * cellSize + cellSize / 2;
+      const endX = bx + b.dirX * b.length * cellSize;
+      const endY = by + b.dirY * b.length * cellSize;
+
+      ctx.save();
+      ctx.strokeStyle = b.color;
+      ctx.globalAlpha = Math.min(1, b.life * 1.5);
+      ctx.lineWidth = 4 * b.life + 2;
+      ctx.shadowColor = b.color;
+      ctx.shadowBlur = 12;
+      ctx.beginPath();
+      ctx.moveTo(bx, by);
+      ctx.lineTo(endX, endY);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Draw Gems
+    const time = performance.now() * 0.003;
+    for (let r = 0; r < ROWS; r++) {
+      for (let c = 0; c < COLS; c++) {
+        const gem = grid[r][c];
+        if (!gem || gem.exploding) continue;
+
+        const cx = offsetX + c * cellSize + cellSize / 2;
+        const cy = offsetY + r * cellSize + cellSize / 2;
+        const radius = (cellSize * 0.36) * gem.scale;
+        const colData = GEM_COLORS[gem.type];
+
+        ctx.save();
+        ctx.translate(cx, cy);
+
+        // Subtle idle pulse
+        const pScale = 1 + Math.sin(time + gem.pulse) * 0.04;
+        ctx.scale(pScale, pScale);
+
+        // Outer aura
+        ctx.shadowColor = colData.light;
+        ctx.shadowBlur = 10;
+        
+        // Diamond shape gem
+        ctx.fillStyle = colData.color;
+        ctx.beginPath();
+        ctx.moveTo(0, -radius);
+        ctx.lineTo(radius, 0);
+        ctx.lineTo(0, radius);
+        ctx.lineTo(-radius, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        // Inner facet highlight
+        ctx.fillStyle = colData.light;
+        ctx.beginPath();
+        ctx.moveTo(0, -radius * 0.7);
+        ctx.lineTo(radius * 0.5, 0);
+        ctx.lineTo(0, radius * 0.5);
+        ctx.lineTo(-radius * 0.5, 0);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.restore();
+      }
+    }
+
+    // Draw Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.life -= p.decay;
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 8;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Floating Text Messages
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const ft = floatingTexts[i];
+      ft.y += ft.dy;
+      ft.life -= 0.02;
+      if (ft.life <= 0) {
+        floatingTexts.splice(i, 1);
+        continue;
+      }
+      ctx.save();
+      ctx.font = 'bold 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = ft.color;
+      ctx.globalAlpha = Math.min(1, ft.life * 1.5);
+      ctx.shadowColor = '#000';
+      ctx.shadowBlur = 6;
+      ctx.fillText(ft.text, ft.x, ft.y);
+      ctx.restore();
+    }
+
+    ctx.restore();
+    requestAnimationFrame(render);
+  }
+
+  initGrid();
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>

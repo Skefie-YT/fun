@@ -1550,5 +1550,13 @@
     "category": "Puzzle",
     "accent": "#14B8A6",
     "addedAt": "2026-12-01T18:49:43Z"
+  },
+  {
+    "slug": "blaze-link",
+    "title": "Blaze Link",
+    "description": "Click glowing gems to trigger fiery cross-blasts, detonating color chains and igniting high-score multipliers!",
+    "category": "Puzzle",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-01T22:40:02Z"
   }
 ]
