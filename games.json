@@ -1542,5 +1542,13 @@
     "category": "Reflex",
     "accent": "#10B981",
     "addedAt": "2026-12-01T16:48:50Z"
+  },
+  {
+    "slug": "ripple-bloom",
+    "title": "Ripple Bloom",
+    "description": "Tap tiles to charge and overload them, triggering color-converting chain reactions across the grid.",
+    "category": "Puzzle",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-01T18:49:43Z"
   }
 ]
