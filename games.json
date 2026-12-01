@@ -1526,5 +1526,13 @@
     "category": "Physics",
     "accent": "#E85D04",
     "addedAt": "2026-12-01T12:01:02Z"
+  },
+  {
+    "slug": "ion-vortex-defense",
+    "title": "Ion Vortex Defense",
+    "description": "Rotate your defensive ring to absorb ion pulses and blast back against the invading void swarm!",
+    "category": "Arcade",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-01T14:07:10Z"
   }
 ]
