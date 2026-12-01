@@ -1494,5 +1494,13 @@
     "category": "Reflex",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-01T01:31:41Z"
+  },
+  {
+    "slug": "flux-jump-snap",
+    "title": "Flux Jump Snap",
+    "description": "Tap to jump between shifting energy beams! Time your leap to match the beam's color and reach the highest floor.",
+    "category": "Reflex",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-01T03:51:25Z"
   }
 ]
