@@ -1510,5 +1510,13 @@
     "category": "Reflex",
     "accent": "#14B8A6",
     "addedAt": "2026-12-01T06:04:18Z"
+  },
+  {
+    "slug": "plasma-pulse-dash",
+    "title": "Plasma Pulse Dash",
+    "description": "Dash between lanes to dodge high-speed energy walls and absorb plasma orbs to keep your pulse core alive!",
+    "category": "Reflex",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-01T09:28:09Z"
   }
 ]
