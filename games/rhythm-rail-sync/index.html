@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rhythm Rail Sync</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #10B981;
+            --bg: #0f172a;
+            --rail: #334155;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0; padding: 0;
+            user-select: none;
+            -webkit-user-select: none;
+            touch-action: none;
+        }
+        body {
+            background: var(--bg);
+            color: white;
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100dvh;
+            max-width: 500px;
+            margin: 0 auto;
+            background: linear-gradient(to bottom, #1e293b, #0f172a);
+            overflow: hidden;
+        }
+        .hud {
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            background: linear-gradient(to bottom, rgba(15,23,42,0.8), transparent);
+        }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            padding: 5px 12px;
+            border-radius: 8px;
+            background: rgba(255,255,255,0.1);
+            font-weight: bold;
+            font-size: 0.9rem;
+        }
+        .stats { text-align: center; }
+        .score { font-size: 1.8rem; font-weight: 700; color: var(--accent); }
+        .best { font-size: 0.7rem; opacity: 0.8; letter-spacing: 1px; text-transform: uppercase; }
+        .help-btn {
+            width: 32px; height: 32px;
+            border-radius: 50%;
+            border: 2px solid white;
+            background: none; color: white;
+            font-weight: bold; cursor: pointer;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15,23,42,0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            padding: 40px;
+            text-align: center;
+        }
+        .hidden { display: none !important; }
+        h1 { font-size: 2.5rem; margin-bottom: 10px; color: var(--accent); }
+        .btn-play {
+            background: var(--accent);
+            color: #0f172a;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.2s;
+        }
+        .btn-play:active { transform: scale(0.95); }
+        .controls-hint {
+            position: absolute;
+            bottom: 30px;
+            opacity: 0.6;
+            font-size: 0.8rem;
+        }
+        .combo-text {
+            position: absolute;
+            top: 20%; left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 3rem;
+            font-weight: 900;
+            color: white;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s, transform 0.2s;
+        }
+        .strike-zone {
+            position: absolute;
+            bottom: 150px;
+            left: 0; width: 100%;
+            height: 4px;
+            background: rgba(255,255,255,0.2);
+            box-shadow: 0 0 15px var(--accent);
+            z-index: 1;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div class="hud">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                <div class="score" id="score-display">0</div>
+                <div class="best">Best: <span id="best-display">0</span></div>
+            </div>
+            <button class="help-btn" onclick="toggleHelp()">?</button>
+        </div>
+
+        <div id="combo-pop" class="combo-text">COMBO!</div>
+        <div class="strike-zone"></div>
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>RHYTHM RAIL</h1>
+            <p>Sync your pulse with the digital flow. Tap the rail when nodes reach the strike zone!</p>
+            <button class="btn-play" onclick="startGame()">SYNC CORE</button>
+            <div class="controls-hint">Tap Left/Right sectors or use Arrow Keys</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 id="over-title">DESYNCED</h1>
+            <p id="over-score-text">Final Score: 0</p>
+            <button class="btn-play" onclick="startGame()">RE-SYNC</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+            <h2>How to Play</h2>
+            <p style="margin: 20px 0; line-height: 1.6;">
+                1. Switch between 3 rails (Tap or Left/Right keys).<br>
+                2. When a node hits the <b>Strike Zone</b> line, ensure you are in that lane and the node is hit.<br>
+                3. Missing or hitting the wrong lane breaks your combo!<br>
+                4. Speed increases with every 10 successful hits.
+            </p>
+            <p style="opacity: 0.7;">Click anywhere to return</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'rhythm-rail-sync';
+        
+        let score = 0;
+        let combo = 0;
+        let gameState = 'START';
+        let currentLane = 1; // 0, 1, 2
+        let nodes = [];
+        let lastNodeTime = 0;
+        let gameSpeed = 5;
+        let spawnInterval = 1000;
+        let shake = 0;
+
+        function resize() {
+            const dpr = window.devicePixelRatio || 1;
+            const rect = canvas.getBoundingClientRect();
+            canvas.width = rect.width * dpr;
+            canvas.height = rect.height * dpr;
+            ctx.scale(dpr, dpr);
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function startGame() {
+            score = 0;
+            combo = 0;
+            nodes = [];
+            gameSpeed = 5;
+            spawnInterval = 1000;
+            currentLane = 1;
+            gameState = 'PLAYING';
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over').classList.add('hidden');
+            updateHUD();
+            lastNodeTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function gameOver() {
+            gameState = 'OVER';
+            document.getElementById('game-over').classList.remove('hidden');
+            document.getElementById('over-score-text').innerText = `Final Score: ${score}`;
+            const best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+            if (score > best) {
+                localStorage.setItem('fun_arcade_highscore_' + slug, score);
+            }
+            updateHUD();
+        }
+
+        function updateHUD() {
+            document.getElementById('score-display').innerText = score;
+            document.getElementById('best-display').innerText = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        }
+
+        function toggleHelp() {
+            document.getElementById('help-overlay').classList.toggle('hidden');
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (gameState !== 'PLAYING') return;
+            if (e.key === 'ArrowLeft') moveLane(-1);
+            if (e.key === 'ArrowRight') moveLane(1);
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (gameState !== 'PLAYING') return;
+            const x = e.touches[0].clientX / window.innerWidth;
+            if (x < 0.5) moveLane(-1); else moveLane(1);
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (gameState !== 'PLAYING') return;
+            const x = e.clientX / window.innerWidth;
+            if (x < 0.5) moveLane(-1); else moveLane(1);
+        });
+
+        function moveLane(dir) {
+            currentLane = Math.max(0, Math.min(2, currentLane + dir));
+        }
+
+        function spawnNode() {
+            nodes.push({
+                lane: Math.floor(Math.random() * 3),
+                y: -50,
+                hit: false
+            });
+        }
+
+        function gameLoop(time) {
+            if (gameState !== 'PLAYING') return;
+
+            if (time - lastNodeTime > spawnInterval) {
+                spawnNode();
+                lastNodeTime = time;
+                spawnInterval = Math.max(400, 1000 - (score * 2));
+            }
+
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function update() {
+            const strikeY = canvas.height / (window.devicePixelRatio || 1) - 150;
+            const margin = 30;
+
+            for (let i = nodes.length - 1; i >= 0; i--) {
+                const node = nodes[i];
+                node.y += gameSpeed;
+
+                // Check for Hit Zone
+                if (!node.hit && Math.abs(node.y - strikeY) < margin && node.lane === currentLane) {
+                    node.hit = true;
+                    score += 10 + combo;
+                    combo++;
+                    gameSpeed += 0.05;
+                    updateHUD();
+                    if (combo % 5 === 0) showComboPop();
+                }
+
+                // Missed
+                if (node.y > strikeY + margin && !node.hit) {
+                    gameOver();
+                    shake = 10;
+                }
+
+                if (node.y > canvas.height + 100) nodes.splice(i, 1);
+            }
+
+            if (shake > 0) shake *= 0.9;
+        }
+
+        function showComboPop() {
+            const pop = document.getElementById('combo-pop');
+            pop.style.opacity = '1';
+            pop.style.transform = 'translate(-50%, -50%) scale(1.2)';
+            setTimeout(() => {
+                pop.style.opacity = '0';
+                pop.style.transform = 'translate(-50%, -50%) scale(1)';
+            }, 300);
+        }
+
+        function draw() {
+            const w = canvas.width / (window.devicePixelRatio || 1);
+            const h = canvas.height / (window.devicePixelRatio || 1);
+            
+            ctx.clearRect(0, 0, w, h);
+            if (shake > 0) ctx.translate(Math.random()*shake - shake/2, Math.random()*shake - shake/2);
+
+            // Draw Rails
+            const laneW = w / 3;
+            for (let i = 0; i < 3; i++) {
+                const x = i * laneW + laneW / 2;
+                ctx.strokeStyle = '#334155';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.moveTo(x, 0); ctx.lineTo(x, h);
+                ctx.stroke();
+            }
+
+            // Draw Nodes
+            nodes.forEach(node => {
+                const x = node.lane * laneW + laneW / 2;
+                ctx.fillStyle = node.hit ? 'transparent' : '#10B981';
+                ctx.shadowBlur = node.hit ? 0 : 20;
+                ctx.shadowColor = '#10B981';
+                
+                ctx.beginPath();
+                ctx.arc(x, node.y, 15, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = "white";
+                ctx.lineWidth = 3;
+                if (!node.hit) ctx.stroke();
+                ctx.shadowBlur = 0;
+            });
+
+            // Draw Player
+            const playerX = currentLane * laneW + laneW / 2;
+            const playerY = h - 150;
+            
+            ctx.fillStyle = "white";
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = "white";
+            ctx.beginPath();
+            ctx.moveTo(playerX, playerY - 20);
+            ctx.lineTo(playerX - 15, playerY + 15);
+            ctx.lineTo(playerX + 15, playerY + 15);
+            ctx.closePath();
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            if (shake > 0) ctx.setTransform(window.devicePixelRatio || 1, 0, 0, window.devicePixelRatio || 1, 0, 0);
+        }
+
+        updateHUD();
+    </script>
+</body>
+</html>

@@ -1534,5 +1534,13 @@
     "category": "Arcade",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-01T14:07:10Z"
+  },
+  {
+    "slug": "rhythm-rail-sync",
+    "title": "Rhythm Rail Sync",
+    "description": "Switch lanes and tap in sync with the beat to clear obstacles and build your rhythm combo in this high-speed synth-dash!",
+    "category": "Reflex",
+    "accent": "#10B981",
+    "addedAt": "2026-12-01T16:48:50Z"
   }
 ]
