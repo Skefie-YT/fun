@@ -1502,5 +1502,13 @@
     "category": "Reflex",
     "accent": "#14B8A6",
     "addedAt": "2026-12-01T03:51:25Z"
+  },
+  {
+    "slug": "orbit-climb-timing",
+    "title": "Orbit Climb",
+    "description": "Tap to jump between rotating orbits. Perfect your timing to avoid collisions and climb higher into the neon void!",
+    "category": "Reflex",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-01T06:04:18Z"
   }
 ]

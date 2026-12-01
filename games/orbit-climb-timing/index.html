@@ -1,0 +1,352 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Orbit Climb</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #14B8A6;
+            --bg: #0f172a;
+            --fg: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            touch-action: none;
+        }
+        body {
+            background-color: var(--bg);
+            color: var(--fg);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            position: absolute;
+            top: 0; width: 100%;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            background: linear-gradient(to bottom, rgba(15,23,42,0.8), transparent);
+        }
+        .back-btn {
+            color: var(--fg);
+            text-decoration: none;
+            font-size: 0.9rem;
+            background: rgba(255,255,255,0.1);
+            padding: 5px 12px;
+            border-radius: 20px;
+            border: 1px solid rgba(255,255,255,0.2);
+        }
+        .hud {
+            text-align: center;
+            flex-grow: 1;
+        }
+        .hud div {
+            font-size: 0.8rem;
+            opacity: 0.8;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .hud span {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: var(--accent);
+        }
+        button.info-btn {
+            background: none; border: 1px solid var(--fg); color: var(--fg);
+            width: 28px; height: 28px; border-radius: 50%; cursor: pointer;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15,23,42,0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            padding: 30px;
+            text-align: center;
+        }
+        h1 {
+            font-size: 3rem;
+            margin-bottom: 10px;
+            color: var(--accent);
+        }
+        .btn-main {
+            background: var(--accent);
+            color: var(--bg);
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.1s;
+        }
+        .btn-main:active { transform: scale(0.95); }
+        #how-to-overlay {
+            display: none;
+        }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <header>
+        <a href="../../" class="back-btn">Back</a>
+        <div class="hud">
+            <div>Score</div>
+            <span id="score-display">0</span>
+        </div>
+        <button class="info-btn" onclick="toggleHelp()">?</button>
+    </header>
+
+    <canvas id="canvas"></canvas>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="overlay">
+        <h1>ORBIT CLIMB</h1>
+        <p>Timing is everything. Jump from ring to ring without hitting the orbiting sentinels.</p>
+        <button class="btn-main" onclick="startGame()">START GAME</button>
+        <p style="margin-top: 20px; font-size: 0.8rem; opacity: 0.7;">Best Score: <span id="best-score">0</span></p>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="game-over" class="overlay hidden">
+        <h1 style="color: #ef4444;">CRASHED</h1>
+        <p id="final-score-text">You reached Level 0</p>
+        <button class="btn-main" onclick="startGame()">TRY AGAIN</button>
+    </div>
+
+    <!-- Help Overlay -->
+    <div id="how-to-overlay" class="overlay" onclick="toggleHelp()">
+        <h2>How to Play</h2>
+        <ul style="text-align: left; margin: 20px 0; line-height: 1.6;">
+            <li>Tap or Press Space to jump to the next ring.</li>
+            <li>Wait for a clear gap in the sentinels.</li>
+            <li>Don't fall off the bottom of the screen!</li>
+            <li>Speed increases every 5 levels.</li>
+        </ul>
+        <p>(Tap anywhere to close)</p>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreDisplay = document.getElementById('score-display');
+    const bestScoreDisplay = document.getElementById('best-score');
+    const SLUG = 'orbit-climb-timing';
+
+    let width, height, dpr;
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+    let gameState = 'START'; // START, PLAYING, GAMEOVER
+    
+    bestScoreDisplay.innerText = bestScore;
+
+    // Game Objects
+    let player = { level: 0, targetLevel: 0, angle: -Math.PI/2, radius: 0, y: 0, color: '#14B8A6' };
+    let rings = [];
+    const RING_SPACING = 140;
+    const BASE_SPEED = 0.02;
+
+    function initCanvas() {
+        dpr = window.devicePixelRatio || 1;
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        ctx.scale(dpr, dpr);
+    }
+
+    window.addEventListener('resize', initCanvas);
+    initCanvas();
+
+    class Ring {
+        constructor(index) {
+            this.index = index;
+            this.y = height / 2 - (index * RING_SPACING);
+            this.radius = 50 + Math.min(index * 2, 20);
+            this.speed = (BASE_SPEED + (Math.floor(index/5) * 0.005)) * (index % 2 === 0 ? 1 : -1);
+            this.sentinels = [];
+            this.generateSentinels();
+        }
+
+        generateSentinels() {
+            let count = Math.min(1 + Math.floor(this.index / 4), 4);
+            let gap = (Math.PI * 2) / count;
+            for(let i=0; i<count; i++) {
+                this.sentinels.push({
+                    angle: i * gap,
+                    size: 0.3 + (Math.random() * 0.4) // Radian width of sentinel
+                });
+            }
+        }
+
+        update() {
+            this.sentinels.forEach(s => s.angle += this.speed);
+        }
+
+        draw(cameraY) {
+            const drawY = this.y - cameraY;
+            if (drawY > height + 200 || drawY < -200) return;
+
+            // Draw Path
+            ctx.beginPath();
+            ctx.arc(width/2, drawY, this.radius, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Draw Sentinels
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+            this.sentinels.forEach(s => {
+                ctx.beginPath();
+                ctx.strokeStyle = '#f43f5e';
+                ctx.arc(width/2, drawY, this.radius, s.angle, s.angle + s.size);
+                ctx.stroke();
+            });
+        }
+    }
+
+    function startGame() {
+        score = 0;
+        player.level = 0;
+        player.targetLevel = 0;
+        player.angle = -Math.PI/2;
+        rings = [];
+        for(let i=0; i<6; i++) rings.push(new Ring(i));
+        
+        gameState = 'PLAYING';
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-over').classList.add('hidden');
+        scoreDisplay.innerText = score;
+    }
+
+    function toggleHelp() {
+        const help = document.getElementById('how-to-overlay');
+        help.style.display = help.style.display === 'flex' ? 'none' : 'flex';
+    }
+
+    function jump() {
+        if (gameState !== 'PLAYING') return;
+        if (player.level !== player.targetLevel) return;
+
+        // Check collision before jumping
+        const nextRing = rings[player.level + 1];
+        const normAngle = ((player.angle % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2);
+
+        let hit = false;
+        nextRing.sentinels.forEach(s => {
+            let sStart = ((s.angle % (Math.PI * 2)) + (Math.PI * 2)) % (Math.PI * 2);
+            let sEnd = sStart + s.size;
+            
+            // Simple wrap check
+            if (normAngle >= sStart && normAngle <= sEnd) hit = true;
+            if (sEnd > Math.PI * 2 && normAngle <= (sEnd % (Math.PI * 2))) hit = true;
+        });
+
+        if (hit) {
+            endGame();
+        } else {
+            player.targetLevel++;
+            score++;
+            scoreDisplay.innerText = score;
+            // Add new ring
+            rings.push(new Ring(rings.length));
+        }
+    }
+
+    function endGame() {
+        gameState = 'GAMEOVER';
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, bestScore);
+            bestScoreDisplay.innerText = bestScore;
+        }
+        document.getElementById('final-score-text').innerText = `You reached level ${score}`;
+        document.getElementById('game-over').classList.remove('hidden');
+    }
+
+    window.addEventListener('keydown', e => { if(e.code === 'Space') jump(); });
+    window.addEventListener('touchstart', e => { if(e.target.tagName !== 'BUTTON') jump(); });
+    window.addEventListener('mousedown', e => { if(e.target.tagName !== 'BUTTON') jump(); });
+
+    let cameraY = 0;
+
+    function loop() {
+        ctx.clearRect(0, 0, width, height);
+
+        if (gameState === 'PLAYING' || gameState === 'GAMEOVER') {
+            // Smooth camera
+            const targetCamY = rings[player.level].y - height * 0.7;
+            cameraY += (targetCamY - cameraY) * 0.1;
+
+            // Update player movement
+            const currentRing = rings[player.level];
+            player.angle += currentRing.speed;
+            
+            // Smooth level transition
+            if (player.level < player.targetLevel) {
+                player.level += 0.1;
+                if (player.level >= player.targetLevel) player.level = player.targetLevel;
+            }
+
+            // Draw Rings
+            rings.forEach(r => {
+                r.update();
+                r.draw(cameraY);
+            });
+
+            // Draw Player
+            const pRing = rings[Math.floor(player.level)];
+            const nRing = rings[Math.ceil(player.level)];
+            const t = player.level % 1 || (player.level === player.targetLevel ? 0 : 1);
+            
+            const lerpRadius = pRing.radius + (nRing.radius - pRing.radius) * t;
+            const lerpY = pRing.y + (nRing.y - pRing.y) * t;
+
+            const px = width/2 + Math.cos(player.angle) * lerpRadius;
+            const py = lerpY + Math.sin(player.angle) * lerpRadius - cameraY;
+
+            ctx.beginPath();
+            ctx.arc(px, py, 8, 0, Math.PI * 2);
+            ctx.fillStyle = player.color;
+            ctx.fill();
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = player.color;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        requestAnimationFrame(loop);
+    }
+
+    loop();
+</script>
+</body>
+</html>
