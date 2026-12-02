@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kinetic Rebound Pro</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #0EA5E9;
+            --bg: #0f172a;
+            --panel: rgba(30, 41, 59, 0.9);
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            height: 60px;
+            padding: 0 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: bold;
+            padding: 8px 16px;
+            border-radius: 8px;
+            background: rgba(255,255,255,0.1);
+            transition: 0.2s;
+        }
+        .back-btn:hover { background: rgba(255,255,255,0.2); }
+        .stats { display: flex; gap: 20px; font-weight: bold; }
+        .help-btn {
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            border: 2px solid var(--text);
+            background: none;
+            color: var(--text);
+            cursor: pointer;
+            font-weight: bold;
+        }
+        canvas {
+            flex-grow: 1;
+            touch-action: none;
+            display: block;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden { display: none !important; }
+        .panel {
+            background: var(--panel);
+            padding: 30px;
+            border-radius: 20px;
+            border: 2px solid var(--accent);
+            max-width: 400px;
+            width: 90%;
+            box-shadow: 0 0 30px rgba(14, 165, 233, 0.3);
+        }
+        h1 { color: var(--accent); margin-top: 0; }
+        button.main-btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            border-radius: 12px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 20px;
+            width: 100%;
+            transition: transform 0.1s;
+        }
+        button.main-btn:active { transform: scale(0.95); }
+        .mute-btn {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: rgba(255,255,255,0.1);
+            border: none;
+            color: white;
+            padding: 10px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                <span>Level: <span id="level-val">1</span></span>
+                <span>Score: <span id="score-val">0</span></span>
+                <span>Best: <span id="best-val">0</span></span>
+            </div>
+            <button class="help-btn" onclick="toggleHelp()">?</button>
+        </header>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <div class="panel">
+                <h1>KINETIC REBOUND</h1>
+                <p>Drag back to aim and sling your energy orb. Shatter all neon nodes using wall bounces. Don't run out of shots!</p>
+                <button class="main-btn" onclick="startGame()">START MISSION</button>
+            </div>
+        </div>
+
+        <div id="game-over-screen" class="overlay hidden">
+            <div class="panel">
+                <h1 id="over-title">GRID CLEARED!</h1>
+                <p id="over-msg">Score: 0</p>
+                <button class="main-btn" onclick="startGame()">PLAY AGAIN</button>
+            </div>
+        </div>
+
+        <div id="help-screen" class="overlay hidden" onclick="toggleHelp()">
+            <div class="panel">
+                <h2>How to Play</h2>
+                <p>1. <b>Drag</b> anywhere to aim and pull back for power.</p>
+                <p>2. <b>Release</b> to fire the kinetic orb.</p>
+                <p>3. <b>Target</b>: Hit all spinning nodes to clear the level.</p>
+                <p>4. <b>Shots</b>: You have limited ammo per level!</p>
+                <p>5. <b>Wall Bouncing</b> is key to reaching hidden spots.</p>
+                <button class="main-btn">GOT IT</button>
+            </div>
+        </div>
+
+        <button class="mute-btn" onclick="toggleMute()" id="mute-toggle">🔊</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const STORAGE_KEY = 'fun_arcade_highscore_kinetic-rebound-pro';
+        
+        let gameState = 'START';
+        let score = 0;
+        let level = 1;
+        let bestScore = localStorage.getItem(STORAGE_KEY) || 0;
+        let shotsLeft = 3;
+        let nodes = [];
+        let ball = { x: 0, y: 0, vx: 0, vy: 0, radius: 10, active: false };
+        let dragStart = null;
+        let currentDrag = null;
+        let particles = [];
+        let isMuted = false;
+        let screenShake = 0;
+
+        document.getElementById('best-val').textContent = bestScore;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = canvas.offsetHeight;
+            if (gameState === 'PLAYING') resetBall();
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // --- Audio Hook ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSynth(freq, type, dur, vol) {
+            if (isMuted) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + dur);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + dur);
+        }
+
+        function toggleMute() {
+            isMuted = !isMuted;
+            document.getElementById('mute-toggle').textContent = isMuted ? '🔇' : '🔊';
+        }
+
+        function toggleHelp() {
+            document.getElementById('help-screen').classList.toggle('hidden');
+        }
+
+        function startGame() {
+            score = 0;
+            level = 1;
+            shotsLeft = 3;
+            gameState = 'PLAYING';
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over-screen').classList.add('hidden');
+            initLevel();
+            requestAnimationFrame(update);
+        }
+
+        function initLevel() {
+            nodes = [];
+            const nodeCount = 3 + Math.floor(level / 2);
+            const padding = 60;
+            for (let i = 0; i < nodeCount; i++) {
+                nodes.push({
+                    x: padding + Math.random() * (canvas.width - padding * 2),
+                    y: padding + Math.random() * (canvas.height * 0.6 - padding),
+                    radius: 15 + Math.random() * 10,
+                    angle: Math.random() * Math.PI * 2,
+                    rotSpeed: (Math.random() - 0.5) * 0.1
+                });
+            }
+            shotsLeft = Math.max(3, nodeCount - 1);
+            resetBall();
+            updateUI();
+        }
+
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height - 80;
+            ball.vx = 0;
+            ball.vy = 0;
+            ball.active = false;
+            dragStart = null;
+            currentDrag = null;
+        }
+
+        function updateUI() {
+            document.getElementById('level-val').textContent = level;
+            document.getElementById('score-val').textContent = score;
+            document.getElementById('best-val').textContent = bestScore;
+        }
+
+        function createExplosion(x, y, color) {
+            for (let i = 0; i < 12; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    life: 1.0,
+                    color
+                });
+            }
+            screenShake = 10;
+            playSynth(200 + Math.random() * 400, 'square', 0.2, 0.1);
+        }
+
+        // --- Inputs ---
+        const handleStart = (e) => {
+            if (gameState !== 'PLAYING' || ball.active) return;
+            const pos = getPos(e);
+            dragStart = pos;
+        };
+        const handleMove = (e) => {
+            if (!dragStart) return;
+            currentDrag = getPos(e);
+        };
+        const handleEnd = () => {
+            if (!dragStart || !currentDrag) return;
+            const dx = dragStart.x - currentDrag.x;
+            const dy = dragStart.y - currentDrag.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            
+            if (dist > 10) {
+                const power = Math.min(dist * 0.15, 25);
+                const angle = Math.atan2(dy, dx);
+                ball.vx = Math.cos(angle) * power;
+                ball.vy = Math.sin(angle) * power;
+                ball.active = true;
+                shotsLeft--;
+                playSynth(600, 'triangle', 0.1, 0.2);
+            }
+            dragStart = null;
+            currentDrag = null;
+        };
+
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const t = e.touches ? e.touches[0] : e;
+            return { x: t.clientX - rect.left, y: t.clientY - rect.top };
+        }
+
+        canvas.addEventListener('mousedown', handleStart);
+        canvas.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleEnd);
+        canvas.addEventListener('touchstart', handleStart);
+        canvas.addEventListener('touchmove', handleMove);
+        window.addEventListener('touchend', handleEnd);
+
+        function update() {
+            if (gameState !== 'PLAYING') return;
+
+            if (ball.active) {
+                ball.x += ball.vx;
+                ball.y += ball.vy;
+                // Friction
+                ball.vx *= 0.99;
+                ball.vy *= 0.99;
+
+                // Wall Bounces
+                if (ball.x < ball.radius || ball.x > canvas.width - ball.radius) {
+                    ball.vx *= -1;
+                    ball.x = ball.x < ball.radius ? ball.radius : canvas.width - ball.radius;
+                    playSynth(150, 'sine', 0.05, 0.05);
+                }
+                if (ball.y < ball.radius) {
+                    ball.vy *= -1;
+                    ball.y = ball.radius;
+                    playSynth(150, 'sine', 0.05, 0.05);
+                }
+
+                // Node Collisions
+                for (let i = nodes.length - 1; i >= 0; i--) {
+                    const n = nodes[i];
+                    const dx = ball.x - n.x;
+                    const dy = ball.y - n.y;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    if (dist < ball.radius + n.radius) {
+                        createExplosion(n.x, n.y, '#0EA5E9');
+                        nodes.splice(i, 1);
+                        score += 100 * level;
+                        updateUI();
+                    }
+                }
+
+                // Stop or out of bounds
+                const speed = Math.sqrt(ball.vx*ball.vx + ball.vy*ball.vy);
+                if (speed < 0.5 || ball.y > canvas.height + 50) {
+                    ball.active = false;
+                    checkLevelState();
+                }
+            }
+
+            // Update Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            if (screenShake > 0) screenShake *= 0.9;
+
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        function checkLevelState() {
+            if (nodes.length === 0) {
+                level++;
+                score += shotsLeft * 500;
+                initLevel();
+                playSynth(800, 'sine', 0.4, 0.1);
+            } else if (shotsLeft <= 0 && !ball.active) {
+                gameOver();
+            }
+        }
+
+        function gameOver() {
+            gameState = 'OVER';
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem(STORAGE_KEY, bestScore);
+            }
+            document.getElementById('game-over-screen').classList.remove('hidden');
+            document.getElementById('over-title').textContent = "NO SHOTS LEFT";
+            document.getElementById('over-msg').textContent = `Final Score: ${score}`;
+            updateUI();
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.save();
+            if (screenShake > 1) {
+                ctx.translate((Math.random()-0.5)*screenShake, (Math.random()-0.5)*screenShake);
+            }
+
+            // Grid Background
+            ctx.strokeStyle = 'rgba(14, 165, 233, 0.05)';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < canvas.width; i += 40) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+            }
+            for (let i = 0; i < canvas.height; i += 40) {
+                ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke();
+            }
+
+            // Aim Line
+            if (dragStart && currentDrag) {
+                const dx = dragStart.x - currentDrag.x;
+                const dy = dragStart.y - currentDrag.y;
+                ctx.beginPath();
+                ctx.setLineDash([5, 5]);
+                ctx.strokeStyle = 'rgba(255, 255, 255, 0.5)';
+                ctx.moveTo(ball.x, ball.y);
+                ctx.lineTo(ball.x + dx * 2, ball.y + dy * 2);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Nodes
+            nodes.forEach(n => {
+                n.angle += n.rotSpeed;
+                ctx.save();
+                ctx.translate(n.x, n.y);
+                ctx.rotate(n.angle);
+                ctx.strokeStyle = '#0EA5E9';
+                ctx.lineWidth = 3;
+                ctx.strokeRect(-n.radius, -n.radius, n.radius*2, n.radius*2);
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#0EA5E9';
+                ctx.stroke();
+                ctx.restore();
+            });
+
+            // Ball
+            if (gameState === 'PLAYING') {
+                ctx.beginPath();
+                ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#fff';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#fff';
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+
+            // Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            });
+            ctx.globalAlpha = 1.0;
+
+            // HUD Shot counter
+            ctx.fillStyle = "#fff";
+            ctx.font = "bold 16px Outfit";
+            ctx.textAlign = "center";
+            ctx.fillText(`SHOTS: ${shotsLeft}`, canvas.width/2, canvas.height - 30);
+
+            ctx.restore();
+        }
+    </script>
+</body>
+</html>

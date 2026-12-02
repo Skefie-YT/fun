@@ -1574,5 +1574,13 @@
     "category": "Puzzle",
     "accent": "#10B981",
     "addedAt": "2026-12-02T03:14:18Z"
+  },
+  {
+    "slug": "kinetic-rebound-pro",
+    "title": "Kinetic Rebound Pro",
+    "description": "Fling your energy orb to shatter all static cores using physics-based ricochets before you run out of launches!",
+    "category": "Physics",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-02T06:01:32Z"
   }
 ]
