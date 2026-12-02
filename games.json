@@ -1606,5 +1606,13 @@
     "category": "Physics",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-02T13:53:48Z"
+  },
+  {
+    "slug": "emerald-echo-duel",
+    "title": "Emerald Echo Duel",
+    "description": "Watch the AI's emerald grid sequence and mirror it back faster than the rival timer in this escalating memory duel!",
+    "category": "Puzzle",
+    "accent": "#10B981",
+    "addedAt": "2026-12-02T16:09:18Z"
   }
 ]
