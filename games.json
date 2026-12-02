@@ -1622,5 +1622,13 @@
     "category": "Arcade",
     "accent": "#EC4899",
     "addedAt": "2026-12-02T18:50:49Z"
+  },
+  {
+    "slug": "glow-grid-duel",
+    "title": "Glow Grid Duel",
+    "description": "Memorize the flashing sequence on the 3x3 grid and repeat it back before the timer runs out to charge your neon core!",
+    "category": "Puzzle",
+    "accent": "#10B981",
+    "addedAt": "2026-12-02T20:57:59Z"
   }
 ]
