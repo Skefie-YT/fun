@@ -1590,5 +1590,13 @@
     "category": "Action",
     "accent": "#E85D04",
     "addedAt": "2026-12-02T08:24:04Z"
+  },
+  {
+    "slug": "zen-pivot-stack",
+    "title": "Zen Pivot Stack",
+    "description": "Balance falling blocks on a rotating central beam. Stack them precisely to keep the scales even and reach new heights!",
+    "category": "Physics",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-02T11:09:24Z"
   }
 ]

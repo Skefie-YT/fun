@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Zen Pivot Stack</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #14B8A6;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; touch-action: none; user-select: none; }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100dvh;
+        }
+        #game-container {
+            position: relative;
+            flex-grow: 1;
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+        }
+        canvas { width: 100%; height: 100%; display: block; }
+        
+        .ui-top {
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .ui-top > * { pointer-events: auto; }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            background: rgba(255,255,255,0.1);
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            backdrop-filter: blur(4px);
+        }
+        .score-hud {
+            text-align: center;
+            font-weight: 700;
+            text-shadow: 0 2px 10px rgba(0,0,0,0.5);
+        }
+        .score-val { font-size: 28px; color: var(--accent); display: block; }
+        .best-val { font-size: 12px; opacity: 0.7; }
+        
+        .help-btn {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.1);
+            border: none;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            padding: 40px;
+            text-align: center;
+        }
+        .hidden { display: none !important; }
+
+        h1 { margin: 0 0 10px; color: var(--accent); font-size: 2.5rem; }
+        .btn-main {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.2s;
+        }
+        .btn-main:active { transform: scale(0.95); }
+
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 14px;
+            opacity: 0.6;
+        }
+
+        .mute-btn {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: none;
+            border: none;
+            color: white;
+            font-size: 24px;
+            cursor: pointer;
+            z-index: 20;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div class="ui-top">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="score-hud">
+                <span id="score-display" class="score-val">0</span>
+                <span id="best-display" class="best-val">Best: 0</span>
+            </div>
+            <button class="help-btn" onclick="toggleHelp()">?</button>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <button id="mute-btn" class="mute-btn">🔊</button>
+
+        <div id="start-overlay" class="overlay">
+            <h1>Zen Pivot Stack</h1>
+            <p>Tap to drop neon blocks onto the balancing beam. Keep the center of mass stable as the beam tilts!</p>
+            <button class="btn-main" onclick="startGame()">START STACKING</button>
+            <div class="controls-hint">Tap or Spacebar to drop blocks</div>
+        </div>
+
+        <div id="game-over-overlay" class="overlay hidden">
+            <h1 style="color: #ef4444;">System Toppled!</h1>
+            <p id="final-score-text">You stacked 0 units.</p>
+            <button class="btn-main" onclick="startGame()">RETRY</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+            <h1>How to Play</h1>
+            <p>1. Blocks move side-to-side at the top.</p>
+            <p>2. Tap to drop them onto the central beam.</p>
+            <p>3. The beam pivots based on weight distribution.</p>
+            <p>4. If the beam tilts too far (90 degrees), game over!</p>
+            <p>5. Perfect centers grant bonus points.</p>
+            <p>(Click anywhere to close)</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'zen-pivot-stack';
+
+        // Game State
+        let score = 0;
+        let highscore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        let gameActive = false;
+        let audioContext = null;
+        let muted = false;
+
+        // Physics Constants
+        const BEAM_WIDTH = 280;
+        const BEAM_HEIGHT = 12;
+        const GRAVITY = 0.15;
+        
+        let beam = {
+            angle: 0,
+            angleV: 0,
+            friction: 0.98
+        };
+
+        let currentBlock = null;
+        let stackedBlocks = [];
+        let particles = [];
+
+        class Block {
+            constructor(x, y, w, h, active = false) {
+                this.x = x;
+                this.y = y;
+                this.w = w;
+                this.h = h;
+                this.color = `hsl(${Math.random() * 60 + 160}, 80%, 60%)`;
+                this.active = active;
+                this.vx = 4;
+                this.vy = 0;
+                this.dropped = false;
+                this.relAngle = 0;
+                this.relX = 0;
+                this.relY = 0;
+            }
+
+            update() {
+                if (this.active && !this.dropped) {
+                    this.x += this.vx;
+                    if (this.x < 50 || this.x > canvas.width - 50 - this.w) {
+                        this.vx *= -1;
+                    }
+                } else if (this.dropped && this.active) {
+                    this.vy += GRAVITY;
+                    this.y += this.vy;
+
+                    // Check collision with beam
+                    const beamY = canvas.height - 150;
+                    const beamX = canvas.width / 2;
+                    
+                    // Simple rectangular AABB check for the horizontal plane of beam
+                    if (this.y + this.h >= beamY - 40) {
+                        // Transform block to beam local space for collision
+                        const dx = (this.x + this.w/2) - beamX;
+                        const dy = (this.y + this.h) - beamY;
+                        
+                        // Rotate coordinate system
+                        const rotatedY = dx * Math.sin(beam.angle) + dy * Math.cos(beam.angle);
+                        const rotatedX = dx * Math.cos(beam.angle) - dy * Math.sin(beam.angle);
+
+                        // Find support y - either beam or top of stack
+                        let supportY = 0;
+                        let collision = false;
+
+                        if (Math.abs(rotatedX) < BEAM_WIDTH/2 && rotatedY >= 0) {
+                            collision = true;
+                            supportY = 0;
+                        }
+
+                        if (collision) {
+                            this.active = false;
+                            this.relX = rotatedX;
+                            this.relY = supportY - this.h;
+                            this.relAngle = 0;
+                            stackedBlocks.push(this);
+                            score++;
+                            updateScore();
+                            spawnNewBlock();
+                            playSound(440 + score * 20, 0.1);
+                            
+                            // Apply torque to beam: Torque = Force * Distance
+                            // Mass is proportional to width
+                            beam.angleV += (rotatedX / 1000) * (this.w / 40);
+                            
+                            // Screen shake
+                            ctx.canvas.style.transform = `translate(${(Math.random()-0.5)*5}px, ${(Math.random()-0.5)*5}px)`;
+                            setTimeout(() => ctx.canvas.style.transform = '', 50);
+                        }
+
+                        // Fall off screen check
+                        if (this.y > canvas.height) {
+                            gameOver();
+                        }
+                    }
+                }
+            }
+
+            draw() {
+                ctx.save();
+                if (!this.active && this.dropped) {
+                    // Draw relative to beam
+                    const beamY = canvas.height - 150;
+                    const beamX = canvas.width / 2;
+                    ctx.translate(beamX, beamY);
+                    ctx.rotate(beam.angle);
+                    ctx.translate(this.relX, this.relY);
+                } else {
+                    ctx.translate(this.x, this.y);
+                }
+
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = this.color;
+                ctx.fillRect(0, 0, this.w, this.h);
+                
+                // Inner shine
+                ctx.fillStyle = 'rgba(255,255,255,0.3)';
+                ctx.fillRect(2, 2, this.w - 4, 4);
+                
+                ctx.restore();
+            }
+        }
+
+        function init() {
+            resize();
+            window.addEventListener('resize', resize);
+            document.getElementById('best-display').innerText = `Best: ${highscore}`;
+            
+            canvas.addEventListener('mousedown', handleAction);
+            canvas.addEventListener('touchstart', (e) => { e.preventDefault(); handleAction(); });
+            window.addEventListener('keydown', (e) => { if(e.code === 'Space') handleAction(); });
+            
+            document.getElementById('mute-btn').onclick = () => {
+                muted = !muted;
+                document.getElementById('mute-btn').innerText = muted ? '🔇' : '🔊';
+            };
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function resize() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+        }
+
+        function startGame() {
+            score = 0;
+            updateScore();
+            stackedBlocks = [];
+            particles = [];
+            beam = { angle: 0, angleV: 0, friction: 0.98 };
+            gameActive = true;
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('game-over-overlay').classList.add('hidden');
+            spawnNewBlock();
+        }
+
+        function spawnNewBlock() {
+            const w = 40 + Math.random() * 40;
+            currentBlock = new Block(canvas.width / 2 - w / 2, 80, w, 30, true);
+            // Speed increases with score
+            currentBlock.vx = (4 + score * 0.1) * (Math.random() > 0.5 ? 1 : -1);
+        }
+
+        function handleAction() {
+            if (!gameActive) return;
+            if (currentBlock && !currentBlock.dropped) {
+                currentBlock.dropped = true;
+            }
+        }
+
+        function updateScore() {
+            document.getElementById('score-display').innerText = score;
+            if (score > highscore) {
+                highscore = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, highscore);
+                document.getElementById('best-display').innerText = `Best: ${highscore}`;
+            }
+        }
+
+        function gameOver() {
+            if (!gameActive) return;
+            gameActive = false;
+            document.getElementById('final-score-text').innerText = `You balanced ${score} blocks!`;
+            document.getElementById('game-over-overlay').classList.remove('hidden');
+            playSound(150, 0.4, 'sawtooth');
+        }
+
+        function toggleHelp() {
+            document.getElementById('help-overlay').classList.toggle('hidden');
+        }
+
+        function playSound(freq, duration, type = 'sine') {
+            if (muted) return;
+            if (!audioContext) audioContext = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioContext.createOscillator();
+            const gain = audioContext.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioContext.currentTime);
+            gain.gain.setValueAtTime(0.2, audioContext.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioContext.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioContext.destination);
+            osc.start();
+            osc.stop(audioContext.currentTime + duration);
+        }
+
+        function gameLoop() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            if (gameActive) {
+                // Update Beam Physics
+                let torque = 0;
+                stackedBlocks.forEach(b => {
+                    // Torque = distance * weight * cos(angle)
+                    torque += b.relX * (b.w / 100) * Math.cos(beam.angle);
+                });
+                
+                // Gravity pulls the beam if tilted
+                torque += Math.sin(beam.angle) * 10;
+                
+                beam.angleV += torque * 0.0005;
+                beam.angleV *= beam.friction;
+                beam.angle += beam.angleV;
+
+                if (Math.abs(beam.angle) > Math.PI / 2) {
+                    gameOver();
+                }
+
+                if (currentBlock) {
+                    currentBlock.update();
+                    currentBlock.draw();
+                }
+            }
+
+            // Draw Beam Support
+            const beamY = canvas.height - 150;
+            const beamX = canvas.width / 2;
+            
+            ctx.fillStyle = '#334155';
+            ctx.beginPath();
+            ctx.moveTo(beamX - 30, canvas.height);
+            ctx.lineTo(beamX, beamY);
+            ctx.lineTo(beamX + 30, canvas.height);
+            ctx.fill();
+
+            // Draw Beam
+            ctx.save();
+            ctx.translate(beamX, beamY);
+            ctx.rotate(beam.angle);
+            ctx.fillStyle = '#14B8A6';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#14B8A6';
+            ctx.fillRect(-BEAM_WIDTH/2, -BEAM_HEIGHT/2, BEAM_WIDTH, BEAM_HEIGHT);
+            ctx.restore();
+
+            // Draw Stacked
+            stackedBlocks.forEach(b => b.draw());
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        init();
+    </script>
+</body>
+</html>
