@@ -1630,5 +1630,13 @@
     "category": "Puzzle",
     "accent": "#10B981",
     "addedAt": "2026-12-02T20:57:59Z"
+  },
+  {
+    "slug": "sum-surge",
+    "title": "Sum Surge",
+    "description": "Drag across adjacent numbered tiles to sum exactly 10, trigger chain multipliers, and beat the clock!",
+    "category": "Puzzle",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-02T22:42:27Z"
   }
 ]
