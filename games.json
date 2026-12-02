@@ -1558,5 +1558,13 @@
     "category": "Puzzle",
     "accent": "#E85D04",
     "addedAt": "2026-12-01T22:40:02Z"
+  },
+  {
+    "slug": "tempo-tilt-rhythm",
+    "title": "Tempo Tilt",
+    "description": "Tap the side that matches the incoming rhythm orbs to keep the beam balanced and build your synthwave combo!",
+    "category": "Reflex",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-02T00:33:11Z"
   }
 ]

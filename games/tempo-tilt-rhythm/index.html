@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tempo Tilt</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --accent: #0EA5E9; --bg: #030712; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100dvh; background: var(--bg); color: #fff; font-family: 'Orbitron', sans-serif; overflow: hidden; }
+        #game-container { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+        
+        .hud { position: absolute; top: 0; left: 0; width: 100%; padding: 15px; display: flex; justify-content: space-between; align-items: center; z-index: 10; pointer-events: none; }
+        .hud div { pointer-events: auto; }
+        .back-btn, .icon-btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.3); color: #fff; padding: 8px 15px; text-decoration: none; border-radius: 5px; font-size: 14px; cursor: pointer; transition: 0.2s; }
+        .back-btn:hover, .icon-btn:hover { background: var(--accent); border-color: var(--accent); }
+        .stats { text-align: center; font-weight: bold; text-shadow: 0 0 10px var(--accent); }
+
+        .overlay { position: absolute; inset: 0; background: rgba(3,7,18,0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; text-align: center; padding: 20px; }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin-bottom: 10px; font-size: 2.5rem; text-shadow: 0 0 20px var(--accent); }
+        .overlay p { max-width: 400px; margin-bottom: 25px; line-height: 1.5; color: #94a3b8; }
+        .btn-play { background: var(--accent); color: white; border: none; padding: 15px 40px; font-size: 1.2rem; font-family: inherit; border-radius: 50px; cursor: pointer; font-weight: bold; box-shadow: 0 0 20px var(--accent); transition: 0.3s; }
+        .btn-play:hover { transform: scale(1.05); filter: brightness(1.1); }
+        
+        .controls-hint { position: absolute; bottom: 30px; left: 50%; transform: translateX(-50%); font-size: 0.8rem; color: #4b5563; text-transform: uppercase; letter-spacing: 2px; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            SCORE: <span id="score-val">0</span><br>
+            <small>BEST: <span id="best-val">0</span></small>
+        </div>
+        <div class="icon-btn" onclick="toggleAbout()">?</div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1>TEMPO TILT</h1>
+        <p>Sync your pulse! Tap the left or right side of the screen when rhythm orbs enter the target zones to maintain balance and momentum.</p>
+        <button class="btn-play" onclick="startGame()">START MISSION</button>
+        <div class="controls-hint">L/R ARROWS OR TAP SIDES</div>
+    </div>
+
+    <div id="about-overlay" class="overlay hidden">
+        <h1>HOW TO PLAY</h1>
+        <p>Rhythm orbs fall from the top. Tap Left or Right when they align with the glowing rings.<br><br>Perfect hits keep the platform balanced. Missed beats tilt the board into chaos!</p>
+        <button class="btn-play" onclick="toggleAbout()">GOT IT</button>
+    </div>
+
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 style="color: #ef4444; text-shadow: 0 0 20px #ef4444;">OFF BEAT</h1>
+        <p>Your resonance drifted too far from the core.</p>
+        <div style="margin-bottom: 20px; font-size: 1.5rem;" id="final-score">Score: 0</div>
+        <button class="btn-play" onclick="startGame()">RETRY</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const slug = 'tempo-tilt-rhythm';
+
+let score = 0;
+let bestScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+let gameActive = false;
+let boardTilt = 0; // -1 to 1
+let notes = [];
+let particles = [];
+let nextNoteTime = 0;
+let lastTime = 0;
+let tiltVelocity = 0;
+let combo = 0;
+
+document.getElementById('best-val').innerText = bestScore;
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resize);
+resize();
+
+function toggleAbout() {
+    document.getElementById('about-overlay').classList.toggle('hidden');
+}
+
+function startGame() {
+    score = 0;
+    boardTilt = 0;
+    tiltVelocity = 0;
+    combo = 0;
+    notes = [];
+    particles = [];
+    gameActive = true;
+    document.getElementById('score-val').innerText = '0';
+    document.getElementById('start-screen').classList.add('hidden');
+    document.getElementById('game-over-screen').classList.add('hidden');
+    requestAnimationFrame(gameLoop);
+}
+
+function createNote() {
+    const side = Math.random() > 0.5 ? 1 : -1; // 1 = Right, -1 = Left
+    notes.push({
+        side: side,
+        y: -50,
+        speed: 4 + (score * 0.05),
+        active: true
+    });
+}
+
+function spawnParticle(x, y, color) {
+    for (let i = 0; i < 8; i++) {
+        particles.push({
+            x, y, 
+            vx: (Math.random() - 0.5) * 10,
+            vy: (Math.random() - 0.5) * 10,
+            life: 1,
+            color: color
+        });
+    }
+}
+
+function handleInput(side) {
+    if (!gameActive) return;
+    let hit = false;
+    const targetY = canvas.height * 0.75;
+    
+    for (let note of notes) {
+        if (note.active && note.side === side) {
+            const dist = Math.abs(note.y - targetY);
+            if (dist < 60) {
+                hit = true;
+                note.active = false;
+                const accuracy = 1 - (dist / 60);
+                score += Math.floor(10 * accuracy) + (combo > 5 ? 5 : 0);
+                combo++;
+                // Balancing force
+                tiltVelocity -= side * 0.015;
+                spawnParticle(side === -1 ? canvas.width * 0.25 : canvas.width * 0.75, targetY, '#0EA5E9');
+                document.getElementById('score-val').innerText = score;
+                break;
+            }
+        }
+    }
+    
+    if (!hit) {
+        tiltVelocity += side * 0.02;
+        combo = 0;
+    }
+}
+
+window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') handleInput(-1);
+    if (e.key === 'ArrowRight') handleInput(1);
+});
+
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const touchX = e.touches[0].clientX;
+    handleInput(touchX < canvas.width / 2 ? -1 : 1);
+});
+
+canvas.addEventListener('mousedown', (e) => {
+    handleInput(e.clientX < canvas.width / 2 ? -1 : 1);
+});
+
+function gameOver() {
+    gameActive = false;
+    if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+        document.getElementById('best-val').innerText = bestScore;
+    }
+    document.getElementById('final-score').innerText = 'Final Score: ' + score;
+    document.getElementById('game-over-screen').classList.remove('hidden');
+}
+
+function gameLoop(timestamp) {
+    if (!gameActive) return;
+    const dt = timestamp - lastTime;
+    lastTime = timestamp;
+
+    ctx.fillStyle = '#030712';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+    // Spawn logic
+    if (timestamp > nextNoteTime) {
+        createNote();
+        nextNoteTime = timestamp + Math.max(400, 1000 - (score * 2));
+    }
+
+    // Physics: Tilt gravity
+    tiltVelocity += boardTilt * 0.0015;
+    boardTilt += tiltVelocity;
+    boardTilt *= 0.98; // Friction
+
+    if (Math.abs(boardTilt) > 1.2) gameOver();
+
+    // Draw Background Grid
+    ctx.strokeStyle = 'rgba(14, 165, 233, 0.1)';
+    ctx.lineWidth = 1;
+    for (let i = 0; i < canvas.width; i += 50) {
+        ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+    }
+
+    const targetY = canvas.height * 0.75;
+    const laneL = canvas.width * 0.25;
+    const laneR = canvas.width * 0.75;
+
+    // Draw Target Zones
+    ctx.lineWidth = 4;
+    ctx.strokeStyle = `rgba(14, 165, 233, ${0.3 + Math.sin(timestamp/100)*0.1})`;
+    ctx.beginPath(); ctx.arc(laneL, targetY, 35, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(laneR, targetY, 35, 0, Math.PI * 2); ctx.stroke();
+
+    // Draw Tilting Board
+    ctx.save();
+    ctx.translate(canvas.width / 2, targetY);
+    ctx.rotate(boardTilt * 0.5);
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = '#0EA5E9';
+    ctx.strokeStyle = '#0EA5E9';
+    ctx.lineWidth = 8;
+    ctx.beginPath();
+    ctx.moveTo(-canvas.width * 0.4, 0);
+    ctx.lineTo(canvas.width * 0.4, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // Update and Draw Notes
+    for (let i = notes.length - 1; i >= 0; i--) {
+        const note = notes[i];
+        note.y += note.speed;
+        
+        if (note.active) {
+            const x = note.side === -1 ? laneL : laneR;
+            ctx.fillStyle = note.side === -1 ? '#38bdf8' : '#818cf8';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = ctx.fillStyle;
+            ctx.beginPath();
+            ctx.arc(x, note.y, 20, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        if (note.y > canvas.height + 50) {
+            if (note.active) {
+                tiltVelocity += note.side * 0.05; // Penalty
+                combo = 0;
+            }
+            notes.splice(i, 1);
+        }
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.02;
+        if (p.life <= 0) {
+            particles.splice(i, 1);
+        } else {
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = p.life;
+            ctx.fillRect(p.x, p.y, 4, 4);
+        }
+    }
+    ctx.globalAlpha = 1.0;
+
+    requestAnimationFrame(gameLoop);
+}
+</script>
+</body>
+</html>
