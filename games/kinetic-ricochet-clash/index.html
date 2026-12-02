@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kinetic Ricochet Clash</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #8B5CF6;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; touch-action: none; }
+        body {
+            margin: 0; padding: 0; background: var(--bg);
+            color: var(--text); font-family: 'Orbitron', sans-serif;
+            overflow: hidden; height: 100dvh; width: 100vw;
+        }
+        #game-container {
+            position: relative; width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+        }
+        header {
+            height: 60px; display: flex; align-items: center; justify-content: space-between;
+            padding: 0 15px; background: rgba(0,0,0,0.3); z-index: 10;
+        }
+        .back-btn {
+            color: var(--text); text-decoration: none; font-size: 0.9rem;
+            padding: 5px 10px; border: 1px solid var(--accent); border-radius: 4px;
+        }
+        .stats { display: flex; gap: 20px; font-weight: bold; font-size: 0.9rem; }
+        .accent-text { color: var(--accent); }
+        #game-canvas {
+            flex-grow: 1; width: 100%; background: #020617;
+            cursor: crosshair;
+        }
+        .overlay {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, 0.95);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 20px; text-align: center; z-index: 100;
+        }
+        .hidden { display: none !important; }
+        button {
+            background: var(--accent); color: white; border: none; padding: 12px 30px;
+            font-family: inherit; font-size: 1.1rem; border-radius: 8px; cursor: pointer;
+            margin-top: 20px; text-transform: uppercase; transition: transform 0.1s;
+        }
+        button:active { transform: scale(0.95); }
+        .help-btn { width: 32px; height: 32px; border: 1px solid var(--text); border-radius: 50%; background: none; color: var(--text); padding: 0; margin: 0; }
+        h1 { color: var(--accent); margin: 0 0 10px; font-size: 2rem; }
+        p { line-height: 1.5; max-width: 400px; margin: 10px 0; font-size: 0.9rem; }
+        .controls-hint { position: absolute; bottom: 20px; width: 100%; text-align: center; font-size: 0.7rem; opacity: 0.6; pointer-events: none; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                <span>SCORE: <span id="score-val" class="accent-text">0</span></span>
+                <span>LEVEL: <span id="level-val" class="accent-text">1</span></span>
+                <span>SHOTS: <span id="shots-val" class="accent-text">5</span></span>
+            </div>
+            <button class="help-btn" id="help-trigger">?</button>
+        </header>
+
+        <canvas id="game-canvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>KINETIC CLASH</h1>
+            <p>Drag to aim, release to launch your kinetic orb. Clear all target nodes using physics ricochets to advance!</p>
+            <button id="start-btn">Enter Flux</button>
+        </div>
+
+        <div id="game-over-screen" class="overlay hidden">
+            <h1 id="over-title">GRID DEPLETED</h1>
+            <p>High Score: <span id="best-val" class="accent-text">0</span></p>
+            <p id="final-score-msg"></p>
+            <button id="retry-btn">Re-Initialize</button>
+        </div>
+
+        <div id="how-to-play" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>• Drag mouse/finger anywhere to aim.</p>
+            <p>• Release to fire your energy orb.</p>
+            <p>• Bounce off walls and hit all white nodes.</p>
+            <p>• Don't run out of shots!</p>
+            <button id="close-help">Got it</button>
+        </div>
+        
+        <div class="controls-hint">DRAG TO AIM • RELEASE TO FIRE</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const SLUG = 'kinetic-ricochet-clash';
+
+        let state = {
+            score: 0,
+            level: 1,
+            shots: 5,
+            targets: [],
+            projectile: null,
+            isAiming: false,
+            aimX: 0,
+            aimY: 0,
+            particles: [],
+            active: false,
+            shaking: 0
+        };
+
+        const config = {
+            orbRadius: 10,
+            targetRadius: 18,
+            maxSpeed: 12,
+            friction: 0.995,
+            wallBounces: 0
+        };
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = canvas.offsetHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        const saveScore = () => localStorage.setItem('fun_arcade_highscore_' + SLUG, Math.max(state.score, localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0));
+        const getBest = () => localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+
+        function spawnLevel() {
+            state.targets = [];
+            state.projectile = null;
+            state.shots = Math.max(3, 6 - Math.floor(state.level / 5));
+            updateHUD();
+            
+            const count = 3 + Math.floor(state.level / 2);
+            for (let i = 0; i < count; i++) {
+                state.targets.push({
+                    x: 50 + Math.random() * (canvas.width - 100),
+                    y: 100 + Math.random() * (canvas.height - 250),
+                    r: config.targetRadius,
+                    pulse: Math.random() * Math.PI
+                });
+            }
+        }
+
+        function createExplosion(x, y, color) {
+            for (let i = 0; i < 12; i++) {
+                state.particles.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    life: 1.0,
+                    color
+                });
+            }
+            state.shaking = 5;
+        }
+
+        function updateHUD() {
+            document.getElementById('score-val').innerText = state.score;
+            document.getElementById('level-val').innerText = state.level;
+            document.getElementById('shots-val').innerText = state.shots;
+        }
+
+        function handleInputStart(e) {
+            if (!state.active || state.projectile) return;
+            state.isAiming = true;
+            const t = e.touches ? e.touches[0] : e;
+            state.aimX = t.clientX;
+            state.aimY = t.clientY - 60;
+        }
+
+        function handleInputMove(e) {
+            if (!state.isAiming) return;
+            const t = e.touches ? e.touches[0] : e;
+            state.aimX = t.clientX;
+            state.aimY = t.clientY - 60;
+        }
+
+        function handleInputEnd() {
+            if (!state.isAiming) return;
+            state.isAiming = false;
+
+            const originX = canvas.width / 2;
+            const originY = canvas.height - 60;
+            const dx = state.aimX - originX;
+            const dy = state.aimY - originY;
+            const angle = Math.atan2(dy, dx);
+            const dist = Math.min(Math.sqrt(dx*dx + dy*dy), 150);
+            const power = (dist / 150) * config.maxSpeed;
+
+            if (power < 1) return;
+
+            state.shots--;
+            updateHUD();
+            state.projectile = {
+                x: originX,
+                y: originY,
+                vx: -Math.cos(angle) * power,
+                vy: -Math.sin(angle) * power
+            };
+        }
+
+        canvas.addEventListener('mousedown', handleInputStart);
+        canvas.addEventListener('mousemove', handleInputMove);
+        window.addEventListener('mouseup', handleInputEnd);
+        canvas.addEventListener('touchstart', handleInputStart);
+        canvas.addEventListener('touchmove', handleInputMove);
+        window.addEventListener('touchend', handleInputEnd);
+
+        function update() {
+            if (!state.active) return;
+
+            // Particles
+            for (let i = state.particles.length - 1; i >= 0; i--) {
+                const p = state.particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) state.particles.splice(i, 1);
+            }
+
+            // Projectile
+            if (state.projectile) {
+                const p = state.projectile;
+                p.x += p.vx;
+                p.y += p.vy;
+                p.vx *= config.friction;
+                p.vy *= config.friction;
+
+                // Wall Bounces
+                if (p.x < config.orbRadius || p.x > canvas.width - config.orbRadius) {
+                    p.vx *= -1;
+                    p.x = p.x < config.orbRadius ? config.orbRadius : canvas.width - config.orbRadius;
+                }
+                if (p.y < config.orbRadius) {
+                    p.vy *= -1;
+                    p.y = config.orbRadius;
+                }
+
+                // Target Collisions
+                for (let i = state.targets.length - 1; i >= 0; i--) {
+                    const t = state.targets[i];
+                    const dx = p.x - t.x;
+                    const dy = p.y - t.y;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    if (dist < config.orbRadius + t.r) {
+                        createExplosion(t.x, t.y, '#fff');
+                        state.targets.splice(i, 1);
+                        state.score += 10 * state.level;
+                        updateHUD();
+                    }
+                }
+
+                // Stop check
+                if (Math.abs(p.vx) + Math.abs(p.vy) < 0.3 || p.y > canvas.height + 50) {
+                    state.projectile = null;
+                    checkTurnEnd();
+                }
+            }
+            
+            if (state.shaking > 0) state.shaking--;
+        }
+
+        function checkTurnEnd() {
+            if (state.targets.length === 0) {
+                state.level++;
+                spawnLevel();
+            } else if (state.shots <= 0 && !state.projectile) {
+                gameOver();
+            }
+        }
+
+        function gameOver() {
+            state.active = false;
+            saveScore();
+            document.getElementById('best-val').innerText = getBest();
+            document.getElementById('final-score-msg').innerText = `You cleared ${state.level - 1} sectors with a score of ${state.score}!`;
+            document.getElementById('game-over-screen').classList.remove('hidden');
+        }
+
+        function draw() {
+            ctx.save();
+            if (state.shaking > 0) ctx.translate(Math.random()*4-2, Math.random()*4-2);
+            
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Grid
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            for (let i = 0; i < canvas.width; i += 40) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+            }
+            for (let i = 0; i < canvas.height; i += 40) {
+                ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke();
+            }
+
+            // Targets
+            state.targets.forEach(t => {
+                t.pulse += 0.05;
+                const pulseSize = Math.sin(t.pulse) * 3;
+                ctx.beginPath();
+                ctx.arc(t.x, t.y, t.r + pulseSize, 0, Math.PI * 2);
+                ctx.fillStyle = '#fff';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#fff';
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            });
+
+            // Launcher Base
+            const originX = canvas.width / 2;
+            const originY = canvas.height - 60;
+            ctx.beginPath();
+            ctx.arc(originX, originY, 20, 0, Math.PI * 2);
+            ctx.strokeStyle = '#8B5CF6';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+
+            // Aim Line
+            if (state.isAiming) {
+                const dx = state.aimX - originX;
+                const dy = state.aimY - originY;
+                const angle = Math.atan2(dy, dx);
+                const dist = Math.min(Math.sqrt(dx*dx + dy*dy), 150);
+                
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.moveTo(originX, originY);
+                ctx.lineTo(originX - Math.cos(angle) * dist * 2, originY - Math.sin(angle) * dist * 2);
+                ctx.strokeStyle = 'rgba(139, 92, 246, 0.5)';
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Projectile
+            if (state.projectile) {
+                ctx.beginPath();
+                ctx.arc(state.projectile.x, state.projectile.y, config.orbRadius, 0, Math.PI * 2);
+                ctx.fillStyle = '#8B5CF6';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#8B5CF6';
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+
+            // Particles
+            state.particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            });
+            ctx.globalAlpha = 1;
+
+            ctx.restore();
+            requestAnimationFrame(draw);
+        }
+
+        // Loop
+        setInterval(update, 1000/60);
+        draw();
+
+        // UI Controls
+        document.getElementById('start-btn').onclick = () => {
+            document.getElementById('start-screen').classList.add('hidden');
+            state.active = true;
+            state.score = 0;
+            state.level = 1;
+            spawnLevel();
+        };
+        document.getElementById('retry-btn').onclick = () => {
+            document.getElementById('game-over-screen').classList.add('hidden');
+            state.active = true;
+            state.score = 0;
+            state.level = 1;
+            spawnLevel();
+        };
+        document.getElementById('help-trigger').onclick = () => document.getElementById('how-to-play').classList.remove('hidden');
+        document.getElementById('close-help').onclick = () => document.getElementById('how-to-play').classList.add('hidden');
+    </script>
+</body>
+</html>

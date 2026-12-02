@@ -1598,5 +1598,13 @@
     "category": "Physics",
     "accent": "#14B8A6",
     "addedAt": "2026-12-02T11:09:24Z"
+  },
+  {
+    "slug": "kinetic-ricochet-clash",
+    "title": "Kinetic Ricochet Clash",
+    "description": "Aim and fire your kinetic orb to shatter all targets using ricochets before your projectiles run out!",
+    "category": "Physics",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-02T13:53:48Z"
   }
 ]
