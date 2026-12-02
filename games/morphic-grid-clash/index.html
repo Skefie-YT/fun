@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Morphic Grid Clash</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #10B981;
+            --bg: #0f172a;
+            --tile: #1e293b;
+            --active: #34d399;
+            --error: #ef4444;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background: var(--bg);
+            color: white;
+            font-family: 'Outfit', sans-serif;
+            height: 100dvh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            background: rgba(0,0,0,0.3);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            z-index: 10;
+        }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            font-weight: 700;
+            font-size: 14px;
+            padding: 6px 12px;
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 6px;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-weight: 700;
+        }
+        .score-val { color: var(--accent); }
+        .btn-help {
+            background: rgba(255,255,255,0.1);
+            border: none;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-weight: 700;
+        }
+        #game-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            padding: 20px;
+        }
+        #timer-bar-container {
+            width: 100%;
+            max-width: 400px;
+            height: 6px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 3px;
+            margin-bottom: 20px;
+            overflow: hidden;
+        }
+        #timer-bar {
+            width: 100%;
+            height: 100%;
+            background: var(--accent);
+            transition: width 0.1s linear;
+        }
+        #grid {
+            display: grid;
+            gap: 10px;
+            max-width: 400px;
+            width: 100%;
+            aspect-ratio: 1 / 1;
+        }
+        .tile {
+            background: var(--tile);
+            border-radius: 8px;
+            cursor: pointer;
+            transition: transform 0.1s, background 0.2s;
+            position: relative;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.2);
+        }
+        .tile.active { background: var(--active); transform: scale(0.95); }
+        .tile.error { background: var(--error); }
+        .tile.hint { background: var(--active); opacity: 0.8; }
+
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            padding: 20px;
+            text-align: center;
+        }
+        .overlay h1 { font-size: 2.5rem; margin-bottom: 10px; color: var(--accent); }
+        .overlay p { max-width: 400px; margin-bottom: 30px; opacity: 0.9; line-height: 1.5; }
+        .overlay.hidden { display: none; }
+        
+        .btn-main {
+            background: var(--accent);
+            border: none;
+            padding: 15px 40px;
+            color: #000;
+            font-weight: 700;
+            font-size: 1.2rem;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .btn-main:active { transform: scale(0.95); }
+
+        #status-msg {
+            margin-top: 20px;
+            font-weight: 700;
+            height: 24px;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>Score: <span id="score" class="score-val">0</span></div>
+            <div>Best: <span id="best" class="score-val">0</span></div>
+        </div>
+        <button class="btn-help" onclick="toggleHelp()">?</button>
+    </header>
+
+    <div id="game-container">
+        <div id="timer-bar-container"><div id="timer-bar"></div></div>
+        <div id="grid"></div>
+        <div id="status-msg"></div>
+    </div>
+
+    <!-- Overlays -->
+    <div id="start-overlay" class="overlay">
+        <h1>MORPHIC GRID</h1>
+        <p>Watch the pattern flash, then tap the same tiles to match it before time runs out. The grid grows as you progress!</p>
+        <button class="btn-main" onclick="startGame()">PLAY NOW</button>
+    </div>
+
+    <div id="gameover-overlay" class="overlay hidden">
+        <h1 style="color: var(--error)">SYSTEM CRASH</h1>
+        <p>Your memory failed the sync. <br>Final Score: <span id="final-score">0</span></p>
+        <button class="btn-main" onclick="startGame()">RETRY</button>
+    </div>
+
+    <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+        <h1>HOW TO PLAY</h1>
+        <p>1. A pattern will flash on the grid.<br>2. When the timer starts, tap the tiles that flashed.<br>3. Speed and complexity increase every level.<br>4. One wrong move ends the run!</p>
+        <p style="font-size: 0.8rem; opacity: 0.7">Click anywhere to close</p>
+    </div>
+
+    <script>
+        const slug = 'morphic-grid-clash';
+        const gridEl = document.getElementById('grid');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const timerBar = document.getElementById('timer-bar');
+        const statusMsg = document.getElementById('status-msg');
+        const startOverlay = document.getElementById('start-overlay');
+        const gameOverOverlay = document.getElementById('gameover-overlay');
+        const helpOverlay = document.getElementById('help-overlay');
+
+        let score = 0;
+        let level = 1;
+        let currentPattern = [];
+        let playerProgress = [];
+        let isAcceptingInput = false;
+        let timerInterval;
+        let timeLeft = 0;
+        let maxTime = 0;
+        let gridSize = 3;
+
+        const STORAGE_KEY = 'fun_arcade_highscore_' + slug;
+        let bestScore = localStorage.getItem(STORAGE_KEY) || 0;
+        bestEl.innerText = bestScore;
+
+        function toggleHelp() {
+            helpOverlay.classList.toggle('hidden');
+        }
+
+        function updateBest() {
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem(STORAGE_KEY, bestScore);
+                bestEl.innerText = bestScore;
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            level = 1;
+            gridSize = 3;
+            scoreEl.innerText = score;
+            startOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+            nextLevel();
+        }
+
+        function nextLevel() {
+            isAcceptingInput = false;
+            playerProgress = [];
+            currentPattern = [];
+            statusMsg.innerText = "WATCH...";
+            statusMsg.style.color = "#fff";
+            timerBar.style.width = "100%";
+
+            // Difficulty curve
+            if (level % 4 === 0 && gridSize < 6) gridSize++;
+            
+            gridEl.style.gridTemplateColumns = `repeat(${gridSize}, 1fr)`;
+            renderGrid();
+
+            const tileCount = gridSize * gridSize;
+            const patternSize = Math.min(tileCount - 1, 2 + Math.floor(level / 2));
+            
+            const indices = Array.from({length: tileCount}, (_, i) => i);
+            for (let i = 0; i < patternSize; i++) {
+                const rand = Math.floor(Math.random() * indices.length);
+                currentPattern.push(indices.splice(rand, 1)[0]);
+            }
+
+            setTimeout(() => {
+                flashPattern();
+            }, 500);
+        }
+
+        function renderGrid() {
+            gridEl.innerHTML = '';
+            for (let i = 0; i < gridSize * gridSize; i++) {
+                const tile = document.createElement('div');
+                tile.className = 'tile';
+                tile.dataset.index = i;
+                tile.addEventListener('pointerdown', () => handleTileClick(i));
+                gridEl.appendChild(tile);
+            }
+        }
+
+        function flashPattern() {
+            const tiles = document.querySelectorAll('.tile');
+            currentPattern.forEach(idx => {
+                tiles[idx].classList.add('hint');
+            });
+
+            setTimeout(() => {
+                tiles.forEach(t => t.classList.remove('hint'));
+                startRound();
+            }, 800 + (level * 50));
+        }
+
+        function startRound() {
+            isAcceptingInput = true;
+            statusMsg.innerText = "REPLICATE!";
+            statusMsg.style.color = "var(--accent)";
+            
+            maxTime = Math.max(1000, 3000 - (level * 100));
+            timeLeft = maxTime;
+            
+            clearInterval(timerInterval);
+            timerInterval = setInterval(() => {
+                timeLeft -= 50;
+                const pct = (timeLeft / maxTime) * 100;
+                timerBar.style.width = pct + "%";
+                
+                if (timeLeft <= 0) {
+                    gameOver("OUT OF TIME");
+                }
+            }, 50);
+        }
+
+        function handleTileClick(index) {
+            if (!isAcceptingInput) return;
+
+            const tile = gridEl.children[index];
+            if (tile.classList.contains('active')) return;
+
+            if (currentPattern.includes(index)) {
+                tile.classList.add('active');
+                playerProgress.push(index);
+                beep(400 + (playerProgress.length * 50), 0.1);
+
+                if (playerProgress.length === currentPattern.length) {
+                    winLevel();
+                }
+            } else {
+                tile.classList.add('error');
+                gameOver("WRONG KEY");
+            }
+        }
+
+        function winLevel() {
+            isAcceptingInput = false;
+            clearInterval(timerInterval);
+            score += level * 10;
+            scoreEl.innerText = score;
+            statusMsg.innerText = "SYNC COMPLETE";
+            statusMsg.style.color = "var(--active)";
+            level++;
+            
+            setTimeout(nextLevel, 800);
+        }
+
+        function gameOver(reason) {
+            isAcceptingInput = false;
+            clearInterval(timerInterval);
+            updateBest();
+            
+            statusMsg.innerText = reason;
+            statusMsg.style.color = "var(--error)";
+            beep(150, 0.3);
+
+            setTimeout(() => {
+                document.getElementById('final-score').innerText = score;
+                gameOverOverlay.classList.remove('hidden');
+            }, 1000);
+        }
+
+        // Sound FX using Web Audio API
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function beep(freq, duration) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        // Prevent scroll on mobile touch
+        document.addEventListener('touchmove', (e) => e.preventDefault(), { passive: false });
+    </script>
+</body>
+</html>

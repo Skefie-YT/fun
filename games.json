@@ -1566,5 +1566,13 @@
     "category": "Reflex",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-02T00:33:11Z"
+  },
+  {
+    "slug": "morphic-grid-clash",
+    "title": "Morphic Grid Clash",
+    "description": "Memorize the flashing grid pattern and replicate it exactly before the timer runs out. How long can you survive the morphing chaos?",
+    "category": "Puzzle",
+    "accent": "#10B981",
+    "addedAt": "2026-12-02T03:14:18Z"
   }
 ]
