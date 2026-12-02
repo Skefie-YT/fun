@@ -1582,5 +1582,13 @@
     "category": "Physics",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-02T06:01:32Z"
+  },
+  {
+    "slug": "swing-volt-pulse",
+    "title": "Swing Volt Pulse",
+    "description": "Grapple between rotating electrodes to climb higher while dodging the rising surge and lethal static barriers.",
+    "category": "Action",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-02T08:24:04Z"
   }
 ]

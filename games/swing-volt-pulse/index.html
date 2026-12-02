@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Swing Volt Pulse</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0a0a0c;
+            --panel: rgba(20, 20, 25, 0.9);
+        }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100dvh; background: var(--bg); color: #fff; font-family: 'Orbitron', sans-serif; overflow: hidden; }
+        
+        #game-container { position: relative; width: 100%; height: 100%; max-width: 600px; margin: 0 auto; background: #000; overflow: hidden; }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+        .ui-top { position: absolute; top: 0; left: 0; width: 100%; padding: 15px; display: flex; justify-content: space-between; align-items: center; z-index: 10; pointer-events: none; }
+        .ui-top * { pointer-events: auto; }
+        .back-btn { color: #fff; text-decoration: none; font-size: 14px; border: 1px solid rgba(255,255,255,0.3); padding: 5px 10px; border-radius: 4px; background: rgba(0,0,0,0.5); }
+        .score-hud { font-weight: bold; text-align: center; }
+        .score-val { color: var(--accent); font-size: 24px; display: block; }
+        .help-btn { background: rgba(255,255,255,0.1); border: 1px solid #fff; color: #fff; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-family: inherit; }
+
+        .overlay { position: absolute; inset: 0; background: var(--panel); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; padding: 20px; text-align: center; transition: opacity 0.3s; }
+        .hidden { display: none; }
+        h1 { color: var(--accent); margin-bottom: 10px; font-size: 2.5rem; text-shadow: 0 0 10px var(--accent); }
+        .btn-main { background: var(--accent); border: none; color: white; padding: 15px 40px; font-size: 1.2rem; font-family: inherit; border-radius: 30px; cursor: pointer; margin-top: 20px; transition: transform 0.1s; }
+        .btn-main:active { transform: scale(0.95); }
+        .info-card { background: rgba(255,255,255,0.05); padding: 15px; border-radius: 10px; margin: 15px 0; max-width: 80%; line-height: 1.6; font-size: 0.9rem; }
+        
+        .controls-hint { position: absolute; bottom: 20px; font-size: 12px; opacity: 0.6; width: 100%; text-align: center; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="ui-top">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="score-hud">
+            <span id="score-current" class="score-val">0</span>
+            <span style="font-size: 10px; opacity: 0.7;">BEST: <span id="score-best">0</span></span>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Screens -->
+    <div id="screen-start" class="overlay">
+        <h1>SWING VOLT</h1>
+        <div class="info-card">Hold to grapple onto the nearest electrode and build momentum. Release to launch upwards. Avoid the rising surge and red static walls!</div>
+        <button class="btn-main" onclick="startGame()">INITIALIZE</button>
+        <div class="controls-hint">TAP & HOLD TO SWING • SPACEBAR SUPPORTED</div>
+    </div>
+
+    <div id="screen-gameover" class="overlay hidden">
+        <h2 style="color: #ff4444;">SYSTEM FAILURE</h2>
+        <p id="final-score-msg" style="font-size: 1.5rem; margin: 10px 0;">Score: 0</p>
+        <button class="btn-main" onclick="startGame()">REBOOT</button>
+    </div>
+
+    <div id="screen-help" class="overlay hidden" onclick="toggleHelp()">
+        <h2>HOW TO PLAY</h2>
+        <div class="info-card">
+            1. Hold screen/Space to extend your energy tether.<br>
+            2. You will orbit the closest node while holding.<br>
+            3. Momentum is key! Release at the peak of your swing.<br>
+            4. Don't let the bottom lightning surge catch you.<br>
+            5. Avoid the red static fields on the walls.
+        </div>
+        <p style="font-size: 12px;">(Click anywhere to close)</p>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const slug = 'swing-volt-pulse';
+    
+    let width, height;
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+    document.getElementById('score-best').textContent = bestScore;
+
+    let gameState = 'START'; // START, PLAYING, GAMEOVER
+    let player, nodes, particles, surgeY, camY, isGrappling, targetNode, obstacles;
+    
+    const SETTINGS = {
+        gravity: 0.25,
+        swingForce: 0.15,
+        friction: 0.985,
+        surgeSpeed: 1.1,
+        nodeDist: 180,
+        accent: '#E85D04',
+        danger: '#ff4444'
+    };
+
+    function init() {
+        resize();
+        window.addEventListener('resize', resize);
+        ['mousedown', 'touchstart'].forEach(e => window.addEventListener(e, (ev) => { if(gameState === 'PLAYING') handleInput(true); }));
+        ['mouseup', 'touchend'].forEach(e => window.addEventListener(e, (ev) => { if(gameState === 'PLAYING') handleInput(false); }));
+        window.addEventListener('keydown', (e) => { if(e.code === 'Space') handleInput(true); });
+        window.addEventListener('keyup', (e) => { if(e.code === 'Space') handleInput(false); });
+        requestAnimationFrame(loop);
+    }
+
+    function resize() {
+        width = canvas.width = canvas.offsetWidth;
+        height = canvas.height = canvas.offsetHeight;
+    }
+
+    function startGame() {
+        score = 0;
+        document.getElementById('score-current').textContent = "0";
+        gameState = 'PLAYING';
+        document.getElementById('screen-start').classList.add('hidden');
+        document.getElementById('screen-gameover').classList.add('hidden');
+        
+        player = { x: width/2, y: height - 100, vx: 0, vy: 0, radius: 10, angle: 0, speed: 0 };
+        nodes = [];
+        particles = [];
+        obstacles = [];
+        camY = 0;
+        surgeY = height + 300;
+        isGrappling = false;
+        
+        // Initial nodes
+        for(let i=0; i<6; i++) {
+            spawnNode((height - 150) - (i * SETTINGS.nodeDist));
+        }
+    }
+
+    function spawnNode(y) {
+        const margin = 60;
+        nodes.push({
+            x: margin + Math.random() * (width - margin * 2),
+            y: y,
+            radius: 8 + Math.random() * 6,
+            phase: Math.random() * Math.PI * 2
+        });
+        
+        // Occasional obstacles
+        if (score > 5 && Math.random() > 0.6) {
+            obstacles.push({
+                y: y + SETTINGS.nodeDist/2,
+                x: Math.random() > 0.5 ? 0 : width - 20,
+                w: 20 + Math.random() * 40,
+                h: 60
+            });
+        }
+    }
+
+    function handleInput(down) {
+        if (down) {
+            // Find closest node within reach
+            let closest = null;
+            let minDist = 250;
+            nodes.forEach(n => {
+                let d = Math.hypot(player.x - n.x, player.y - n.y);
+                if (d < minDist) {
+                    minDist = d;
+                    closest = n;
+                }
+            });
+            if (closest) {
+                targetNode = closest;
+                isGrappling = true;
+                playTone(440 + (Math.random() * 100), 0.05);
+            }
+        } else {
+            isGrappling = false;
+            targetNode = null;
+        }
+    }
+
+    function toggleHelp() {
+        document.getElementById('screen-help').classList.toggle('hidden');
+    }
+
+    function gameOver() {
+        gameState = 'GAMEOVER';
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+            document.getElementById('score-best').textContent = bestScore;
+        }
+        document.getElementById('final-score-msg').textContent = "Score: " + score;
+        document.getElementById('screen-gameover').classList.remove('hidden');
+        playTone(150, 0.3);
+    }
+
+    function update() {
+        if (gameState !== 'PLAYING') return;
+
+        // Surge Speed scales slightly with score
+        surgeY -= (SETTINGS.surgeSpeed + (score * 0.02));
+
+        if (isGrappling && targetNode) {
+            let dx = player.x - targetNode.x;
+            let dy = player.y - targetNode.y;
+            let dist = Math.hypot(dx, dy);
+            let angle = Math.atan2(dy, dx);
+            
+            // Physics: Swivel tension
+            let accelX = -Math.cos(angle) * SETTINGS.swingForce;
+            let accelY = -Math.sin(angle) * SETTINGS.swingForce;
+            
+            player.vx += accelX;
+            player.vy += accelY;
+            
+            // Particles
+            if (Math.random() > 0.5) spawnParticle(player.x, player.y, SETTINGS.accent);
+        } else {
+            player.vy += SETTINGS.gravity;
+        }
+
+        player.vx *= SETTINGS.friction;
+        player.vy *= SETTINGS.friction;
+        player.x += player.vx;
+        player.y += player.vy;
+
+        // Wall bounce
+        if (player.x < player.radius) { player.x = player.radius; player.vx *= -0.8; }
+        if (player.x > width - player.radius) { player.x = width - player.radius; player.vx *= -0.8; }
+
+        // Camera
+        let targetCam = player.y - height * 0.6;
+        if (targetCam < camY) camY += (targetCam - camY) * 0.1;
+
+        // Node management
+        if (nodes[nodes.length - 1].y > camY - 200) {
+            spawnNode(nodes[nodes.length - 1].y - SETTINGS.nodeDist);
+        }
+
+        // Scoring based on height reached
+        let currentHeightScore = Math.floor(Math.abs(player.y - (height - 100)) / 50);
+        if (currentHeightScore > score) {
+            score = currentHeightScore;
+            document.getElementById('score-current').textContent = score;
+        }
+
+        // Collisions
+        if (player.y > surgeY + 50) gameOver(); // Fell into surge
+        
+        obstacles.forEach(obs => {
+            if (player.x + player.radius > obs.x && player.x - player.radius < obs.x + obs.w &&
+                player.y + player.radius > obs.y && player.y - player.radius < obs.y + obs.h) {
+                gameOver();
+            }
+        });
+
+        // Clean up memory
+        if (nodes.length > 20) nodes.shift();
+        if (obstacles.length > 10) obstacles.shift();
+        particles = particles.filter(p => p.life > 0);
+        particles.forEach(p => {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+        });
+    }
+
+    function spawnParticle(x, y, color) {
+        particles.push({
+            x, y, color, 
+            vx: (Math.random() - 0.5) * 4,
+            vy: (Math.random() - 0.5) * 4,
+            life: 1.0
+        });
+    }
+
+    function draw() {
+        ctx.fillStyle = '#000';
+        ctx.fillRect(0, 0, width, height);
+
+        ctx.save();
+        ctx.translate(0, -camY);
+
+        // Draw Surge
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = '#4488ff';
+        ctx.strokeStyle = '#4488ff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        for(let i=0; i<=width; i+=20) {
+            let h = Math.sin(Date.now()*0.01 + i*0.1) * 15;
+            ctx.lineTo(i, surgeY + h);
+        }
+        ctx.lineTo(width, height + camY + 1000);
+        ctx.lineTo(0, height + camY + 1000);
+        ctx.closePath();
+        ctx.fillStyle = 'rgba(68, 136, 255, 0.2)';
+        ctx.fill();
+        ctx.stroke();
+
+        // Draw obstacles
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = SETTINGS.danger;
+        ctx.fillStyle = SETTINGS.danger;
+        obstacles.forEach(obs => {
+            ctx.fillRect(obs.x, obs.y, obs.w, obs.h);
+            // Pulsing static lines
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            ctx.moveTo(obs.x, obs.y + Math.random()*obs.h);
+            ctx.lineTo(obs.x + obs.w, obs.y + Math.random()*obs.h);
+            ctx.stroke();
+        });
+
+        // Draw Nodes
+        nodes.forEach(n => {
+            let pulse = Math.sin(Date.now() * 0.005 + n.phase) * 3;
+            ctx.shadowBlur = 10 + pulse;
+            ctx.shadowColor = SETTINGS.accent;
+            ctx.fillStyle = SETTINGS.accent;
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, n.radius + pulse/2, 0, Math.PI * 2);
+            ctx.fill();
+            // Core
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, n.radius * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+        });
+
+        // Tether
+        if (isGrappling && targetNode) {
+            ctx.shadowBlur = 5;
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.beginPath();
+            ctx.moveTo(player.x, player.y);
+            ctx.lineTo(targetNode.x, targetNode.y);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // Particles
+        particles.forEach(p => {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, 3, 3);
+        });
+        ctx.globalAlpha = 1.0;
+
+        // Player
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = '#fff';
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+        ctx.fill();
+
+        ctx.restore();
+    }
+
+    function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    // Audio context for sound effects
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playTone(freq, duration) {
+        if(audioCtx.state === 'suspended') audioCtx.resume();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    init();
+</script>
+</body>
+</html>
