@@ -1614,5 +1614,13 @@
     "category": "Puzzle",
     "accent": "#10B981",
     "addedAt": "2026-12-02T16:09:18Z"
+  },
+  {
+    "slug": "neon-beat-shifter",
+    "title": "Neon Beat Shifter",
+    "description": "Switch between color lanes in sync with the beat to collect neon orbs and dodge the void walls!",
+    "category": "Arcade",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-02T18:50:49Z"
   }
 ]
