@@ -1670,5 +1670,13 @@
     "category": "Puzzle",
     "accent": "#14B8A6",
     "addedAt": "2026-12-03T09:35:29Z"
+  },
+  {
+    "slug": "memory-mimic-duel",
+    "title": "Memory Mimic Duel",
+    "description": "Watch the glowing grid pattern, memorize the sequence, and replicate it perfectly before the timer runs out to charge your core!",
+    "category": "Puzzle",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-03T12:13:49Z"
   }
 ]
