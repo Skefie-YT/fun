@@ -1638,5 +1638,13 @@
     "category": "Puzzle",
     "accent": "#14B8A6",
     "addedAt": "2026-12-02T22:42:27Z"
+  },
+  {
+    "slug": "trigger-lock",
+    "title": "Trigger Lock",
+    "description": "Tap or press Space the instant the sweeping laser hits the target zone to crack the vault!",
+    "category": "Reflex",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-03T00:49:47Z"
   }
 ]
