@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Morphic Pulse Match</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #14B8A6;
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .header {
+            padding: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.8);
+            z-index: 10;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: bold;
+            padding: 0.5rem 1rem;
+            border: 2px solid var(--accent);
+            border-radius: 8px;
+            transition: 0.2s;
+        }
+        .stats {
+            text-align: center;
+        }
+        .score-val { color: var(--accent); font-weight: 700; font-size: 1.2rem; }
+        .how-btn {
+            background: none;
+            border: 2px solid var(--text);
+            color: var(--text);
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        #game-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(2, 1fr);
+            gap: 15px;
+            width: 100%;
+            max-width: 340px;
+        }
+
+        .tile {
+            aspect-ratio: 1;
+            background: var(--surface);
+            border-radius: 16px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            border: 4px solid transparent;
+            transition: transform 0.1s, background 0.2s, border-color 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .tile:active { transform: scale(0.95); }
+        .tile.active { background: var(--accent); border-color: white; }
+        .tile.wrong { background: #ef4444; border-color: #fca5a5; }
+
+        .shape {
+            width: 50%;
+            height: 50%;
+            background: white;
+            opacity: 0.8;
+            transition: 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        .shape-0 { border-radius: 50%; } /* Circle */
+        .shape-1 { transform: rotate(45deg); } /* Diamond */
+        .shape-2 { clip-path: polygon(50% 0%, 0% 100%, 100% 100%); } /* Triangle */
+        .shape-3 { border-radius: 4px; } /* Square */
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            padding: 2rem;
+            text-align: center;
+        }
+        .hidden { display: none !important; }
+
+        h1 { margin: 0 0 1rem; color: var(--accent); }
+        .btn-main {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            font-size: 1.2rem;
+            border-radius: 12px;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 1rem;
+        }
+
+        .status-msg {
+            font-size: 1.5rem;
+            font-weight: bold;
+            margin-bottom: 20px;
+            height: 2rem;
+            color: var(--accent);
+        }
+
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 0.8rem;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>Score: <span id="score" class="score-val">0</span></div>
+            <div style="font-size: 0.8rem">Best: <span id="best">0</span></div>
+        </div>
+        <button class="how-btn" onclick="toggleHow()">?</button>
+    </div>
+
+    <div id="game-container">
+        <div id="status-text" class="status-msg">Watch the Pulse...</div>
+        <div class="grid" id="grid">
+            <div class="tile" data-index="0"><div class="shape shape-0"></div></div>
+            <div class="tile" data-index="1"><div class="shape shape-1"></div></div>
+            <div class="tile" data-index="2"><div class="shape shape-2"></div></div>
+            <div class="tile" data-index="3"><div class="shape shape-3"></div></div>
+        </div>
+        <div class="controls-hint">Tap tiles to repeat the sequence</div>
+    </div>
+
+    <!-- Overlays -->
+    <div id="start-overlay" class="overlay">
+        <h1>Morphic Pulse</h1>
+        <p>A high-speed memory duel. Watch the shapes light up and repeat the pattern precisely as it grows longer.</p>
+        <button class="btn-main" onclick="startGame()">Start Pulse</button>
+    </div>
+
+    <div id="how-overlay" class="overlay hidden">
+        <h2>How to Play</h2>
+        <p>1. The grid will flash a sequence.</p>
+        <p>2. Wait for "Your Turn!" to appear.</p>
+        <p>3. Tap the tiles in the exact order they flashed.</p>
+        <p>4. The pattern gets longer every round!</p>
+        <button class="btn-main" onclick="toggleHow()">Got it</button>
+    </div>
+
+    <div id="gameover-overlay" class="overlay hidden">
+        <h2 style="color: #ef4444;">Pulse Lost</h2>
+        <p>Final Score: <span id="final-score">0</span></p>
+        <button class="btn-main" onclick="startGame()">Try Again</button>
+    </div>
+
+    <script>
+        const slug = 'morphic-pulse-match';
+        let score = 0;
+        let sequence = [];
+        let userSequence = [];
+        let isPlayerTurn = false;
+        let isAnimating = false;
+
+        const tiles = document.querySelectorAll('.tile');
+        const statusText = document.getElementById('status-text');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+
+        // Audio Setup
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playTone(freq, type = 'sine', duration = 0.1) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        const freqs = [261.63, 329.63, 392.00, 523.25]; // C4, E4, G4, C5
+
+        function init() {
+            const saved = localStorage.getItem('fun_arcade_highscore_' + slug);
+            bestEl.textContent = saved || 0;
+        }
+
+        function toggleHow() {
+            document.getElementById('how-overlay').classList.toggle('hidden');
+        }
+
+        function startGame() {
+            score = 0;
+            sequence = [];
+            userSequence = [];
+            isPlayerTurn = false;
+            scoreEl.textContent = '0';
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('gameover-overlay').classList.add('hidden');
+            nextRound();
+        }
+
+        function nextRound() {
+            userSequence = [];
+            isPlayerTurn = false;
+            sequence.push(Math.floor(Math.random() * 4));
+            statusText.textContent = "Watch...";
+            statusText.style.color = "var(--accent)";
+            
+            setTimeout(() => playSequence(), 600);
+        }
+
+        async function playSequence() {
+            isAnimating = true;
+            for (let i = 0; i < sequence.length; i++) {
+                await wait(150);
+                flashTile(sequence[i]);
+                await wait(400 - Math.min(score * 10, 200));
+            }
+            isAnimating = false;
+            isPlayerTurn = true;
+            statusText.textContent = "Your Turn!";
+            statusText.style.color = "#fbbf24";
+        }
+
+        function flashTile(index, isWrong = false) {
+            const tile = tiles[index];
+            const className = isWrong ? 'wrong' : 'active';
+            tile.classList.add(className);
+            playTone(isWrong ? 120 : freqs[index], isWrong ? 'sawtooth' : 'sine');
+            setTimeout(() => tile.classList.remove(className), 300);
+        }
+
+        function wait(ms) { return new Promise(res => setTimeout(res, ms)); }
+
+        tiles.forEach(tile => {
+            tile.addEventListener('pointerdown', (e) => {
+                if (!isPlayerTurn || isAnimating) return;
+                
+                const index = parseInt(tile.dataset.index);
+                userSequence.push(index);
+                
+                if (index === sequence[userSequence.length - 1]) {
+                    flashTile(index);
+                    if (userSequence.length === sequence.length) {
+                        isPlayerTurn = false;
+                        score++;
+                        scoreEl.textContent = score;
+                        statusText.textContent = "Perfect!";
+                        statusText.style.color = "#4ade80";
+                        setTimeout(nextRound, 800);
+                    }
+                } else {
+                    endGame(index);
+                }
+            });
+        });
+
+        function endGame(lastIndex) {
+            isPlayerTurn = false;
+            flashTile(lastIndex, true);
+            
+            const best = parseInt(bestEl.textContent);
+            if (score > best) {
+                localStorage.setItem('fun_arcade_highscore_' + slug, score);
+                bestEl.textContent = score;
+            }
+
+            document.getElementById('final-score').textContent = score;
+            setTimeout(() => {
+                document.getElementById('gameover-overlay').classList.remove('hidden');
+            }, 600);
+        }
+
+        init();
+    </script>
+</body>
+</html>

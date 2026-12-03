@@ -1662,5 +1662,13 @@
     "category": "Physics",
     "accent": "#F59E0B",
     "addedAt": "2026-12-03T06:09:00Z"
+  },
+  {
+    "slug": "morphic-pulse-match",
+    "title": "Morphic Pulse Match",
+    "description": "Memorize the sequence of morphing shapes and repeat them perfectly to stay in sync with the pulse!",
+    "category": "Puzzle",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-03T09:35:29Z"
   }
 ]
