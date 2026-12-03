@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Flux Dodge Pro</title>
+    <style>
+        :root { --accent: #10B981; --bg: #0f172a; }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; padding: 0; background: var(--bg); color: white; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; height: 100dvh; }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+        
+        .ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+        .top-bar { padding: 15px; display: flex; justify-content: space-between; align-items: center; pointer-events: auto; }
+        .btn { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 8px 16px; border-radius: 8px; text-decoration: none; cursor: pointer; font-size: 14px; }
+        .btn:hover { background: rgba(255,255,255,0.2); }
+        .score-box { text-align: center; font-variant-numeric: tabular-nums; text-shadow: 0 0 10px rgba(16,185,129,0.5); }
+        
+        .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center; pointer-events: auto; z-index: 20; }
+        .overlay.hidden { display: none; }
+        h1 { margin: 0 0 10px; color: var(--accent); text-transform: uppercase; letter-spacing: 2px; }
+        .instructions { max-width: 300px; margin-bottom: 20px; line-height: 1.5; color: #94a3b8; }
+        .big-score { font-size: 48px; font-weight: bold; margin: 10px 0; }
+        
+        .controls-hint { position: absolute; bottom: 20px; font-size: 12px; color: #64748b; opacity: 0.7; }
+    </style>
+</head>
+<body>
+    <div class="ui-layer">
+        <div class="top-bar">
+            <a href="../../" class="back-btn btn">Back</a>
+            <div class="score-box">
+                <div style="font-size: 12px; opacity: 0.8;">SCORE</div>
+                <div id="currentScore" style="font-size: 24px; font-weight: bold;">0</div>
+            </div>
+            <button class="btn" onclick="toggleHowTo()">?</button>
+        </div>
+    </div>
+
+    <div id="startOverlay" class="overlay">
+        <h1>FLUX DODGE</h1>
+        <p class="instructions">Hold <b>Space</b> or <b>Touch</b> to shrink. <br><br>Shrink to fit through gaps. Expand to collect green cores. Avoid the red walls!</p>
+        <button class="btn" style="font-size: 20px; padding: 12px 32px;" onclick="startGame()">START FLUX</button>
+        <div id="bestDisplay" style="margin-top: 20px; font-size: 14px; color: var(--accent);">BEST: 0</div>
+    </div>
+
+    <div id="gameOverOverlay" class="overlay hidden">
+        <h1 style="color: #ef4444;">CRITICAL FAILURE</h1>
+        <div class="big-score" id="finalScore">0</div>
+        <div id="newBest" style="color: #f59e0b; margin-bottom: 10px; font-weight: bold; display: none;">NEW BEST!</div>
+        <button class="btn" style="font-size: 20px; padding: 12px 32px;" onclick="startGame()">REBOOT</button>
+    </div>
+
+    <div id="howToOverlay" class="overlay hidden" onclick="toggleHowTo()">
+        <h1>How to Play</h1>
+        <p class="instructions">
+            The hazard walls move faster over time.<br><br>
+            <b>SHRINK:</b> Hold mouse/touch/space to pass through narrow laser gaps.<br><br>
+            <b>GROW:</b> Release to expand. You collect +5 points for cores while large, but you're a bigger target!
+        </p>
+        <button class="btn">CLOSE</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'flux-dodge-pro';
+        
+        let state = 'START';
+        let score = 0;
+        let bestScore = parseInt(localStorage.getItem('fun_arcade_highscore_' + slug)) || 0;
+        
+        let player = { x: 0, y: 0, radius: 25, targetRadius: 25, color: '#10B981' };
+        let walls = [];
+        let cores = [];
+        let particles = [];
+        let frame = 0;
+        let speed = 4;
+        let isPressing = false;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            player.x = canvas.width * 0.25;
+            player.y = canvas.height / 2;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Input listeners
+        const setPress = (val) => { isPressing = val; };
+        window.addEventListener('mousedown', () => setPress(true));
+        window.addEventListener('mouseup', () => setPress(false));
+        window.addEventListener('touchstart', (e) => { e.preventDefault(); setPress(true); }, {passive: false});
+        window.addEventListener('touchend', () => setPress(false));
+        window.addEventListener('keydown', (e) => { if(e.code === 'Space') setPress(true); });
+        window.addEventListener('keyup', (e) => { if(e.code === 'Space') setPress(false); });
+
+        function startGame() {
+            state = 'PLAY';
+            score = 0;
+            speed = 4;
+            walls = [];
+            cores = [];
+            particles = [];
+            player.radius = 25;
+            document.getElementById('startOverlay').classList.add('hidden');
+            document.getElementById('gameOverOverlay').classList.add('hidden');
+            document.getElementById('bestDisplay').innerText = `BEST: ${bestScore}`;
+            requestAnimationFrame(update);
+        }
+
+        function gameOver() {
+            state = 'GAMEOVER';
+            document.getElementById('gameOverOverlay').classList.remove('hidden');
+            document.getElementById('finalScore').innerText = Math.floor(score);
+            if (score > bestScore) {
+                bestScore = Math.floor(score);
+                localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+                document.getElementById('newBest').style.display = 'block';
+            } else {
+                document.getElementById('newBest').style.display = 'none';
+            }
+        }
+
+        function toggleHowTo() {
+            document.getElementById('howToOverlay').classList.toggle('hidden');
+        }
+
+        function spawnWall() {
+            const gapSize = Math.max(100, 200 - (speed * 5));
+            const gapY = Math.random() * (canvas.height - gapSize - 100) + 50;
+            walls.push({
+                x: canvas.width + 50,
+                y: 0,
+                w: 40,
+                h: gapY,
+                passed: false
+            });
+            walls.push({
+                x: canvas.width + 50,
+                y: gapY + gapSize,
+                w: 40,
+                h: canvas.height - (gapY + gapSize),
+                passed: false
+            });
+        }
+
+        function spawnCore() {
+            cores.push({
+                x: canvas.width + 100,
+                y: Math.random() * (canvas.height - 100) + 50,
+                collected: false
+            });
+        }
+
+        function createExplosion(x, y, color) {
+            for(let i=0; i<15; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random()-0.5)*10, 
+                    vy: (Math.random()-0.5)*10, 
+                    life: 1.0, 
+                    color
+                });
+            }
+        }
+
+        function update() {
+            if (state !== 'PLAY') return;
+            frame++;
+
+            // Visual flux logic
+            player.targetRadius = isPressing ? 10 : 25;
+            player.radius += (player.targetRadius - player.radius) * 0.2;
+            
+            // Scoring
+            score += 0.05;
+            speed += 0.001;
+            document.getElementById('currentScore').innerText = Math.floor(score);
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            
+            // Grid effect
+            ctx.strokeStyle = 'rgba(16, 185, 129, 0.05)';
+            ctx.lineWidth = 1;
+            for(let i=0; i<canvas.width; i+=50) {
+                ctx.beginPath(); ctx.moveTo(i - (frame*speed)%50, 0); ctx.lineTo(i - (frame*speed)%50, canvas.height); ctx.stroke();
+            }
+
+            // Spawn logic
+            if (frame % 80 === 0) spawnWall();
+            if (frame % 120 === 0) spawnCore();
+
+            // Update & Draw Walls
+            ctx.fillStyle = '#ef4444';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#ef4444';
+            for (let i = walls.length - 1; i >= 0; i--) {
+                let w = walls[i];
+                w.x -= speed;
+                ctx.fillRect(w.x, w.y, w.w, w.h);
+
+                // Collision
+                if (player.x + player.radius > w.x && player.x - player.radius < w.x + w.w &&
+                    player.y + player.radius > w.y && player.y - player.radius < w.y + w.h) {
+                    createExplosion(player.x, player.y, '#ef4444');
+                    gameOver();
+                }
+
+                if (w.x < -100) walls.splice(i, 1);
+            }
+
+            // Update & Draw Cores
+            ctx.shadowColor = player.color;
+            ctx.fillStyle = player.color;
+            for (let i = cores.length - 1; i >= 0; i--) {
+                let c = cores[i];
+                c.x -= speed;
+                ctx.beginPath();
+                ctx.arc(c.x, c.y, 8, 0, Math.PI*2);
+                ctx.fill();
+
+                let dist = Math.hypot(player.x - c.x, player.y - c.y);
+                if (dist < player.radius + 8) {
+                    score += 5;
+                    createExplosion(c.x, c.y, player.color);
+                    cores.splice(i, 1);
+                } else if (c.x < -20) {
+                    cores.splice(i, 1);
+                }
+            }
+
+            // Draw Particles
+            ctx.shadowBlur = 0;
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 4, 4);
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            ctx.globalAlpha = 1;
+
+            // Draw Player
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = player.color;
+            ctx.fillStyle = player.color;
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI*2);
+            ctx.fill();
+            
+            // Player Inner Pulse
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius * 0.6, 0, Math.PI*2);
+            ctx.stroke();
+
+            requestAnimationFrame(update);
+        }
+
+        document.getElementById('bestDisplay').innerText = `BEST: ${bestScore}`;
+    </script>
+</body>
+</html>

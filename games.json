@@ -1646,5 +1646,13 @@
     "category": "Reflex",
     "accent": "#EF4444",
     "addedAt": "2026-12-03T00:49:47Z"
+  },
+  {
+    "slug": "flux-dodge-pro",
+    "title": "Flux Dodge Pro",
+    "description": "Hold to shrink and weave through deadly laser walls. Stay small to dodge, grow large to collect energy cores!",
+    "category": "Reflex",
+    "accent": "#10B981",
+    "addedAt": "2026-12-03T03:28:46Z"
   }
 ]
