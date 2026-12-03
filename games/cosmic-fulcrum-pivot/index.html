@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cosmic Fulcrum</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #10B981;
+            --bg: #0a0a0c;
+            --text: #ffffff;
+        }
+        * { box-sizing: border-box; touch-action: none; }
+        body {
+            margin: 0; padding: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            display: flex; flex-direction: column;
+            height: 100dvh;
+        }
+        #game-header {
+            height: 60px;
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 0 20px;
+            background: rgba(0,0,0,0.5);
+            border-bottom: 2px solid var(--accent);
+            z-index: 100;
+        }
+        .back-btn, .help-btn {
+            background: transparent; border: 1px solid var(--accent); color: var(--accent);
+            padding: 5px 12px; cursor: pointer; text-decoration: none; font-size: 14px;
+            border-radius: 4px; transition: 0.2s;
+        }
+        .back-btn:hover, .help-btn:hover { background: var(--accent); color: #000; }
+        #scores { display: flex; gap: 20px; font-size: 14px; }
+        #game-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #1a1a2e 0%, #0a0a0c 100%);
+        }
+        canvas { width: 100%; height: 100%; display: block; }
+        .overlay {
+            position: absolute; inset: 0;
+            background: rgba(0,0,0,0.85); display: flex;
+            flex-direction: column; justify-content: center; align-items: center;
+            padding: 20px; text-align: center; z-index: 200;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin: 0 0 10px; font-size: 32px; }
+        p { max-width: 400px; line-height: 1.6; margin-bottom: 20px; }
+        .btn-main {
+            background: var(--accent); color: #000;
+            border: none; padding: 15px 40px; font-weight: bold;
+            font-family: inherit; cursor: pointer; border-radius: 5px; font-size: 18px;
+        }
+        .controls-hint {
+            position: absolute; bottom: 20px; width: 100%; text-align: center;
+            font-size: 12px; color: #666; pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-header">
+        <a href="../../" class="back-btn">Back</a>
+        <div id="scores">
+            <span>SCORE: <span id="score-val">0</span></span>
+            <span>BEST: <span id="best-val">0</span></span>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="overlay">
+            <h1>COSMIC FULCRUM</h1>
+            <p>Pivot the central beam to catch falling cubes. Build a stable tower, but be careful—excess weight on one side will tip the beam into the void!</p>
+            <button class="btn-main" onclick="startGame()">INITIALIZE</button>
+            <div class="controls-hint">MOUSE/TOUCH: Move to pivot beam | ARROWS/AD: Fine-tune rotation</div>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over" class="overlay hidden">
+            <h1 style="color: #ef4444;">SYSTEM COLLAPSE</h1>
+            <p id="final-stats">Tower destabilized at 0 blocks.</p>
+            <button class="btn-main" onclick="startGame()">REBOOT</button>
+        </div>
+
+        <!-- Help Overlay -->
+        <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+            <h1>HOW TO PLAY</h1>
+            <p>1. Move your cursor or touch to rotate the central fulcrum.<br><br>2. Catch falling neon cubes to stack them.<br><br>3. Keep the weight balanced! If the beam rotates more than 45 degrees, your tower will fall.<br><br>4. Score points for every block successfully landed.</p>
+            <button class="btn-main">GOT IT</button>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreVal = document.getElementById('score-val');
+    const bestVal = document.getElementById('best-val');
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over');
+    const finalStats = document.getElementById('final-stats');
+    const helpOverlay = document.getElementById('help-overlay');
+
+    const SLUG = 'cosmic-fulcrum-pivot';
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+    bestVal.textContent = bestScore;
+
+    let gameActive = false;
+    let angle = 0;
+    let targetAngle = 0;
+    let beamX, beamY;
+    let blocks = [];
+    let particles = [];
+    let spawnTimer = 0;
+    let difficulty = 1;
+
+    function resize() {
+        canvas.width = canvas.clientWidth;
+        canvas.height = canvas.clientHeight;
+        beamX = canvas.width / 2;
+        beamY = canvas.height * 0.75;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Input
+    window.addEventListener('mousemove', (e) => {
+        if (!gameActive) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = e.clientX - rect.left;
+        targetAngle = (x - beamX) / (canvas.width / 2) * (Math.PI / 3);
+    });
+    window.addEventListener('touchmove', (e) => {
+        if (!gameActive) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = e.touches[0].clientX - rect.left;
+        targetAngle = (x - beamX) / (canvas.width / 2) * (Math.PI / 3);
+        e.preventDefault();
+    }, { passive: false });
+
+    function startGame() {
+        score = 0;
+        difficulty = 1;
+        scoreVal.textContent = score;
+        blocks = [];
+        particles = [];
+        angle = 0;
+        targetAngle = 0;
+        spawnTimer = 0;
+        gameActive = true;
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+    }
+
+    function toggleHelp() {
+        helpOverlay.classList.toggle('hidden');
+    }
+
+    function createExplosion(x, y, color) {
+        for (let i = 0; i < 15; i++) {
+            particles.push({
+                x, y,
+                vx: (Math.random() - 0.5) * 10,
+                vy: (Math.random() - 0.5) * 10,
+                life: 1,
+                color
+            });
+        }
+    }
+
+    function spawnBlock() {
+        const size = 30 + Math.random() * 20;
+        blocks.push({
+            x: beamX + (Math.random() - 0.5) * (canvas.width * 0.6),
+            y: -50,
+            w: size,
+            h: size,
+            vy: 2 + Math.random() * 2 * difficulty,
+            color: `hsl(${Math.random() * 360}, 70%, 60%)`,
+            landed: false,
+            relX: 0,
+            relY: 0,
+            relAngle: 0
+        });
+    }
+
+    function update() {
+        if (!gameActive) return;
+
+        // Smooth angle rotation
+        angle += (targetAngle - angle) * 0.15;
+
+        // Gravity/Physics for active blocks
+        spawnTimer++;
+        if (spawnTimer > 120 / difficulty) {
+            spawnBlock();
+            spawnTimer = 0;
+            difficulty += 0.02;
+        }
+
+        for (let i = blocks.length - 1; i >= 0; i--) {
+            let b = blocks[i];
+            
+            if (!b.landed) {
+                b.y += b.vy;
+
+                // Collision check with beam/stack
+                // Transform block to beam space
+                const dx = b.x - beamX;
+                const dy = b.y - beamY;
+                const rotX = dx * Math.cos(-angle) - dy * Math.sin(-angle);
+                const rotY = dx * Math.sin(-angle) + dy * Math.cos(-angle);
+
+                const beamHalfW = 150;
+                const beamHalfH = 10;
+
+                // Check if hit the beam platform
+                if (Math.abs(rotX) < beamHalfW + b.w/2 && Math.abs(rotY) < beamHalfH + b.h/2) {
+                    b.landed = true;
+                    b.relX = rotX;
+                    b.relY = rotY - (beamHalfH + b.h/2);
+                    b.relAngle = 0;
+                    score++;
+                    scoreVal.textContent = score;
+                    createExplosion(b.x, b.y, b.color);
+                }
+
+                // Screen bounds
+                if (b.y > canvas.height + 100) {
+                    blocks.splice(i, 1);
+                }
+            }
+        }
+
+        // Weight distribution tilting effect
+        let tiltFactor = 0;
+        blocks.forEach(b => {
+            if (b.landed) tiltFactor += (b.relX * 0.0001);
+        });
+        angle += tiltFactor;
+
+        // Fail Condition: Tipped too far
+        if (Math.abs(angle) > Math.PI / 3.5) {
+            endGame();
+        }
+
+        // Particles
+        particles.forEach((p, index) => {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            if (p.life <= 0) particles.splice(index, 1);
+        });
+    }
+
+    function endGame() {
+        gameActive = false;
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, bestScore);
+            bestVal.textContent = bestScore;
+        }
+        finalStats.textContent = `The cosmic tower collapsed after reaching a height of ${score} blocks.`;
+        gameOverScreen.classList.remove('hidden');
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw background stars
+        ctx.fillStyle = "rgba(255,255,255,0.1)";
+        for(let i=0; i<20; i++) {
+            ctx.beginPath();
+            ctx.arc((i*137)%canvas.width, (i*253)%canvas.height, 1, 0, Math.PI*2);
+            ctx.fill();
+        }
+
+        ctx.save();
+        ctx.translate(beamX, beamY);
+        ctx.rotate(angle);
+
+        // Draw Beam
+        const beamGrad = ctx.createLinearGradient(-150, 0, 150, 0);
+        beamGrad.addColorStop(0, "#064e3b");
+        beamGrad.addColorStop(0.5, "#10B981");
+        beamGrad.addColorStop(1, "#064e3b");
+        ctx.fillStyle = beamGrad;
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = "#10B981";
+        ctx.fillRect(-150, -5, 300, 10);
+
+        // Draw Landed Blocks
+        blocks.forEach(b => {
+            if (b.landed) {
+                ctx.fillStyle = b.color;
+                ctx.shadowColor = b.color;
+                ctx.shadowBlur = 10;
+                ctx.fillRect(b.relX - b.w/2, b.relY - b.h/2, b.w, b.h);
+                ctx.strokeStyle = "white";
+                ctx.lineWidth = 1;
+                ctx.strokeRect(b.relX - b.w/2, b.relY - b.h/2, b.w, b.h);
+            }
+        });
+        ctx.restore();
+
+        // Draw Falling Blocks
+        blocks.forEach(b => {
+            if (!b.landed) {
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = b.color;
+                ctx.fillStyle = b.color;
+                ctx.fillRect(b.x - b.w/2, b.y - b.h/2, b.w, b.h);
+            }
+        });
+
+        // Draw Particles
+        particles.forEach(p => {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 2, 0, Math.PI*2);
+            ctx.fill();
+        });
+        ctx.globalAlpha = 1.0;
+
+        // Draw Pivot Base
+        ctx.fillStyle = "#333";
+        ctx.beginPath();
+        ctx.moveTo(beamX - 20, beamY + 40);
+        ctx.lineTo(beamX + 20, beamY + 40);
+        ctx.lineTo(beamX, beamY);
+        ctx.fill();
+
+        requestAnimationFrame(() => {
+            update();
+            draw();
+        });
+    }
+
+    draw();
+</script>
+</body>
+</html>

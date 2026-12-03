@@ -1686,5 +1686,13 @@
     "category": "Reflex",
     "accent": "#E85D04",
     "addedAt": "2026-12-03T15:17:39Z"
+  },
+  {
+    "slug": "cosmic-fulcrum-pivot",
+    "title": "Cosmic Fulcrum",
+    "description": "Pivot the energy beam to catch falling cubes and stack a stable tower without letting the balance tip into the void!",
+    "category": "Physics",
+    "accent": "#10B981",
+    "addedAt": "2026-12-03T17:54:42Z"
   }
 ]
