@@ -1654,5 +1654,13 @@
     "category": "Reflex",
     "accent": "#10B981",
     "addedAt": "2026-12-03T03:28:46Z"
+  },
+  {
+    "slug": "grav-pivot-stack",
+    "title": "Grav-Pivot Stack",
+    "description": "Drop neon shapes onto a shifting gravity beam. Balance weights and stay stable to build the ultimate high-tech tower!",
+    "category": "Physics",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-03T06:09:00Z"
   }
 ]
