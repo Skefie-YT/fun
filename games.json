@@ -1678,5 +1678,13 @@
     "category": "Puzzle",
     "accent": "#E85D04",
     "addedAt": "2026-12-03T12:13:49Z"
+  },
+  {
+    "slug": "rhythm-cross-dash",
+    "title": "Rhythm Cross Dash",
+    "description": "Tap in the direction of incoming arrows exactly as they hit the center cross to maintain your rhythm and build a massive combo!",
+    "category": "Reflex",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-03T15:17:39Z"
   }
 ]
