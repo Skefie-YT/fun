@@ -1694,5 +1694,13 @@
     "category": "Physics",
     "accent": "#10B981",
     "addedAt": "2026-12-03T17:54:42Z"
+  },
+  {
+    "slug": "ion-spark-blitz",
+    "title": "Ion Spark Blitz",
+    "description": "Click charged ions to trigger radial energy pulses and clear the grid through chain reactions before time runs out!",
+    "category": "Puzzle",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-03T19:44:13Z"
   }
 ]
