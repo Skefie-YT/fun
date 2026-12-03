@@ -1710,5 +1710,13 @@
     "category": "Physics",
     "accent": "#10B981",
     "addedAt": "2026-12-03T21:46:48Z"
+  },
+  {
+    "slug": "pyre-bastion",
+    "title": "Pyre Bastion",
+    "description": "Aim your core cannon, build tactical turrets, and survive relentless waves of void invaders.",
+    "category": "Action",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-03T23:36:26Z"
   }
 ]
