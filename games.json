@@ -1702,5 +1702,13 @@
     "category": "Puzzle",
     "accent": "#EC4899",
     "addedAt": "2026-12-03T19:44:13Z"
+  },
+  {
+    "slug": "stellar-seesaw",
+    "title": "Stellar Seesaw",
+    "description": "Pivot the solar beam to catch falling energy cores and stack them into a stable cosmic tower without tipping the scales!",
+    "category": "Physics",
+    "accent": "#10B981",
+    "addedAt": "2026-12-03T21:46:48Z"
   }
 ]

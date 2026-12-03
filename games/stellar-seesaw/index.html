@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Stellar Seesaw</title>
+    <style>
+        :root {
+            --accent: #10B981;
+            --bg: #0f172a;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: white;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            background: rgba(0, 0, 0, 0.3);
+            z-index: 10;
+        }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 14px;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 5px 12px;
+            border-radius: 4px;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-family: monospace;
+            font-size: 18px;
+        }
+        .help-btn {
+            cursor: pointer;
+            background: var(--accent);
+            border: none;
+            color: white;
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            font-weight: bold;
+        }
+        canvas {
+            flex-grow: 1;
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            text-align: center;
+            padding: 20px;
+            box-sizing: border-box;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin: 0 0 10px 0; }
+        .btn-play {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 20px;
+            border-radius: 30px;
+            cursor: pointer;
+            margin-top: 20px;
+            font-weight: bold;
+        }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 12px;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                <div>Score: <span id="score">0</span></div>
+                <div>Best: <span id="best">0</span></div>
+            </div>
+            <button class="help-btn" id="help-trigger">?</button>
+        </header>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>STELLAR SEESAW</h1>
+            <p>Pivot the beam to catch falling energy cores.<br>Stack them high, but watch the balance!</p>
+            <button class="btn-play">START MISSION</button>
+            <div class="controls-hint">Desktop: Mouse / Mobile: Touch</div>
+        </div>
+
+        <div id="help-screen" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>Move your cursor or finger left and right to tilt the platform.</p>
+            <p>Catch falling cores. If the platform tilts too far or cores fall off, the mission ends.</p>
+            <button class="btn-play" onclick="toggleHelp()">GOT IT</button>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 style="color: #ef4444;">MISSION FAILED</h1>
+            <p id="final-score-msg">You stacked 0 cores.</p>
+            <button class="btn-play">RETRY</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const startScreen = document.getElementById('start-screen');
+        const helpScreen = document.getElementById('help-screen');
+        const gameOverScreen = document.getElementById('game-over');
+
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_stellar-seesaw') || 0;
+        bestEl.textContent = best;
+
+        let gameState = 'START';
+        let mouseX = 0;
+        let particles = [];
+
+        // Physics Constants
+        const GRAVITY = 0.15;
+        const BEAM_WIDTH = 240;
+        const BEAM_HEIGHT = 15;
+        const FRICTION = 0.98;
+        const MAX_TILT = Math.PI / 4;
+
+        class Block {
+            constructor(x, y, w, h, color) {
+                this.x = x;
+                this.y = y;
+                this.w = w;
+                this.h = h;
+                this.color = color;
+                this.vx = 0;
+                this.vy = 0;
+                this.angle = 0;
+                this.isOnBeam = false;
+                this.relativeX = 0; // Position relative to beam center
+            }
+
+            update(beam) {
+                if (!this.isOnBeam) {
+                    this.vy += GRAVITY;
+                    this.y += this.vy;
+
+                    // Collision check with tilted beam
+                    const relX = this.x - beam.x;
+                    const beamYAtX = beam.y + relX * Math.tan(beam.angle);
+                    
+                    if (Math.abs(relX) < BEAM_WIDTH/2 && this.y + this.h/2 > beamYAtX - 10 && this.y < beamYAtX + 10) {
+                        this.isOnBeam = true;
+                        this.relativeX = relX;
+                        this.y = beamYAtX - this.h/2;
+                        score++;
+                        scoreEl.textContent = score;
+                        createParticles(this.x, this.y, this.color);
+                        beam.angularVel += (relX / 1000); // Weight impact
+                    }
+                } else {
+                    // Slide on tilted beam
+                    const slideAcc = Math.sin(beam.angle) * 0.4;
+                    this.relativeX += slideAcc * 5;
+                    this.x = beam.x + this.relativeX * Math.cos(beam.angle);
+                    this.y = beam.y + this.relativeX * Math.sin(beam.angle) - (this.h/2);
+                    this.angle = beam.angle;
+
+                    if (Math.abs(this.relativeX) > BEAM_WIDTH / 2 + 10) {
+                        this.isOnBeam = false;
+                        this.vy = 2;
+                    }
+                }
+            }
+
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(this.angle);
+                ctx.fillStyle = this.color;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = this.color;
+                ctx.fillRect(-this.w/2, -this.h/2, this.w, this.h);
+                ctx.restore();
+            }
+        }
+
+        let beam = {
+            x: 0, y: 0, angle: 0, angularVel: 0
+        };
+        let blocks = [];
+        let spawnTimer = 0;
+
+        function init() {
+            resize();
+            beam.x = canvas.width / 2;
+            beam.y = canvas.height - 120;
+            beam.angle = 0;
+            beam.angularVel = 0;
+            blocks = [];
+            score = 0;
+            scoreEl.textContent = score;
+            spawnTimer = 0;
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight - document.querySelector('header').offsetHeight;
+            beam.x = canvas.width / 2;
+            beam.y = canvas.height - 120;
+        }
+
+        window.addEventListener('resize', resize);
+
+        function createParticles(x, y, color) {
+            for(let i=0; i<8; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random()-0.5)*10, 
+                    vy: (Math.random()-0.5)*10, 
+                    life: 1.0, 
+                    color
+                });
+            }
+        }
+
+        function update() {
+            if (gameState !== 'PLAYING') return;
+
+            // Control beam tilt
+            const targetAngle = ((mouseX / canvas.width) - 0.5) * 1.5;
+            beam.angle += (targetAngle - beam.angle) * 0.1;
+            
+            // Apply block weight to tilt (subtle drift)
+            let balanceFactor = 0;
+            blocks.forEach(b => {
+                if(b.isOnBeam) balanceFactor += (b.relativeX / 2000);
+            });
+            beam.angle += balanceFactor;
+
+            // Spawn blocks
+            spawnTimer--;
+            if (spawnTimer <= 0) {
+                const x = 50 + Math.random() * (canvas.width - 100);
+                const colors = ['#10B981', '#3B82F6', '#F59E0B', '#EC4899'];
+                blocks.push(new Block(x, -50, 30, 30, colors[Math.floor(Math.random()*colors.length)]));
+                spawnTimer = Math.max(40, 100 - score);
+            }
+
+            // Update blocks
+            for (let i = blocks.length - 1; i >= 0; i--) {
+                blocks[i].update(beam);
+                if (blocks[i].y > canvas.height + 100) {
+                    if (blocks[i].isOnBeam === false && score > 0 && blocks[i].y < canvas.height + 110) {
+                        // Fell off
+                        endGame();
+                    }
+                    blocks.splice(i, 1);
+                }
+            }
+
+            // Update particles
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if(p.life <= 0) particles.splice(i, 1);
+            });
+
+            if (Math.abs(beam.angle) > MAX_TILT) {
+                endGame();
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw beam base (Pivot Point)
+            ctx.fillStyle = '#475569';
+            ctx.beginPath();
+            ctx.moveTo(beam.x - 20, beam.y + 100);
+            ctx.lineTo(beam.x + 20, beam.y + 100);
+            ctx.lineTo(beam.x, beam.y);
+            ctx.fill();
+
+            // Draw beam
+            ctx.save();
+            ctx.translate(beam.x, beam.y);
+            ctx.rotate(beam.angle);
+            ctx.fillStyle = 'white';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#10B981';
+            ctx.fillRect(-BEAM_WIDTH/2, -BEAM_HEIGHT/2, BEAM_WIDTH, BEAM_HEIGHT);
+            ctx.restore();
+
+            // Draw blocks
+            blocks.forEach(b => b.draw());
+
+            // Draw particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            });
+            ctx.globalAlpha = 1.0;
+        }
+
+        function gameLoop() {
+            update();
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function endGame() {
+            if (gameState === 'GAMEOVER') return;
+            gameState = 'GAMEOVER';
+            if (score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_stellar-seesaw', best);
+                bestEl.textContent = best;
+            }
+            document.getElementById('final-score-msg').textContent = `You stacked ${score} cores.`;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        function toggleHelp() {
+            helpScreen.classList.toggle('hidden');
+        }
+
+        // Controls
+        const handleMove = (e) => {
+            const x = e.touches ? e.touches[0].clientX : e.clientX;
+            mouseX = x;
+        };
+
+        window.addEventListener('mousemove', handleMove);
+        window.addEventListener('touchstart', handleMove);
+        window.addEventListener('touchmove', handleMove);
+
+        document.querySelectorAll('.btn-play').forEach(btn => {
+            btn.addEventListener('click', () => {
+                startScreen.classList.add('hidden');
+                gameOverScreen.classList.add('hidden');
+                init();
+                gameState = 'PLAYING';
+            });
+        });
+
+        document.getElementById('help-trigger').addEventListener('click', toggleHelp);
+
+        init();
+        gameLoop();
+    </script>
+</body>
+</html>
