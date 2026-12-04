@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Plasma Prism</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EF4444;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            touch-action: none;
+        }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .hud {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 15px 20px;
+            pointer-events: auto;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-size: 14px;
+            border: 1px solid var(--text);
+            padding: 5px 12px;
+            border-radius: 4px;
+            transition: background 0.3s;
+        }
+        .back-btn:hover { background: rgba(255,255,255,0.1); }
+        .score-box { text-align: center; }
+        .how-to-btn {
+            background: none;
+            border: 1px solid var(--text);
+            color: var(--text);
+            width: 30px; height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        #game-canvas {
+            flex: 1;
+            background: radial-gradient(circle, #1e293b 0%, #0f172a 100%);
+            display: block;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            pointer-events: auto;
+            z-index: 20;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); font-size: 2.5rem; margin-bottom: 1rem; }
+        p { max-width: 400px; line-height: 1.6; margin-bottom: 2rem; }
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-family: inherit;
+            font-weight: bold;
+            font-size: 1.2rem;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.4);
+        }
+        .btn:hover { transform: scale(1.05); }
+        .footer-hint {
+            position: absolute;
+            bottom: 20px;
+            opacity: 0.6;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-layer">
+        <div class="hud">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="score-box">
+                <div id="score">Score: 0</div>
+                <div id="best" style="font-size: 10px; opacity: 0.7;">Best: 0</div>
+            </div>
+            <button class="how-to-btn" onclick="toggleHelp()">?</button>
+        </div>
+    </div>
+
+    <canvas id="game-canvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1>PLASMA PRISM</h1>
+        <p>You are the central core. Drag the spinning Prism to deflect incoming particles and destroy the Void Swarm!</p>
+        <button class="btn" onclick="startGame()">INITIALIZE</button>
+        <div class="footer-hint">DRAG or MOVE MOUSE to control the Prism</div>
+    </div>
+
+    <div id="help-screen" class="overlay hidden">
+        <h1>HOW TO PLAY</h1>
+        <p>1. Avoid letting enemies touch the center core.<br>2. Use your Prism to deflect plasma shots into enemies.<br>3. Enemies grant more points when hit by a ricochet.</p>
+        <button class="btn" onclick="toggleHelp()">RESUME</button>
+    </div>
+
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 style="color: #fff">CORE BREACHED</h1>
+        <p id="final-score-text">Final Score: 0</p>
+        <button class="btn" onclick="startGame()">REBOOT</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'plasma-prism-defense';
+        
+        let score = 0;
+        let bestScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        let gameActive = false;
+        let shake = 0;
+        
+        // Game Objects
+        let player = { x: 0, y: 0, r: 25 };
+        let prism = { x: 0, y: 0, r: 50, angle: 0, length: 70, thickness: 12 };
+        let enemies = [];
+        let particles = [];
+        let projectiles = [];
+        let spawnTimer = 0;
+        let projectileTimer = 0;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            player.x = canvas.width / 2;
+            player.y = canvas.height / 2;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        const mouse = { x: player.x, y: player.y };
+        const handleMove = (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const t = e.touches ? e.touches[0] : e;
+            mouse.x = t.clientX - rect.left;
+            mouse.y = t.clientY - rect.top;
+        };
+        window.addEventListener('mousemove', handleMove);
+        window.addEventListener('touchmove', handleMove);
+
+        function toggleHelp() {
+            document.getElementById('help-screen').classList.toggle('hidden');
+        }
+
+        function startGame() {
+            score = 0;
+            enemies = [];
+            projectiles = [];
+            particles = [];
+            spawnTimer = 0;
+            projectileTimer = 0;
+            gameActive = true;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over-screen').classList.add('hidden');
+            document.getElementById('best').innerText = 'Best: ' + bestScore;
+            requestAnimationFrame(update);
+        }
+
+        function gameOver() {
+            gameActive = false;
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+            }
+            document.getElementById('final-score-text').innerText = 'Final Score: ' + score;
+            document.getElementById('game-over-screen').classList.remove('hidden');
+        }
+
+        function spawnEnemy() {
+            const side = Math.floor(Math.random() * 4);
+            let x, y;
+            const offset = 50;
+            if (side === 0) { x = Math.random() * canvas.width; y = -offset; }
+            else if (side === 1) { x = canvas.width + offset; y = Math.random() * canvas.height; }
+            else if (side === 2) { x = Math.random() * canvas.width; y = canvas.height + offset; }
+            else { x = -offset; y = Math.random() * canvas.height; }
+
+            const angle = Math.atan2(player.y - y, player.x - x);
+            const speed = 1 + (score / 1000);
+            enemies.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, r: 15 });
+        }
+
+        function spawnProjectile() {
+            const angle = Math.random() * Math.PI * 2;
+            projectiles.push({
+                x: player.x,
+                y: player.y,
+                vx: Math.cos(angle) * 4,
+                vy: Math.sin(angle) * 4,
+                r: 5,
+                reflected: false
+            });
+        }
+
+        function createExplosion(x, y, color, count = 10) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    r: Math.random() * 3 + 1,
+                    life: 1,
+                    color: color
+                });
+            }
+        }
+
+        function update() {
+            if (!gameActive) return;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            if (shake > 0) {
+                ctx.save();
+                ctx.translate((Math.random()-0.5)*shake, (Math.random()-0.5)*shake);
+                shake *= 0.9;
+            }
+
+            // Update Prism Position
+            const dx = mouse.x - player.x;
+            const dy = mouse.y - player.y;
+            const dist = Math.sqrt(dx * dx + dy * dy);
+            const angle = Math.atan2(dy, dx);
+            prism.angle = angle;
+            prism.x = player.x + Math.cos(angle) * 60;
+            prism.y = player.y + Math.sin(angle) * 60;
+
+            // Spawn logic
+            spawnTimer++;
+            if (spawnTimer > Math.max(20, 60 - score / 100)) {
+                spawnEnemy();
+                spawnTimer = 0;
+            }
+
+            projectileTimer++;
+            if (projectileTimer > 45) {
+                spawnProjectile();
+                projectileTimer = 0;
+            }
+
+            // Draw Core
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.r, 0, Math.PI * 2);
+            ctx.fillStyle = '#1e293b';
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#38bdf8';
+            ctx.fill();
+            ctx.strokeStyle = '#38bdf8';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            // Draw Prism
+            ctx.save();
+            ctx.translate(prism.x, prism.y);
+            ctx.rotate(prism.angle + Math.PI/2);
+            ctx.fillStyle = '#EF4444';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#EF4444';
+            ctx.fillRect(-prism.thickness/2, -prism.length/2, prism.thickness, prism.length);
+            ctx.restore();
+            ctx.shadowBlur = 0;
+
+            // Projectiles
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+
+                // Reflection Logic
+                const dToPrism = Math.hypot(p.x - prism.x, p.y - prism.y);
+                if (dToPrism < 25 && !p.reflected) {
+                    p.reflected = true;
+                    // Simple vector reflect based on prism normal
+                    const normX = Math.cos(prism.angle);
+                    const normY = Math.sin(prism.angle);
+                    const dot = p.vx * normX + p.vy * normY;
+                    p.vx = (p.vx - 2 * dot * normX) * 1.5;
+                    p.vy = (p.vy - 2 * dot * normY) * 1.5;
+                    shake = 5;
+                    createExplosion(p.x, p.y, '#fff', 5);
+                }
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                ctx.fillStyle = p.reflected ? '#facc15' : '#38bdf8';
+                ctx.fill();
+
+                if (p.x < 0 || p.x > canvas.width || p.y < 0 || p.y > canvas.height) {
+                    projectiles.splice(i, 1);
+                }
+            }
+
+            // Enemies
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                e.x += e.vx;
+                e.y += e.vy;
+
+                // Hit by projectile
+                for (let j = projectiles.length - 1; j >= 0; j--) {
+                    const p = projectiles[j];
+                    const dist = Math.hypot(e.x - p.x, e.y - p.y);
+                    if (dist < e.r + p.r) {
+                        if (p.reflected) {
+                            score += 50;
+                            createExplosion(e.x, e.y, '#EF4444', 15);
+                            enemies.splice(i, 1);
+                            projectiles.splice(j, 1);
+                            break;
+                        }
+                    }
+                }
+
+                if (!enemies[i]) continue;
+
+                // Hit player
+                const dToCore = Math.hypot(e.x - player.x, e.y - player.y);
+                if (dToCore < player.r + e.r) {
+                    gameOver();
+                    return;
+                }
+
+                ctx.beginPath();
+                ctx.moveTo(e.x, e.y - e.r);
+                ctx.lineTo(e.x + e.r, e.y + e.r);
+                ctx.lineTo(e.x - e.r, e.y + e.r);
+                ctx.closePath();
+                ctx.fillStyle = '#64748b';
+                ctx.fill();
+                ctx.strokeStyle = '#ef4444';
+                ctx.stroke();
+            }
+
+            // Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, p.r, p.r);
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            ctx.globalAlpha = 1;
+
+            if (shake > 0) ctx.restore();
+            
+            document.getElementById('score').innerText = 'Score: ' + score;
+            requestAnimationFrame(update);
+        }
+    </script>
+</body>
+</html>
