@@ -1806,5 +1806,13 @@
     "category": "Puzzle",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-04T17:56:47Z"
+  },
+  {
+    "slug": "rift-skimmer",
+    "title": "Rift Skimmer",
+    "description": "Steer through telegraphed lasers and void seekers, graze hazards for combos, and phase-blink to survive!",
+    "category": "Arcade",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-04T18:58:25Z"
   }
 ]
