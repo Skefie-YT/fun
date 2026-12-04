@@ -1,0 +1,249 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Volt Weft</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --accent: #EC4899; --bg: #0f172a; }
+        * { box-sizing: border-box; touch-action: none; user-select: none; }
+        body { margin: 0; padding: 0; background: var(--bg); color: #fff; font-family: 'Orbitron', sans-serif; overflow: hidden; }
+        #game-container { position: relative; width: 100vw; height: 100dvh; display: flex; flex-direction: column; }
+        .hud { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; background: rgba(0,0,0,0.4); z-index: 10; }
+        .back-btn { color: #fff; text-decoration: none; border: 1px solid var(--accent); padding: 5px 12px; border-radius: 4px; font-size: 14px; }
+        .stats { display: flex; gap: 20px; font-weight: bold; }
+        .score-val { color: var(--accent); }
+        #canvas { flex: 1; width: 100%; height: 100%; display: block; }
+        .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9); display: flex; flex-direction: column; justify-content: center; align-items: center; text-align: center; z-index: 100; padding: 20px; }
+        .overlay h1 { font-size: 3rem; margin: 0 0 10px; color: var(--accent); text-shadow: 0 0 15px var(--accent); }
+        .overlay p { max-width: 400px; line-height: 1.6; margin-bottom: 25px; }
+        .btn { background: var(--accent); border: none; color: white; padding: 15px 40px; font-family: inherit; font-size: 1.2rem; cursor: pointer; border-radius: 8px; font-weight: 700; transition: transform 0.1s; }
+        .btn:active { transform: scale(0.95); }
+        .hidden { display: none !important; }
+        .how-to-btn { background: transparent; border: 1px solid #666; color: #aaa; width: 30px; height: 30px; border-radius: 50%; display: flex; justify-content: center; align-items: center; cursor: pointer; }
+        .controls-hint { position: absolute; bottom: 20px; font-size: 12px; color: #64748b; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div class="hud">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                <div>Score: <span id="score" class="score-val">0</span></div>
+                <div>Best: <span id="best" class="score-val">0</span></div>
+            </div>
+            <div class="how-to-btn" onclick="toggleAbout()">?</div>
+        </div>
+        <canvas id="canvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>VOLT WEFT</h1>
+            <p>Drag or move your mouse to guide the spark. Weave through the gaps in the electrified barriers without touching the bars or the edges!</p>
+            <button class="btn" onclick="startGame()">INITIALIZE</button>
+            <div class="controls-hint">Mouse: Move | Touch: Drag</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 style="color:#ef4444">CONNECTION LOST</h1>
+            <p>Your spark was grounded. Total Score: <span id="final-score">0</span></p>
+            <button class="btn" onclick="startGame()">RETRY</button>
+        </div>
+
+        <div id="about-screen" class="overlay hidden" onclick="toggleAbout()">
+            <h1>HOW TO PLAY</h1>
+            <p>You are an energy node moving upward. Shift left and right to pass through the gaps in the oncoming laser gates. The speed increases every 5 barriers. Avoid hitting any obstacles or being pushed off-screen!</p>
+            <p style="font-size:12px; color:#aaa">Click anywhere to close</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over');
+        const aboutScreen = document.getElementById('about-screen');
+        const finalScoreEl = document.getElementById('final-score');
+
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_volt-weft') || 0;
+        let gameActive = false;
+        let playerX = 0;
+        let playerY = 0;
+        let targetX = 0;
+        let obstacles = [];
+        let particles = [];
+        let speed = 4;
+        let frameCount = 0;
+        let difficultyTimer = 0;
+
+        bestEl.textContent = best;
+
+        function resize() {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+            playerX = canvas.width / 2;
+            targetX = playerX;
+            playerY = canvas.height * 0.8;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        function toggleAbout() {
+            aboutScreen.classList.toggle('hidden');
+        }
+
+        function startGame() {
+            gameActive = true;
+            score = 0;
+            speed = 4;
+            obstacles = [];
+            particles = [];
+            scoreEl.textContent = '0';
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            playerX = canvas.width / 2;
+            targetX = playerX;
+            requestAnimationFrame(update);
+        }
+
+        function gameOver() {
+            gameActive = false;
+            if (score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_volt-weft', best);
+                bestEl.textContent = best;
+            }
+            finalScoreEl.textContent = score;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        function createObstacle() {
+            const gapWidth = Math.max(80, 160 - (score / 10));
+            const gapX = Math.random() * (canvas.width - gapWidth);
+            obstacles.push({
+                y: -30,
+                gapX: gapX,
+                gapWidth: gapWidth,
+                passed: false
+            });
+        }
+
+        function handleInput(e) {
+            const x = e.touches ? e.touches[0].clientX : e.clientX;
+            targetX = x;
+        }
+
+        window.addEventListener('mousemove', handleInput);
+        window.addEventListener('touchmove', handleInput);
+
+        function update(t) {
+            if (!gameActive) return;
+
+            // Smooth player movement
+            playerX += (targetX - playerX) * 0.2;
+
+            // Clear canvas
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Background Grid Effect
+            ctx.strokeStyle = 'rgba(236, 72, 153, 0.05)';
+            ctx.lineWidth = 1;
+            for(let i=0; i<canvas.width; i+=40) {
+                ctx.beginPath();
+                ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height);
+                ctx.stroke();
+            }
+            for(let i=0; i<canvas.height; i+=40) {
+                ctx.beginPath();
+                ctx.moveTo(0, i + (t/20 % 40)); ctx.lineTo(canvas.width, i + (t/20 % 40));
+                ctx.stroke();
+            }
+
+            // Spawn obstacles
+            frameCount++;
+            if (frameCount > Math.max(40, 100 - speed * 5)) {
+                createObstacle();
+                frameCount = 0;
+            }
+
+            // Update & Draw obstacles
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                let o = obstacles[i];
+                o.y += speed;
+
+                // Glow effect
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#EC4899';
+                ctx.fillStyle = '#EC4899';
+                
+                // Left bar
+                ctx.fillRect(0, o.y, o.gapX, 15);
+                // Right bar
+                ctx.fillRect(o.gapX + o.gapWidth, o.y, canvas.width - (o.gapX + o.gapWidth), 15);
+                ctx.shadowBlur = 0;
+
+                // Collision
+                if (o.y + 15 > playerY - 10 && o.y < playerY + 10) {
+                    if (playerX < o.gapX || playerX > o.gapX + o.gapWidth) {
+                        gameOver();
+                    }
+                }
+
+                // Scoring
+                if (!o.passed && o.y > playerY) {
+                    o.passed = true;
+                    score++;
+                    scoreEl.textContent = score;
+                    if (score % 5 === 0) speed += 0.4;
+                    // Success particles
+                    for(let j=0; j<5; j++) particles.push({x: playerX, y: playerY, vx: (Math.random()-0.5)*10, vy: (Math.random()-0.5)*10, life: 1, color: '#4ade80'});
+                }
+
+                if (o.y > canvas.height) obstacles.splice(i, 1);
+            }
+
+            // Draw player
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#EC4899';
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(playerX, playerY, 8, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Trail effect
+            particles.push({
+                x: playerX,
+                y: playerY,
+                vx: (Math.random()-0.5)*2,
+                vy: speed * 0.5,
+                life: 1,
+                color: '#EC4899'
+            });
+
+            // Update & Draw particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                } else {
+                    ctx.globalAlpha = p.life;
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x, p.y, 3, 3);
+                }
+            }
+            ctx.globalAlpha = 1;
+
+            requestAnimationFrame(update);
+        }
+    </script>
+</body>
+</html>

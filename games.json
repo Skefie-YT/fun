@@ -1758,5 +1758,13 @@
     "category": "Reflex",
     "accent": "#F59E0B",
     "addedAt": "2026-12-04T08:59:00Z"
+  },
+  {
+    "slug": "volt-weft",
+    "title": "Volt Weft",
+    "description": "Weave your energy thread through shifting electrified looms to stay alive in this high-speed dodging survival game.",
+    "category": "Reflex",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-04T10:07:06Z"
   }
 ]
