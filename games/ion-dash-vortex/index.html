@@ -1,0 +1,269 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ion Dash Vortex</title>
+    <style>
+        :root { --accent: #EF4444; --bg: #0f172a; --text: #f8fafc; }
+        * { box-sizing: border-box; margin: 0; padding: 0; touch-action: none; }
+        body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', Roboto, sans-serif; height: 100dvh; overflow: hidden; }
+        canvas { display: block; width: 100%; height: 100%; }
+        .hud { position: absolute; top: 0; left: 0; width: 100%; padding: 15px; display: flex; justify-content: space-between; align-items: center; z-index: 10; }
+        .back-btn { color: white; text-decoration: none; background: rgba(255,255,255,0.1); padding: 8px 16px; border-radius: 6px; font-size: 14px; border: 1px solid rgba(255,255,255,0.2); }
+        .scores { text-align: center; font-weight: bold; text-transform: uppercase; letter-spacing: 1px; text-shadow: 0 0 10px rgba(0,0,0,0.5); }
+        .help-btn { width: 32px; height: 32px; border-radius: 50%; border: 1px solid white; background: none; color: white; cursor: pointer; }
+        .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; padding: 20px; text-align: center; }
+        .hidden { display: none !important; }
+        h1 { font-size: 3rem; margin-bottom: 1rem; color: var(--accent); text-shadow: 0 0 20px var(--accent); }
+        .btn { background: var(--accent); color: white; border: none; padding: 15px 40px; border-radius: 30px; font-size: 1.2rem; cursor: pointer; margin-top: 20px; font-weight: bold; box-shadow: 0 0 15px var(--accent); }
+        .hint { margin-top: 20px; color: #94a3b8; font-size: 0.9rem; }
+        .controls-hint { position: absolute; bottom: 20px; width: 100%; text-align: center; opacity: 0.5; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="scores">
+            <div>SCORE: <span id="scoreVal">0</span></div>
+            <div style="font-size: 0.7rem; opacity: 0.8;">BEST: <span id="bestVal">0</span></div>
+        </div>
+        <button class="help-btn" id="helpBtn">?</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="startScreen" class="overlay">
+        <h1>ION DASH</h1>
+        <p>Switch orbits to dodge the red ion beams.<br>Collect white energy pulses to survive!</p>
+        <button class="btn" id="startBtn">START MISSION</button>
+        <div class="hint">Click, Tap, or Space to dash between rings</div>
+    </div>
+
+    <div id="gameOverScreen" class="overlay hidden">
+        <h1 style="color: #fff">VORTEX COLLAPSE</h1>
+        <p id="finalScore">Score: 0</p>
+        <button class="btn" id="restartBtn">RETRY</button>
+    </div>
+
+    <div id="helpOverlay" class="overlay hidden">
+        <h2>HOW TO PLAY</h2>
+        <ul style="list-style: none; line-height: 2; margin: 20px 0;">
+            <li>• You rotate on three fixed orbits.</li>
+            <li>• Dash to move to the next ring.</li>
+            <li>• Avoid the sweeping red Ion Walls.</li>
+            <li>• Collect white orbs for +10 points.</li>
+        </ul>
+        <button class="btn" id="closeHelpBtn">GOT IT</button>
+    </div>
+
+    <div class="controls-hint">TAP OR SPACE TO DASH</div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'ion-dash-vortex';
+        
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        let active = false;
+        let ringCount = 3;
+        let currentRing = 1; // 0, 1, 2
+        let playerAngle = 0;
+        let speed = 0.03;
+        let hazards = [];
+        let collectibles = [];
+        let particles = [];
+        let lastTime = 0;
+        let difficulty = 1;
+
+        document.getElementById('bestVal').textContent = best;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function dash() {
+            if (!active) return;
+            currentRing = (currentRing + 1) % ringCount;
+            createParticles(Math.cos(playerAngle) * getRadius(currentRing), Math.sin(playerAngle) * getRadius(currentRing), '#fff');
+        }
+
+        window.addEventListener('mousedown', (e) => { if(e.button === 0) dash(); });
+        window.addEventListener('touchstart', (e) => { e.preventDefault(); dash(); }, {passive: false});
+        window.addEventListener('keydown', (e) => { if(e.code === 'Space') dash(); });
+
+        function getRadius(index) {
+            const minDim = Math.min(canvas.width, canvas.height);
+            return (minDim * 0.15) + (index * minDim * 0.12);
+        }
+
+        function createParticles(x, y, color) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * 10, 
+                    vy: (Math.random() - 0.5) * 10, 
+                    life: 1, 
+                    color
+                });
+            }
+        }
+
+        function spawnHazard() {
+            const ring = Math.floor(Math.random() * ringCount);
+            const angle = Math.random() * Math.PI * 2;
+            const width = 0.3 + (Math.random() * 0.4);
+            hazards.push({ ring, angle, width, speed: (0.01 + Math.random() * 0.02) * difficulty });
+        }
+
+        function spawnCollectible() {
+            const ring = Math.floor(Math.random() * ringCount);
+            const angle = Math.random() * Math.PI * 2;
+            collectibles.push({ ring, angle });
+        }
+
+        function reset() {
+            score = 0;
+            difficulty = 1;
+            hazards = [];
+            collectibles = [];
+            particles = [];
+            playerAngle = 0;
+            currentRing = 1;
+            document.getElementById('scoreVal').textContent = '0';
+            active = true;
+        }
+
+        function gameOver() {
+            active = false;
+            if (score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, best);
+                document.getElementById('bestVal').textContent = best;
+            }
+            document.getElementById('finalScore').textContent = `Score: ${score}`;
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+        }
+
+        function update(time) {
+            const dt = time - lastTime;
+            lastTime = time;
+
+            if (active) {
+                playerAngle += speed;
+                difficulty += 0.0001;
+
+                if (Math.random() < 0.02 * difficulty && hazards.length < 5) spawnHazard();
+                if (Math.random() < 0.01) spawnCollectible();
+
+                hazards.forEach((h, i) => {
+                    h.angle += h.speed;
+                    // Collision
+                    if (h.ring === currentRing) {
+                        let diff = Math.abs((playerAngle % (Math.PI*2)) - (h.angle % (Math.PI*2)));
+                        if (diff > Math.PI) diff = Math.PI*2 - diff;
+                        if (diff < h.width / 2) gameOver();
+                    }
+                });
+
+                collectibles.forEach((c, i) => {
+                    let diff = Math.abs((playerAngle % (Math.PI*2)) - (c.angle % (Math.PI*2)));
+                    if (diff > Math.PI) diff = Math.PI*2 - diff;
+                    if (c.ring === currentRing && diff < 0.15) {
+                        score += 10;
+                        document.getElementById('scoreVal').textContent = score;
+                        createParticles(Math.cos(c.angle)*getRadius(c.ring), Math.sin(c.angle)*getRadius(c.ring), '#fff');
+                        collectibles.splice(i, 1);
+                    }
+                });
+            }
+
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        function draw() {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            ctx.save();
+            ctx.translate(canvas.width / 2, canvas.height / 2);
+
+            // Draw Rings
+            for (let i = 0; i < ringCount; i++) {
+                ctx.beginPath();
+                ctx.arc(0, 0, getRadius(i), 0, Math.PI * 2);
+                ctx.strokeStyle = i === currentRing ? 'rgba(255,255,255,0.3)' : 'rgba(255,255,255,0.08)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            // Hazards
+            hazards.forEach(h => {
+                ctx.beginPath();
+                ctx.arc(0, 0, getRadius(h.ring), h.angle - h.width/2, h.angle + h.width/2);
+                ctx.strokeStyle = '#EF4444';
+                ctx.lineWidth = 10;
+                ctx.stroke();
+                // Glow
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#EF4444';
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            });
+
+            // Collectibles
+            collectibles.forEach(c => {
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(Math.cos(c.angle) * getRadius(c.ring), Math.sin(c.angle) * getRadius(c.ring), 6, 0, Math.PI*2);
+                ctx.fill();
+            });
+
+            // Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x - canvas.width/2, p.y - canvas.height/2, 4, 4);
+            });
+            ctx.globalAlpha = 1;
+
+            // Player
+            const px = Math.cos(playerAngle) * getRadius(currentRing);
+            const py = Math.sin(playerAngle) * getRadius(currentRing);
+            ctx.fillStyle = '#38bdf8';
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#38bdf8';
+            ctx.beginPath();
+            ctx.arc(px, py, 10, 0, Math.PI * 2);
+            ctx.fill();
+            
+            ctx.restore();
+        }
+
+        document.getElementById('startBtn').onclick = () => {
+            document.getElementById('startScreen').classList.add('hidden');
+            reset();
+        };
+
+        document.getElementById('restartBtn').onclick = () => {
+            document.getElementById('gameOverScreen').classList.add('hidden');
+            reset();
+        };
+
+        const helpOverlay = document.getElementById('helpOverlay');
+        document.getElementById('helpBtn').onclick = () => helpOverlay.classList.remove('hidden');
+        document.getElementById('closeHelpBtn').onclick = () => helpOverlay.classList.add('hidden');
+
+        requestAnimationFrame(update);
+    </script>
+</body>
+</html>

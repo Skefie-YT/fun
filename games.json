@@ -1726,5 +1726,13 @@
     "category": "Action",
     "accent": "#EF4444",
     "addedAt": "2026-12-04T01:58:51Z"
+  },
+  {
+    "slug": "ion-dash-vortex",
+    "title": "Ion Dash Vortex",
+    "description": "Orbit the core and dash between rings to avoid lethal ion sweeps and collect energy pulses!",
+    "category": "Reflex",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-04T03:40:08Z"
   }
 ]
