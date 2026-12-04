@@ -1734,5 +1734,13 @@
     "category": "Reflex",
     "accent": "#EF4444",
     "addedAt": "2026-12-04T03:40:08Z"
+  },
+  {
+    "slug": "warp-vortex-survival",
+    "title": "Warp Vortex",
+    "description": "Rotate your ship to slide through narrowing warp gates while collecting energy sparks in this fast-paced survival dodger.",
+    "category": "Reflex",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-04T05:04:34Z"
   }
 ]

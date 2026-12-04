@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Warp Vortex</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0a0a0c;
+            --panel: rgba(20, 20, 25, 0.95);
+        }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0; padding: 0; overflow: hidden;
+            background: var(--bg); font-family: 'Orbitron', sans-serif;
+            color: white; height: 100dvh; display: flex; flex-direction: column;
+        }
+        #ui-bar {
+            height: 60px; display: flex; align-items: center; justify-content: space-between;
+            padding: 0 20px; z-index: 100; border-bottom: 1px solid rgba(232, 93, 4, 0.3);
+            background: rgba(10, 10, 12, 0.8);
+        }
+        .back-btn {
+            color: white; text-decoration: none; border: 1px solid var(--accent);
+            padding: 5px 12px; border-radius: 4px; font-size: 0.8rem; transition: 0.2s;
+        }
+        .back-btn:hover { background: var(--accent); }
+        .stat-val { color: var(--accent); font-weight: bold; }
+        #game-container {
+            flex: 1; position: relative; width: 100%; touch-action: none; overflow: hidden;
+        }
+        canvas { width: 100%; height: 100%; display: block; }
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: var(--panel); display: flex; flex-direction: column;
+            align-items: center; justify-content: center; z-index: 200; text-align: center; padding: 20px;
+        }
+        h1 { color: var(--accent); margin: 0 0 10px; font-size: 2.5rem; text-shadow: 0 0 10px var(--accent); }
+        .btn { 
+            background: var(--accent); color: white; border: none; padding: 15px 40px;
+            font-size: 1.2rem; font-family: inherit; cursor: pointer; border-radius: 8px;
+            margin-top: 20px; text-transform: uppercase; letter-spacing: 2px;
+        }
+        .btn:hover { filter: brightness(1.2); transform: scale(1.05); }
+        .hidden { display: none !important; }
+        .controls-hint {
+            position: absolute; bottom: 20px; width: 100%; text-align: center;
+            opacity: 0.6; font-size: 0.8rem; pointer-events: none;
+        }
+        #how-to-toggle {
+            background: none; border: 1px solid #444; color: #888; width: 30px; height: 30px;
+            border-radius: 50%; cursor: pointer; font-family: serif;
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui-bar">
+    <a href="../../" class="back-btn">Back</a>
+    <div>Score: <span id="score-display" class="stat-val">0</span></div>
+    <div style="display:flex; align-items:center; gap: 10px;">
+        <div class="hidden-mobile">Best: <span id="best-display" class="stat-val">0</span></div>
+        <button id="how-to-toggle">?</button>
+    </div>
+</div>
+
+<div id="game-container">
+    <canvas id="canvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1>WARP VORTEX</h1>
+        <p>Rotate the vortex gates to match your ship's trajectory.</p>
+        <p style="font-size: 0.9rem; color: #aaa;">Collect white sparks for points. Avoid hitting the wall edges.</p>
+        <button class="btn" onclick="startGame()">Engage Warp</button>
+        <div class="controls-hint">Mouse/Touch: Click/Hold sides to Rotate | Key: Left/Right Arrows</div>
+    </div>
+
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 style="color: #ff4444;">CRITICAL FAILURE</h1>
+        <p>Final Score: <span id="final-score">0</span></p>
+        <p>Best Score: <span id="final-best">0</span></p>
+        <button class="btn" onclick="startGame()">Reboot System</button>
+    </div>
+
+    <div id="how-to-overlay" class="overlay hidden">
+        <h2>HOW TO PLAY</h2>
+        <ul style="text-align: left; line-height: 1.6;">
+            <li>You are plummeting through a neon vortex.</li>
+            <li><strong>Rotate</strong> the upcoming gates to align the gap with your ship.</li>
+            <li>The ship stays at the bottom center.</li>
+            <li>Collecting <strong>White Sparks</strong> increases your score.</li>
+            <li>The speed increases as you survive!</li>
+        </ul>
+        <button class="btn" onclick="toggleHowTo()">Got it!</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const SLUG = 'warp-vortex-survival';
+    
+    let gameState = 'START';
+    let score = 0;
+    let best = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+    document.getElementById('best-display').innerText = best;
+
+    let rotation = 0;
+    let speed = 0.02;
+    let gates = [];
+    let particles = [];
+    let inputLeft = false;
+    let inputRight = false;
+    let lastTime = 0;
+
+    function resize() {
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Input handling
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'ArrowLeft') inputLeft = true;
+        if (e.key === 'ArrowRight') inputRight = true;
+    });
+    window.addEventListener('keyup', (e) => {
+        if (e.key === 'ArrowLeft') inputLeft = false;
+        if (e.key === 'ArrowRight') inputRight = false;
+    });
+    canvas.addEventListener('touchstart', (e) => {
+        const x = e.touches[0].clientX;
+        if (x < window.innerWidth / 2) inputLeft = true; else inputRight = true;
+    });
+    canvas.addEventListener('touchend', () => { inputLeft = false; inputRight = false; });
+    canvas.addEventListener('mousedown', (e) => {
+        if (e.clientX < window.innerWidth / 2) inputLeft = true; else inputRight = true;
+    });
+    canvas.addEventListener('mouseup', () => { inputLeft = false; inputRight = false; });
+
+    function spawnGate(z) {
+        return {
+            z: z,
+            angle: Math.random() * Math.PI * 2,
+            gapSize: Math.max(0.6, 1.2 - (score * 0.005)),
+            sparkAngle: Math.random() * Math.PI * 2,
+            sparkCaught: false
+        };
+    }
+
+    function startGame() {
+        gameState = 'PLAY';
+        score = 0;
+        speed = 0.015;
+        rotation = 0;
+        gates = [];
+        particles = [];
+        for(let i = 0; i < 5; i++) gates.push(spawnGate(1 + i * 0.5));
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-over-screen').classList.add('hidden');
+        document.getElementById('score-display').innerText = score;
+        requestAnimationFrame(update);
+    }
+
+    function gameOver() {
+        gameState = 'GAMEOVER';
+        if (score > best) {
+            best = score;
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, best);
+            document.getElementById('best-display').innerText = best;
+        }
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('final-best').innerText = best;
+        document.getElementById('game-over-screen').classList.remove('hidden');
+    }
+
+    function toggleHowTo() {
+        document.getElementById('how-to-overlay').classList.toggle('hidden');
+    }
+    document.getElementById('how-to-toggle').onclick = toggleHowTo;
+
+    function update(time) {
+        if (gameState !== 'PLAY') return;
+        const dt = (time - lastTime) / 16.67 || 1;
+        lastTime = time;
+
+        // Update Rotation
+        if (inputLeft) rotation -= 0.08 * dt;
+        if (inputRight) rotation += 0.08 * dt;
+
+        ctx.fillStyle = '#0a0a0c';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+        const horizon = 0.05;
+
+        // Update & Draw Gates (Back to front)
+        for (let i = gates.length - 1; i >= 0; i--) {
+            let g = gates[i];
+            g.z -= speed * dt;
+
+            if (g.z < horizon) {
+                // Collision Check when gate passes player at z near horizon (simulated depth)
+                // Player is effectively at angle 0 (bottom)
+                let playerAngle = (Math.PI / 2) - rotation;
+                let normalizedAngle = ((g.angle - playerAngle) % (Math.PI * 2) + (Math.PI * 2)) % (Math.PI * 2);
+                
+                if (normalizedAngle > g.gapSize / 2 && normalizedAngle < (Math.PI * 2 - g.gapSize / 2)) {
+                    gameOver();
+                    return;
+                }
+                
+                // Remove and spawn new
+                gates.splice(i, 1);
+                gates.push(spawnGate(2.5));
+                score++;
+                document.getElementById('score-display').innerText = score;
+                speed += 0.0002;
+                continue;
+            }
+
+            // Projection
+            let scale = 1 / g.z;
+            let radius = 400 * scale;
+            
+            // Draw Gate Ring Pieces
+            ctx.lineWidth = 15 * scale;
+            ctx.strokeStyle = `rgba(232, 93, 4, ${Math.min(1, scale * 2)})`;
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, rotation + g.angle + g.gapSize/2, rotation + g.angle + (Math.PI * 2) - g.gapSize/2);
+            ctx.stroke();
+
+            // Spark
+            if (!g.sparkCaught) {
+                let sx = cx + Math.cos(rotation + g.sparkAngle) * radius;
+                let sy = cy + Math.sin(rotation + g.sparkAngle) * radius;
+                
+                ctx.fillStyle = '#fff';
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#fff';
+                ctx.beginPath();
+                ctx.arc(sx, sy, 5 * scale, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+
+                // Catch spark logic
+                if (g.z < 0.2) {
+                   let playerAngle = (Math.PI / 2) - rotation;
+                   let diff = Math.abs(((g.sparkAngle - playerAngle) + Math.PI) % (Math.PI * 2) - Math.PI);
+                   if (diff < 0.3) {
+                       g.sparkCaught = true;
+                       score += 5;
+                       document.getElementById('score-display').innerText = score;
+                   }
+                }
+            }
+        }
+
+        // Player Ship Visual
+        ctx.save();
+        ctx.translate(cx, cy + 120);
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 3;
+        ctx.beginPath();
+        ctx.moveTo(0, -15); ctx.lineTo(10, 10); ctx.lineTo(-10, 10); ctx.closePath();
+        ctx.stroke();
+        // Engine flare
+        ctx.fillStyle = varColor('--accent');
+        ctx.beginPath();
+        ctx.moveTo(-5, 10); ctx.lineTo(0, 10 + Math.random() * 15); ctx.lineTo(5, 10); ctx.fill();
+        ctx.restore();
+
+        requestAnimationFrame(update);
+    }
+
+    function varColor(name) {
+        return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    }
+
+</script>
+</body>
+</html>
