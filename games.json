@@ -1790,5 +1790,13 @@
     "category": "Puzzle",
     "accent": "#EF4444",
     "addedAt": "2026-12-04T15:58:38Z"
+  },
+  {
+    "slug": "rhythm-pulse-snap-2",
+    "title": "Rhythm Pulse Snap",
+    "description": "Tap or press Space the exact instant the expanding ring hits the target circle to snap the pulse and keep the beat alive!",
+    "category": "Reflex",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-04T17:00:11Z"
   }
 ]
