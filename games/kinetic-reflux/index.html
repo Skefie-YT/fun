@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kinetic Reflux</title>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #EC4899;
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            touch-action: none;
+        }
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Inter', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #ui-top {
+            height: 60px;
+            padding: 0 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(15, 23, 42, 0.9);
+            z-index: 10;
+            border-bottom: 2px solid var(--primary);
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: bold;
+            padding: 8px 12px;
+            border: 1px solid var(--text);
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        .hud-group {
+            display: flex;
+            gap: 20px;
+            font-weight: 900;
+            font-size: 18px;
+            letter-spacing: 1px;
+        }
+        .btn-icon {
+            background: none;
+            border: 1px solid var(--primary);
+            color: var(--primary);
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        #game-container {
+            flex: 1;
+            position: relative;
+            width: 100%;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            padding: 20px;
+            text-align: center;
+        }
+        .hidden { display: none !important; }
+        h1 {
+            font-size: 3rem;
+            margin: 0 0 10px;
+            color: var(--primary);
+            text-transform: uppercase;
+            letter-spacing: -2px;
+        }
+        .cta-btn {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 16px 40px;
+            font-size: 1.2rem;
+            font-weight: 900;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 0 20px rgba(236, 72, 153, 0.4);
+            transition: transform 0.2s;
+        }
+        .cta-btn:active { transform: scale(0.95); }
+        .help-content {
+            max-width: 400px;
+            line-height: 1.6;
+        }
+        #controls-hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 12px;
+            opacity: 0.6;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-top">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="hud-group">
+            <div>LVL <span id="level-val">1</span></div>
+            <div>ORBS <span id="orb-val">3</span></div>
+        </div>
+        <div style="display:flex; gap:10px;">
+            <button class="btn-icon" onclick="toggleHelp()">?</button>
+            <button class="btn-icon" id="mute-btn" onclick="toggleMute()">🔊</button>
+        </div>
+    </div>
+
+    <div id="game-container">
+        <canvas id="canvas"></canvas>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="overlay">
+            <h1>KINETIC REFLUX</h1>
+            <p>Drag to aim, release to launch. Shatter all nodes to advance!</p>
+            <button class="cta-btn" onclick="startGame()">INITIALIZE</button>
+            <div id="controls-hint">Best Level: <span id="best-val">0</span></div>
+        </div>
+
+        <!-- Help Screen -->
+        <div id="help-screen" class="overlay hidden">
+            <h2>HOW TO PLAY</h2>
+            <div class="help-content">
+                <p>1. <b>Drag</b> anywhere on the screen to aim your launcher.</p>
+                <p>2. <b>Release</b> to fire your kinetic orb.</p>
+                <p>3. Use <b>ricochets</b> and <b>momentum</b> to clear all glowing nodes.</p>
+                <p>4. You have 3 orbs per level. Clear them all to refill!</p>
+            </div>
+            <button class="cta-btn" onclick="toggleHelp()">GOT IT</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over" class="overlay hidden">
+            <h1 style="color: #ef4444;">CORE LOST</h1>
+            <p id="final-score-msg">You reached Level 1</p>
+            <button class="cta-btn" onclick="restartGame()">REBOOT</button>
+        </div>
+    </div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const SLUG = 'kinetic-reflux';
+
+    let state = {
+        level: 1,
+        orbs: 3,
+        best: parseInt(localStorage.getItem('fun_arcade_highscore_' + SLUG)) || 0,
+        playing: false,
+        aiming: false,
+        aimStart: {x: 0, y: 0},
+        aimEnd: {x: 0, y: 0},
+        muted: false
+    };
+
+    let particles = [];
+    let nodes = [];
+    let activeOrb = null;
+    let width, height;
+    let audioCtx = null;
+
+    function initAudio() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    function playTone(freq, type, dur) {
+        if (state.muted || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+    }
+
+    class Orb {
+        constructor(x, y, vx, vy) {
+            this.x = x;
+            this.y = y;
+            this.vx = vx;
+            this.vy = vy;
+            this.radius = 10;
+            this.friction = 0.992;
+            this.speedThreshold = 0.5;
+        }
+
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.vx *= this.friction;
+            this.vy *= this.friction;
+
+            // Wall Bounces
+            if (this.x - this.radius < 0 || this.x + this.radius > width) {
+                this.vx *= -1;
+                this.x = this.x < width / 2 ? this.radius : width - this.radius;
+                playTone(200, 'square', 0.1);
+            }
+            if (this.y - this.radius < 0 || this.y + this.radius > height) {
+                this.vy *= -1;
+                this.y = this.y < height / 2 ? this.radius : height - this.radius;
+                playTone(200, 'square', 0.1);
+            }
+
+            // Speed check
+            if (Math.abs(this.vx) + Math.abs(this.vy) < this.speedThreshold) {
+                return false;
+            }
+            return true;
+        }
+
+        draw() {
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#EC4899';
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    class Node {
+        constructor() {
+            this.radius = 20 + Math.random() * 10;
+            this.x = this.radius + Math.random() * (width - this.radius * 2);
+            this.y = 100 + Math.random() * (height - 300);
+            this.pulse = 0;
+            this.hit = false;
+        }
+
+        draw() {
+            if (this.hit) return;
+            this.pulse += 0.05;
+            const s = this.radius + Math.sin(this.pulse) * 3;
+            ctx.strokeStyle = '#EC4899';
+            ctx.lineWidth = 3;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#EC4899';
+            ctx.beginPath();
+            ctx.arc(this.x, this.y, s, 0, Math.PI * 2);
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    function spawnParticles(x, y) {
+        for (let i = 0; i < 8; i++) {
+            particles.push({
+                x, y,
+                vx: (Math.random() - 0.5) * 8,
+                vy: (Math.random() - 0.5) * 8,
+                life: 1.0,
+                size: Math.random() * 4 + 2
+            });
+        }
+    }
+
+    function resize() {
+        width = canvas.width = canvas.offsetWidth;
+        height = canvas.height = canvas.offsetHeight;
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    function generateLevel() {
+        nodes = [];
+        const count = 3 + Math.floor(state.level / 2);
+        for (let i = 0; i < count; i++) {
+            nodes.push(new Node());
+        }
+        state.orbs = 3;
+        updateHUD();
+    }
+
+    function updateHUD() {
+        document.getElementById('level-val').innerText = state.level;
+        document.getElementById('orb-val').innerText = state.orbs;
+        document.getElementById('best-val').innerText = state.best;
+    }
+
+    function startGame() {
+        initAudio();
+        document.getElementById('start-screen').classList.add('hidden');
+        state.playing = true;
+        state.level = 1;
+        generateLevel();
+        requestAnimationFrame(loop);
+    }
+
+    function restartGame() {
+        document.getElementById('game-over').classList.add('hidden');
+        startGame();
+    }
+
+    function toggleHelp() {
+        document.getElementById('help-screen').classList.toggle('hidden');
+    }
+
+    function toggleMute() {
+        state.muted = !state.muted;
+        document.getElementById('mute-btn').innerText = state.muted ? '🔇' : '🔊';
+    }
+
+    function loop() {
+        if (!state.playing) return;
+
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, width, height);
+
+        // Draw Launch Point
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+        ctx.setLineDash([5, 5]);
+        ctx.beginPath();
+        ctx.arc(width / 2, height - 60, 20, 0, Math.PI * 2);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        if (state.aiming) {
+            const dx = state.aimStart.x - state.aimEnd.x;
+            const dy = state.aimStart.y - state.aimEnd.y;
+            ctx.strokeStyle = '#EC4899';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(width / 2, height - 60);
+            ctx.lineTo(width / 2 + dx, height - 60 + dy);
+            ctx.stroke();
+        }
+
+        nodes.forEach(n => n.draw());
+
+        if (activeOrb) {
+            if (!activeOrb.update()) {
+                activeOrb = null;
+                if (state.orbs <= 0 && nodes.some(n => !n.hit)) {
+                    gameOver();
+                }
+            } else {
+                activeOrb.draw();
+                // Collision detection
+                nodes.forEach(n => {
+                    if (!n.hit) {
+                        const dist = Math.hypot(activeOrb.x - n.x, activeOrb.y - n.y);
+                        if (dist < activeOrb.radius + n.radius) {
+                            n.hit = true;
+                            spawnParticles(n.x, n.y);
+                            playTone(440 + (Math.random() * 200), 'triangle', 0.2);
+                            // Simple bounce logic
+                            const angle = Math.atan2(activeOrb.y - n.y, activeOrb.x - n.x);
+                            const speed = Math.hypot(activeOrb.vx, activeOrb.vy);
+                            activeOrb.vx = Math.cos(angle) * speed;
+                            activeOrb.vy = Math.sin(angle) * speed;
+                        }
+                    }
+                });
+            }
+        }
+
+        // Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            if (p.life <= 0) {
+                particles.splice(i, 1);
+            } else {
+                ctx.fillStyle = `rgba(236, 72, 153, ${p.life})`;
+                ctx.fillRect(p.x, p.y, p.size, p.size);
+            }
+        }
+
+        // Win condition
+        if (nodes.length > 0 && nodes.every(n => n.hit)) {
+            state.level++;
+            if (state.level > state.best) {
+                state.best = state.level;
+                localStorage.setItem('fun_arcade_highscore_' + SLUG, state.best);
+            }
+            activeOrb = null;
+            generateLevel();
+            playTone(880, 'sine', 0.4);
+        }
+
+        requestAnimationFrame(loop);
+    }
+
+    function gameOver() {
+        state.playing = false;
+        document.getElementById('final-score-msg').innerText = `You cleared ${state.level - 1} sectors!`;
+        document.getElementById('game-over').classList.remove('hidden');
+    }
+
+    const handleDown = (e) => {
+        if (!state.playing || activeOrb) return;
+        state.aiming = true;
+        const pos = e.touches ? e.touches[0] : e;
+        state.aimStart = { x: pos.clientX, y: pos.clientY };
+        state.aimEnd = { x: pos.clientX, y: pos.clientY };
+    };
+
+    const handleMove = (e) => {
+        if (!state.aiming) return;
+        const pos = e.touches ? e.touches[0] : e;
+        state.aimEnd = { x: pos.clientX, y: pos.clientY };
+    };
+
+    const handleUp = () => {
+        if (!state.aiming) return;
+        state.aiming = false;
+        const dx = (state.aimStart.x - state.aimEnd.x) * 0.15;
+        const dy = (state.aimStart.y - state.aimEnd.y) * 0.15;
+        
+        if (Math.hypot(dx, dy) > 2) {
+            activeOrb = new Orb(width / 2, height - 60, dx, dy);
+            state.orbs--;
+            updateHUD();
+            playTone(150, 'sine', 0.1);
+        }
+    };
+
+    canvas.addEventListener('mousedown', handleDown);
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleUp);
+    canvas.addEventListener('touchstart', handleDown, {passive: false});
+    window.addEventListener('touchmove', handleMove, {passive: false});
+    window.addEventListener('touchend', handleUp);
+
+    document.getElementById('best-val').innerText = state.best;
+</script>
+</body>
+</html>

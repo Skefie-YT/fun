@@ -1766,5 +1766,13 @@
     "category": "Reflex",
     "accent": "#EC4899",
     "addedAt": "2026-12-04T10:07:06Z"
+  },
+  {
+    "slug": "kinetic-reflux",
+    "title": "Kinetic Reflux",
+    "description": "Launch your kinetic orb to shatter energy nodes by timing ricochets and utilizing orbital gravity in this physics-puzzler.",
+    "category": "Physics",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-04T11:57:33Z"
   }
 ]
