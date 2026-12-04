@@ -1,0 +1,387 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Nova Dash</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Exo+2:wght@300;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #10B981;
+            --bg: #020617;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Exo 2', sans-serif;
+            height: 100dvh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        #game-container {
+            position: relative;
+            flex-grow: 1;
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+            background: #000;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 10px 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(to bottom, rgba(2,6,23,0.8), transparent);
+            z-index: 10;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 14px;
+            border: 1px solid var(--accent);
+            padding: 4px 10px;
+            border-radius: 4px;
+            transition: background 0.3s;
+        }
+        .back-btn:hover { background: rgba(16, 185, 129, 0.2); }
+        .stats {
+            font-family: 'Orbitron', sans-serif;
+            text-align: center;
+        }
+        .stats span { color: var(--accent); font-weight: bold; }
+        .help-btn {
+            background: none;
+            border: 1px solid var(--text);
+            color: var(--text);
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(2, 6, 23, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            text-align: center;
+            z-index: 20;
+        }
+        .hidden { display: none !important; }
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            color: var(--accent);
+            margin-bottom: 10px;
+            font-size: 2.5rem;
+            text-transform: uppercase;
+            letter-spacing: 4px;
+        }
+        .btn {
+            background: var(--accent);
+            color: #000;
+            border: none;
+            padding: 12px 30px;
+            font-family: 'Orbitron', sans-serif;
+            font-weight: bold;
+            font-size: 18px;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+        .btn:active { transform: scale(0.95); }
+        .controls-hint {
+            margin-top: 30px;
+            font-size: 0.9rem;
+            opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="game-container">
+        <div class="hud">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                SCORE: <span id="score-val">0</span> | BEST: <span id="best-val">0</span>
+            </div>
+            <button class="help-btn" id="help-toggle">?</button>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>NOVA DASH</h1>
+            <p>Shift between 3 lanes to avoid the red solar flares and collect the green energy sparks.</p>
+            <button class="btn" id="start-btn">START MISSION</button>
+            <p class="controls-hint">Tap Left/Right or use Arrow Keys / A-D</p>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 style="color: #ef4444;">SYSTEM CRASH</h1>
+            <p>Final Score: <span id="final-score">0</span></p>
+            <button class="btn" id="restart-btn">RETRY</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h2>HOW TO PLAY</h2>
+            <ul style="list-style: none; margin: 20px 0; line-height: 1.6;">
+                <li><b>3 Lanes:</b> You occupy one of three energy tracks.</li>
+                <li><b>Collect:</b> Hit Green Sparks for points.</li>
+                <li><b>Dodge:</b> Avoid Red Flares or lose instantly.</li>
+                <li><b>Speed:</b> The nebula accelerates as you survive!</li>
+            </ul>
+            <button class="btn" id="close-help">CLOSE</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreVal = document.getElementById('score-val');
+        const bestVal = document.getElementById('best-val');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over');
+        const helpOverlay = document.getElementById('help-overlay');
+        const slug = 'nova-dash-reflex';
+
+        let state = 'start';
+        let score = 0;
+        let highscore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        bestVal.innerText = highscore;
+
+        let player = { lane: 1, targetLane: 1, x: 0, y: 0, radius: 15 };
+        let obstacles = [];
+        let particles = [];
+        let gameSpeed = 5;
+        let frame = 0;
+        let shake = 0;
+
+        function resize() {
+            canvas.width = canvas.clientWidth;
+            canvas.height = canvas.clientHeight;
+            player.y = canvas.height * 0.8;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Controls
+        function moveLeft() { if (player.targetLane > 0) player.targetLane--; }
+        function moveRight() { if (player.targetLane < 2) player.targetLane++; }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveLeft();
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveRight();
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            const touchX = e.touches[0].clientX;
+            if (touchX < window.innerWidth / 2) moveLeft();
+            else moveRight();
+        });
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.clientX < window.innerWidth / 2) moveLeft();
+            else moveRight();
+        });
+
+        document.getElementById('start-btn').onclick = startGame;
+        document.getElementById('restart-btn').onclick = startGame;
+        document.getElementById('help-toggle').onclick = () => helpOverlay.classList.toggle('hidden');
+        document.getElementById('close-help').onclick = () => helpOverlay.classList.add('hidden');
+
+        function spawnParticle(x, y, color) {
+            for(let i=0; i<8; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * 10, 
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1, 
+                    color
+                });
+            }
+        }
+
+        function startGame() {
+            state = 'playing';
+            score = 0;
+            gameSpeed = 6;
+            obstacles = [];
+            particles = [];
+            player.lane = 1;
+            player.targetLane = 1;
+            scoreVal.innerText = score;
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+        }
+
+        function endGame() {
+            state = 'gameover';
+            shake = 15;
+            if (score > highscore) {
+                highscore = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, highscore);
+                bestVal.innerText = highscore;
+            }
+            document.getElementById('final-score').innerText = score;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        function update() {
+            if (state !== 'playing') return;
+
+            frame++;
+            gameSpeed += 0.001;
+
+            // Smooth Lane Transition
+            const laneWidth = canvas.width / 3;
+            const targetX = (player.targetLane * laneWidth) + (laneWidth / 2);
+            player.x += (targetX - player.x) * 0.25;
+
+            // Spawn items
+            if (frame % Math.max(15, Math.floor(60 / (gameSpeed/5))) === 0) {
+                const type = Math.random() > 0.3 ? 'hazard' : 'point';
+                obstacles.push({
+                    lane: Math.floor(Math.random() * 3),
+                    y: -50,
+                    type: type,
+                    rot: 0
+                });
+            }
+
+            // Move and collide
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                let o = obstacles[i];
+                o.y += gameSpeed;
+                o.rot += 0.05;
+
+                const ox = (o.lane * laneWidth) + (laneWidth / 2);
+                const dist = Math.hypot(player.x - ox, player.y - o.y);
+
+                if (dist < 30) {
+                    if (o.type === 'hazard') {
+                        endGame();
+                    } else {
+                        score += 10;
+                        scoreVal.innerText = score;
+                        spawnParticle(ox, o.y, '#10B981');
+                        obstacles.splice(i, 1);
+                    }
+                    continue;
+                }
+
+                if (o.y > canvas.height + 50) {
+                    obstacles.splice(i, 1);
+                    if (o.type === 'hazard') score += 1; // Survival bonus
+                    scoreVal.innerText = score;
+                }
+            }
+
+            // Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx; p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            if (shake > 0) shake *= 0.9;
+        }
+
+        function draw() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            if (shake > 0.5) {
+                ctx.translate(Math.random()*shake - shake/2, Math.random()*shake - shake/2);
+            }
+
+            // Lanes
+            ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+            ctx.lineWidth = 2;
+            for(let i=1; i<3; i++) {
+                ctx.beginPath();
+                ctx.moveTo(i * (canvas.width/3), 0);
+                ctx.lineTo(i * (canvas.width/3), canvas.height);
+                ctx.stroke();
+            }
+
+            // Draw Obstacles
+            obstacles.forEach(o => {
+                const ox = (o.lane * (canvas.width/3)) + (canvas.width/6);
+                ctx.save();
+                ctx.translate(ox, o.y);
+                ctx.rotate(o.rot);
+                if (o.type === 'hazard') {
+                    ctx.strokeStyle = '#ef4444';
+                    ctx.shadowBlur = 10; ctx.shadowColor = '#ef4444';
+                    ctx.lineWidth = 3;
+                    ctx.strokeRect(-12, -12, 24, 24);
+                } else {
+                    ctx.fillStyle = '#10B981';
+                    ctx.shadowBlur = 15; ctx.shadowColor = '#10B981';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, 8, 0, Math.PI*2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            });
+
+            // Draw Player
+            ctx.save();
+            ctx.translate(player.x, player.y);
+            ctx.fillStyle = '#10B981';
+            ctx.shadowBlur = 20; ctx.shadowColor = '#10B981';
+            // Ship Body
+            ctx.beginPath();
+            ctx.moveTo(0, -20); ctx.lineTo(15, 15); ctx.lineTo(-15, 15); ctx.closePath();
+            ctx.fill();
+            // Engine fire
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(0, 18 + Math.random()*5, 4, 0, Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+
+            // Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 3, 3);
+            });
+            ctx.globalAlpha = 1;
+
+            ctx.restore();
+
+            update();
+            requestAnimationFrame(draw);
+        }
+
+        draw();
+    </script>
+</body>
+</html>

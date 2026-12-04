@@ -1822,5 +1822,13 @@
     "category": "Strategy",
     "accent": "#E85D04",
     "addedAt": "2026-12-04T20:07:11Z"
+  },
+  {
+    "slug": "nova-dash-reflex",
+    "title": "Nova Dash",
+    "description": "Shift lanes to dodge solar flares and collect star energy in this high-speed, rhythm-pulsing reflex survival game.",
+    "category": "Reflex",
+    "accent": "#10B981",
+    "addedAt": "2026-12-04T21:47:30Z"
   }
 ]
