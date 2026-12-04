@@ -1782,5 +1782,13 @@
     "category": "Physics",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-04T13:10:01Z"
+  },
+  {
+    "slug": "apex-recall",
+    "title": "Apex Recall",
+    "description": "Watch the AI's glowing pattern on the 4x4 tactical grid, memorize the sequence, and strike back before the timer runs out!",
+    "category": "Puzzle",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-04T15:58:38Z"
   }
 ]

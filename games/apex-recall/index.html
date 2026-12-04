@@ -1,0 +1,513 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Apex Recall - Fun Arcade</title>
+<style>
+  :root {
+    --accent: #EF4444;
+    --accent-glow: rgba(239, 68, 68, 0.55);
+    --bg: #09090b;
+    --surface: #18181b;
+    --surface-2: #27272a;
+    --text: #fafafa;
+    --muted: #a1a1aa;
+    --cyan: #22d3ee;
+    --green: #22c55e;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    width: 100%; height: 100dvh; overflow: hidden;
+    background: radial-gradient(circle at 50% 20%, #1f1115 0%, var(--bg) 70%);
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; background: rgba(24, 24, 27, 0.85);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    backdrop-filter: blur(8px); z-index: 20; flex-shrink: 0;
+  }
+  .back-btn {
+    color: var(--text); text-decoration: none; font-size: 14px; font-weight: 600;
+    padding: 6px 12px; border-radius: 8px; background: var(--surface-2);
+    border: 1px solid rgba(255,255,255,0.1); transition: background 0.15s;
+  }
+  .back-btn:hover { background: #3f3f46; }
+  .hud-group { display: flex; align-items: center; gap: 14px; }
+  .stat { text-align: center; }
+  .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .stat-val { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .stat-val.accent { color: var(--accent); }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12);
+    background: var(--surface-2); color: var(--text); font-size: 15px; font-weight: 700;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .icon-btn:hover { background: #3f3f46; }
+
+  .stage {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 12px 16px; position: relative; overflow: hidden;
+  }
+  .duel-header {
+    width: 100%; max-width: 380px; display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px;
+  }
+  .status-row {
+    display: flex; justify-content: space-between; align-items: center; font-size: 13px; font-weight: 700;
+  }
+  .phase-badge {
+    padding: 4px 10px; border-radius: 999px; font-size: 11px; letter-spacing: 0.06em;
+    text-transform: uppercase; background: rgba(239,68,68,0.18); color: var(--accent);
+    border: 1px solid rgba(239,68,68,0.35);
+  }
+  .phase-badge.player { background: rgba(34,211,238,0.15); color: var(--cyan); border-color: rgba(34,211,238,0.35); }
+  .shields { display: flex; gap: 6px; align-items: center; }
+  .shield {
+    width: 14px; height: 14px; border-radius: 4px; background: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow); transition: all 0.25s;
+  }
+  .shield.lost { background: #27272a; box-shadow: none; opacity: 0.4; transform: scale(0.8); }
+
+  .timer-track {
+    width: 100%; height: 7px; background: var(--surface-2); border-radius: 999px; overflow: hidden;
+  }
+  .timer-fill {
+    width: 100%; height: 100%; background: linear-gradient(90deg, var(--accent), #f97316);
+    transition: width 0.05s linear; border-radius: 999px;
+  }
+
+  .grid-wrap {
+    position: relative; width: 100%; max-width: 360px; aspect-ratio: 1 / 1;
+    background: rgba(24, 24, 27, 0.9); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 18px; padding: 12px;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.6), inset 0 0 30px rgba(239,68,68,0.06);
+    display: grid; grid-template-columns: repeat(4, 1fr); grid-template-rows: repeat(4, 1fr); gap: 10px;
+  }
+  .grid-wrap.shake { animation: shake 0.32s cubic-bezier(.36,.07,.19,.97) both; }
+  @keyframes shake {
+    10%, 90% { transform: translate3d(-2px, 0, 0); }
+    20%, 80% { transform: translate3d(4px, 0, 0); }
+    30%, 50%, 70% { transform: translate3d(-5px, 0, 0); }
+    40%, 60% { transform: translate3d(5px, 0, 0); }
+  }
+  .node {
+    position: relative; border-radius: 12px; background: var(--surface-2);
+    border: 1px solid rgba(255,255,255,0.08); cursor: pointer;
+    transition: transform 0.1s, background 0.12s, box-shadow 0.12s, border-color 0.12s;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.18);
+  }
+  .node:active { transform: scale(0.94); }
+  .node.ai-lit {
+    background: var(--accent); border-color: #fca5a5;
+    box-shadow: 0 0 22px var(--accent-glow), inset 0 0 10px rgba(255,255,255,0.4);
+    transform: scale(1.04); color: #fff;
+  }
+  .node.player-lit {
+    background: var(--cyan); border-color: #a5f3fc;
+    box-shadow: 0 0 22px rgba(34,211,238,0.65), inset 0 0 10px rgba(255,255,255,0.4);
+    transform: scale(1.04); color: #09090b;
+  }
+  .node.error-lit {
+    background: #dc2626; border-color: #fecaca;
+    box-shadow: 0 0 24px rgba(220,38,38,0.8);
+  }
+  .node.success-lit {
+    background: var(--green); border-color: #bbf7d0;
+    box-shadow: 0 0 18px rgba(34,197,94,0.6);
+  }
+
+  .combo-toast {
+    margin-top: 12px; height: 22px; font-size: 13px; font-weight: 700; color: var(--muted);
+    letter-spacing: 0.04em; text-align: center;
+  }
+  .combo-toast.hot { color: #fbbf24; }
+
+  .controls-hint {
+    padding: 8px 14px; font-size: 11px; color: var(--muted); text-align: center;
+    background: rgba(24,24,27,0.7); border-top: 1px solid rgba(255,255,255,0.06); flex-shrink: 0;
+  }
+
+  .overlay {
+    position: fixed; inset: 0; background: rgba(9, 9, 11, 0.86); backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center; padding: 20px; z-index: 50;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    width: 100%; max-width: 360px; background: var(--surface);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 20px; padding: 24px;
+    text-align: center; box-shadow: 0 24px 60px rgba(0,0,0,0.7);
+  }
+  .card h1 { font-size: 26px; font-weight: 900; margin-bottom: 8px; letter-spacing: -0.02em; }
+  .card h1 span { color: var(--accent); }
+  .card p { font-size: 14px; color: var(--muted); line-height: 1.5; margin-bottom: 18px; }
+  .btn-primary {
+    width: 100%; padding: 13px 18px; border-radius: 12px; border: none;
+    background: var(--accent); color: #fff; font-size: 16px; font-weight: 800;
+    cursor: pointer; box-shadow: 0 8px 24px var(--accent-glow); transition: transform 0.12s, filter 0.12s;
+  }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-primary:active { transform: scale(0.97); }
+  .stats-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px;
+  }
+  .stat-box {
+    background: var(--surface-2); padding: 10px; border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .rules-list { text-align: left; font-size: 13px; color: var(--muted); margin-bottom: 18px; line-height: 1.6; }
+  .rules-list li { margin-left: 18px; margin-bottom: 4px; }
+  canvas#fx { position: fixed; inset: 0; pointer-events: none; z-index: 30; }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <a href="../../" class="back-btn">Back</a>
+    <div class="hud-group">
+      <div class="stat">
+        <div class="stat-label">Score</div>
+        <div class="stat-val accent" id="scoreVal">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Best</div>
+        <div class="stat-val" id="bestVal">0</div>
+      </div>
+    </div>
+    <div class="hud-group" style="gap:8px;">
+      <button class="icon-btn" id="muteBtn" title="Toggle Sound">🔊</button>
+      <button class="icon-btn" id="helpBtn" title="How to Play">?</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="duel-header">
+      <div class="status-row">
+        <span class="phase-badge" id="phaseBadge">Standby</span>
+        <span id="roundText" style="color:var(--muted);">Round 1</span>
+        <div class="shields" id="shieldsWrap">
+          <div class="shield"></div>
+          <div class="shield"></div>
+          <div class="shield"></div>
+        </div>
+      </div>
+      <div class="timer-track"><div class="timer-fill" id="timerFill"></div></div>
+    </div>
+
+    <div class="grid-wrap" id="grid"></div>
+    <div class="combo-toast" id="comboToast">Memorize the AI sequence</div>
+  </div>
+
+  <div class="controls-hint">Tap / Click nodes or use keys 1-4, Q-R, A-F, Z-V</div>
+
+  <canvas id="fx"></canvas>
+
+  <div class="overlay" id="startOverlay">
+    <div class="card">
+      <h1>APEX <span>RECALL</span></h1>
+      <p>Outsmart the AI in a high-speed memory duel. Watch the 4x4 grid ignite, memorize the sequence, and strike back before the timer runs out!</p>
+      <button class="btn-primary" id="startBtn">Start Duel</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="gameOverOverlay">
+    <div class="card">
+      <h1>FIREWALL <span>BREACHED</span></h1>
+      <p>Your shields are depleted. Ready for a rematch?</p>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="stat-label">Final Score</div>
+          <div class="stat-val accent" id="finalScore">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Best Score</div>
+          <div class="stat-val" id="finalBest">0</div>
+        </div>
+      </div>
+      <button class="btn-primary" id="retryBtn">Play Again</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="helpOverlay">
+    <div class="card">
+      <h1>HOW TO <span>PLAY</span></h1>
+      <ul class="rules-list">
+        <li><strong>Watch:</strong> The AI flashes a sequence of red nodes on the 4x4 grid.</li>
+        <li><strong>Strike Back:</strong> Tap or click the exact same nodes in order before the timer bar empties.</li>
+        <li><strong>Combo & Speed:</strong> Faster clears award bonus points and build your multiplier.</li>
+        <li><strong>Shields:</strong> You have 3 shields. A wrong node or timeout costs 1 shield.</li>
+      </ul>
+      <button class="btn-primary" id="closeHelpBtn">Got It</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const SLUG = 'apex-recall';
+  const HS_KEY = 'fun_arcade_highscore_' + SLUG;
+  const KEY_MAP = ['1','2','3','4','q','w','e','r','a','s','d','f','z','x','c','v'];
+  const NOTES = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00, 523.25, 587.33, 659.25, 783.99, 880.00, 1046.50];
+
+  const gridEl = document.getElementById('grid');
+  const scoreVal = document.getElementById('scoreVal');
+  const bestVal = document.getElementById('bestVal');
+  const phaseBadge = document.getElementById('phaseBadge');
+  const roundText = document.getElementById('roundText');
+  const timerFill = document.getElementById('timerFill');
+  const comboToast = document.getElementById('comboToast');
+  const shieldsWrap = document.getElementById('shieldsWrap');
+  const startOverlay = document.getElementById('startOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const helpOverlay = document.getElementById('helpOverlay');
+  const finalScore = document.getElementById('finalScore');
+  const finalBest = document.getElementById('finalBest');
+  const muteBtn = document.getElementById('muteBtn');
+
+  const fxCanvas = document.getElementById('fx');
+  const ctx = fxCanvas.getContext('2d');
+  let particles = [];
+
+  let audioCtx = null;
+  let muted = false;
+  let bestScore = parseInt(localStorage.getItem(HS_KEY) || '0', 10) || 0;
+  bestVal.textContent = bestScore;
+
+  let state = 'idle'; // idle | ai | player | over
+  let score = 0;
+  let round = 1;
+  let shields = 3;
+  let combo = 0;
+  let sequence = [];
+  let playerIdx = 0;
+  let timerMax = 5000;
+  let timerLeft = 5000;
+  let lastTime = 0;
+  let nodes = [];
+
+  function resizeCanvas() {
+    fxCanvas.width = window.innerWidth;
+    fxCanvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function initAudio() {
+    if (!audioCtx) { 
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playTone(freq, dur = 0.14, type = 'triangle', vol = 0.14) {
+    if (muted || !audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + dur);
+  }
+
+  function spawnParticles(el, color) {
+    const r = el.getBoundingClientRect();
+    const cx = r.left + r.width / 2;
+    const cy = r.top + r.height / 2;
+    for (let i = 0; i < 12; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 1.5 + Math.random() * 3.5;
+      particles.push({ x: cx, y: cy, vx: Math.cos(a)*sp, vy: Math.sin(a)*sp, life: 1, color });
+    }
+  }
+
+  function buildGrid() {
+    gridEl.innerHTML = '';
+    nodes = [];
+    for (let i = 0; i < 16; i++) {
+      const btn = document.createElement('button');
+      btn.className = 'node';
+      btn.textContent = KEY_MAP[i].toUpperCase();
+      btn.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        handlePlayerInput(i);
+      });
+      gridEl.appendChild(btn);
+      nodes.push(btn);
+    }
+  }
+  buildGrid();
+
+  function updateShields() {
+    const children = shieldsWrap.children;
+    for (let i = 0; i < 3; i++) {
+      children[i].classList.toggle('lost', i >= shields);
+    }
+  }
+
+  function startGame() {
+    initAudio();
+    score = 0; round = 1; shields = 3; combo = 0;
+    scoreVal.textContent = '0';
+    updateShields();
+    startOverlay.classList.add('hidden');
+    gameOverOverlay.classList.add('hidden');
+    startRound();
+  }
+
+  function startRound() {
+    state = 'ai';
+    playerIdx = 0;
+    const seqLen = Math.min(3 + Math.floor((round - 1) * 0.7), 10);
+    sequence = [];
+    for (let i = 0; i < seqLen; i++) {
+      sequence.push(Math.floor(Math.random() * 16));
+    }
+    roundText.textContent = 'Round ' + round;
+    phaseBadge.textContent = 'AI Pattern';
+    phaseBadge.className = 'phase-badge';
+    comboToast.textContent = 'Watch closely...';
+    comboToast.className = 'combo-toast';
+    timerFill.style.width = '100%';
+
+    const stepDelay = Math.max(240, 520 - round * 20);
+    const litDur = Math.max(160, 340 - round * 12);
+
+    sequence.forEach((nodeIdx, idx) => {
+      setTimeout(() => {
+        if (state !== 'ai') return;
+        const el = nodes[nodeIdx];
+        el.classList.add('ai-lit');
+        playTone(NOTES[nodeIdx], 0.16, 'sine', 0.14);
+        setTimeout(() => el.classList.remove('ai-lit'), litDur);
+      }, 450 + idx * stepDelay);
+    });
+
+    setTimeout(() => {
+      if (state !== 'ai') return;
+      state = 'player';
+      phaseBadge.textContent = 'Your Turn';
+      phaseBadge.className = 'phase-badge player';
+      comboToast.textContent = combo > 1 ? `Combo x${combo} active!` : 'Repeat the sequence!';
+      comboToast.className = combo > 1 ? 'combo-toast hot' : 'combo-toast';
+      timerMax = Math.max(2800, 3200 + seqLen * 650 - round * 60);
+      timerLeft = timerMax;
+    }, 450 + sequence.length * stepDelay + 120);
+  }
+
+  function handlePlayerInput(idx) {
+    if (state !== 'player') return;
+    initAudio();
+    const el = nodes[idx];
+
+    if (idx === sequence[playerIdx]) {
+      el.classList.add('player-lit');
+      playTone(NOTES[idx], 0.14, 'triangle', 0.16);
+      spawnParticles(el, '#22d3ee');
+      setTimeout(() => el.classList.remove('player-lit'), 160);
+      playerIdx++;
+
+      if (playerIdx >= sequence.length) {
+        state = 'ai';
+        combo++;
+        const timeBonus = Math.round((timerLeft / timerMax) * 50);
+        const gained = (sequence.length * 25 + timeBonus) * Math.min(combo, 5);
+        score += gained;
+        scoreVal.textContent = score;
+        if (score > bestScore) {
+          bestScore = score;
+          bestVal.textContent = bestScore;
+          localStorage.setItem(HS_KEY, String(bestScore));
+        }
+        comboToast.textContent = `+${gained} pts!`;
+        comboToast.className = 'combo-toast hot';
+        playTone(659.25, 0.12, 'sine', 0.15);
+        setTimeout(() => playTone(880, 0.18, 'sine', 0.15), 70);
+        nodes.forEach(n => n.classList.add('success-lit'));
+        setTimeout(() => {
+          nodes.forEach(n => n.classList.remove('success-lit'));
+          round++;
+          startRound();
+        }, 420);
+      }
+    } else {
+      triggerMistake(el);
+    }
+  }
+
+  function triggerMistake(el) {
+    state = 'ai';
+    combo = 0;
+    shields--;
+    updateShields();
+    if (el) el.classList.add('error-lit');
+    gridEl.classList.add('shake');
+    playTone(130, 0.28, 'sawtooth', 0.16);
+    setTimeout(() => {
+      if (el) el.classList.remove('error-lit');
+      gridEl.classList.remove('shake');
+      if (shields <= 0) {
+        endGame();
+      } else {
+        comboToast.textContent = 'Shield lost! Retrying...';
+        startRound();
+      }
+    }, 520);
+  }
+
+  function endGame() {
+    state = 'over';
+    finalScore.textContent = score;
+    finalBest.textContent = bestScore;
+    gameOverOverlay.classList.remove('hidden');
+  }
+
+  function loop(ts) {
+    const dt = ts - lastTime;
+    lastTime = ts;
+
+    if (state === 'player') {
+      timerLeft -= dt;
+      const pct = Math.max(0, (timerLeft / timerMax) * 100);
+      timerFill.style.width = pct + '%';
+      if (timerLeft <= 0) {
+        triggerMistake(null);
+      }
+    }
+
+    ctx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.life -= 0.04;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  window.addEventListener('keydown', (e) => {
+    const idx = KEY_MAP.indexOf(e.key.toLowerCase());
+    if (idx !== -1) handlePlayerInput(idx);
+  });
+
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('retryBtn').addEventListener('click', startGame);
+  document.getElementById('helpBtn').addEventListener('click', () => helpOverlay.classList.remove('hidden'));
+  document.getElementById('closeHelpBtn').addEventListener('click', () => helpOverlay.classList.add('hidden'));
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+  });
+})();
+</script>
+</body>
+</html>
