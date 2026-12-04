@@ -1,0 +1,413 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Circuit Shift</title>
+    <style>
+        :root {
+            --accent: #EF4444;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0; padding: 0; background: var(--bg); color: var(--text);
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden; height: 100dvh; display: flex; flex-direction: column;
+        }
+        #ui-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 20px; background: rgba(0,0,0,0.3); z-index: 10;
+        }
+        .back-btn {
+            color: var(--text); text-decoration: none; font-weight: bold; font-size: 14px;
+            border: 1px solid var(--accent); padding: 4px 12px; border-radius: 4px;
+        }
+        #stats { display: flex; gap: 20px; font-size: 14px; font-weight: 600; }
+        #help-btn {
+            background: none; border: 1px solid var(--text); color: var(--text);
+            width: 24px; height: 24px; border-radius: 50%; cursor: pointer;
+        }
+        #game-container {
+            flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
+            padding: 20px;
+        }
+        canvas { background: #1e293b; border-radius: 8px; box-shadow: 0 0 30px rgba(0,0,0,0.5); max-width: 100%; max-height: 100%; cursor: pointer; }
+        .overlay {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; padding: 20px; z-index: 100;
+        }
+        .hidden { display: none !important; }
+        h1 { margin: 0 0 10px; color: var(--accent); letter-spacing: 2px; }
+        button.primary {
+            background: var(--accent); color: white; border: none; padding: 12px 30px;
+            border-radius: 4px; font-weight: bold; font-size: 18px; cursor: pointer; margin-top: 20px;
+        }
+        .controls-hint { margin-top: 30px; font-size: 12px; opacity: 0.7; }
+        .modal { max-width: 400px; line-height: 1.5; }
+    </style>
+</head>
+<body>
+    <div id="ui-bar">
+        <a href="../../" class="back-btn">Back</a>
+        <div id="stats">
+            <span>LVL: <span id="level-val">1</span></span>
+            <span>MOVES: <span id="moves-val">0</span></span>
+            <span>BEST: <span id="best-val">0</span></span>
+        </div>
+        <button id="help-btn">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>CIRCUIT SHIFT</h1>
+            <p class="modal">Slide rows and columns to connect the power source to the target core. Create a single continuous line of energy!</p>
+            <button class="primary" onclick="game.start()">BOOT SYSTEM</button>
+            <div class="controls-hint">Click and drag (or swipe) rows and columns.</div>
+        </div>
+
+        <div id="win-screen" class="overlay hidden">
+            <h1 id="win-title">SYSTEM ONLINE</h1>
+            <p id="win-desc">Next sector unlocked.</p>
+            <button class="primary" onclick="game.nextLevel()">CONTINUE</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p class="modal">The grid contains circuit tiles. Drag any tile horizontally or vertically to shift the entire row or column. Connect the green START to the red END to win.</p>
+            <button class="primary" onclick="game.toggleHelp()">GOT IT</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'circuit-shift-puzzle';
+
+        const TILE_TYPES = {
+            EMPTY: 0, STRAIGHT: 1, ELBOW: 2, SOURCE: 3, TARGET: 4
+        };
+
+        class Game {
+            constructor() {
+                this.level = 1;
+                this.moves = 0;
+                this.best = parseInt(localStorage.getItem('fun_arcade_highscore_' + slug)) || 0;
+                this.gridSize = 5;
+                this.grid = [];
+                this.tileSize = 60;
+                this.isDragging = false;
+                this.dragStart = null;
+                this.dragAxis = null;
+                this.dragIndex = -1;
+                this.dragOffset = 0;
+                this.animating = false;
+                this.audioCtx = null;
+
+                window.addEventListener('resize', () => this.resize());
+                this.initControls();
+                this.resize();
+                document.getElementById('best-val').textContent = this.best;
+            }
+
+            initControls() {
+                const handleDown = (e) => {
+                    if (this.animating) return;
+                    const pos = this.getEventPos(e);
+                    this.dragStart = pos;
+                    this.isDragging = true;
+                };
+
+                const handleMove = (e) => {
+                    if (!this.isDragging || this.animating) return;
+                    const pos = this.getEventPos(e);
+                    const dx = pos.x - this.dragStart.x;
+                    const dy = pos.y - this.dragStart.y;
+
+                    if (!this.dragAxis && (Math.abs(dx) > 10 || Math.abs(dy) > 10)) {
+                        if (Math.abs(dx) > Math.abs(dy)) {
+                            this.dragAxis = 'x';
+                            this.dragIndex = Math.floor(this.dragStart.y / this.tileSize);
+                        } else {
+                            this.dragAxis = 'y';
+                            this.dragIndex = Math.floor(this.dragStart.x / this.tileSize);
+                        }
+                    }
+
+                    if (this.dragAxis) {
+                        this.dragOffset = this.dragAxis === 'x' ? dx : dy;
+                        this.render();
+                    }
+                };
+
+                const handleUp = () => {
+                    if (!this.isDragging) return;
+                    if (this.dragAxis) {
+                        const threshold = this.tileSize / 3;
+                        if (Math.abs(this.dragOffset) > threshold) {
+                            this.shiftGrid(this.dragAxis, this.dragIndex, this.dragOffset > 0 ? 1 : -1);
+                            this.moves++;
+                            this.updateUI();
+                        }
+                    }
+                    this.isDragging = false;
+                    this.dragAxis = null;
+                    this.dragOffset = 0;
+                    this.render();
+                    this.checkWin();
+                };
+
+                canvas.addEventListener('mousedown', handleDown);
+                window.addEventListener('mousemove', handleMove);
+                window.addEventListener('mouseup', handleUp);
+                canvas.addEventListener('touchstart', e => { handleDown(e.touches[0]); e.preventDefault(); }, {passive:false});
+                window.addEventListener('touchmove', e => { handleMove(e.touches[0]); e.preventDefault(); }, {passive:false});
+                window.addEventListener('touchend', handleUp);
+                document.getElementById('help-btn').onclick = () => this.toggleHelp();
+            }
+
+            getEventPos(e) {
+                const rect = canvas.getBoundingClientRect();
+                const scaleX = canvas.width / rect.width;
+                const scaleY = canvas.height / rect.height;
+                return { x: (e.clientX - rect.left) * scaleX, y: (e.clientY - rect.top) * scaleY };
+            }
+
+            resize() {
+                const size = Math.min(window.innerWidth - 40, window.innerHeight - 150, 500);
+                canvas.width = size;
+                canvas.height = size;
+                this.tileSize = size / this.gridSize;
+                this.render();
+            }
+
+            start() {
+                document.getElementById('start-screen').classList.add('hidden');
+                this.level = 1;
+                this.moves = 0;
+                this.generateLevel();
+                this.updateUI();
+                this.playSound(200, 0.1);
+            }
+
+            generateLevel() {
+                this.gridSize = Math.min(4 + Math.floor(this.level/5), 8);
+                this.resize();
+                this.grid = [];
+                for(let y=0; y<this.gridSize; y++) {
+                    this.grid[y] = [];
+                    for(let x=0; x<this.gridSize; x++) {
+                        let type = Math.random() > 0.4 ? (Math.random() > 0.5 ? 1 : 2) : 0;
+                        this.grid[y][x] = { type, rot: Math.floor(Math.random()*4), active: false };
+                    }
+                }
+                // Place Source and Target
+                this.grid[0][0] = { type: 3, rot: 0, active: true };
+                this.grid[this.gridSize-1][this.gridSize-1] = { type: 4, rot: 0, active: false };
+                
+                // Scramble
+                for(let i=0; i<this.gridSize*3; i++) {
+                    this.shiftGrid(Math.random() > 0.5 ? 'x' : 'y', Math.floor(Math.random()*this.gridSize), Math.random() > 0.5 ? 1 : -1);
+                }
+                this.render();
+            }
+
+            shiftGrid(axis, idx, dir) {
+                if (axis === 'x') {
+                    const row = this.grid[idx];
+                    if (dir > 0) {
+                        const last = row.pop();
+                        row.unshift(last);
+                    } else {
+                        const first = row.shift();
+                        row.push(first);
+                    }
+                } else {
+                    const col = this.grid.map(r => r[idx]);
+                    if (dir > 0) {
+                        const last = col.pop();
+                        col.unshift(last);
+                    } else {
+                        const first = col.shift();
+                        col.push(first);
+                    }
+                    for(let y=0; y<this.gridSize; y++) this.grid[y][idx] = col[y];
+                }
+            }
+
+            checkWin() {
+                // Reset active states
+                this.grid.forEach(r => r.forEach(c => c.active = false));
+                
+                // Find source
+                let source = null;
+                for(let y=0; y<this.gridSize; y++) {
+                    for(let x=0; x<this.gridSize; x++) {
+                        if(this.grid[y][x].type === 3) source = {x, y};
+                    }
+                }
+
+                const visited = new Set();
+                const queue = [source];
+                let connectedToTarget = false;
+
+                while(queue.length > 0) {
+                    const curr = queue.shift();
+                    const key = `${curr.x},${curr.y}`;
+                    if (visited.has(key)) continue;
+                    visited.add(key);
+
+                    const tile = this.grid[curr.y][curr.x];
+                    tile.active = true;
+                    if (tile.type === 4) connectedToTarget = true;
+
+                    const exits = this.getExits(curr.x, curr.y);
+                    exits.forEach(dir => {
+                        const nx = curr.x + dir.x;
+                        const ny = curr.y + dir.y;
+                        if (nx >= 0 && nx < this.gridSize && ny >= 0 && ny < this.gridSize) {
+                            const nextExits = this.getExits(nx, ny);
+                            if (nextExits.some(ed => ed.x === -dir.x && ed.y === -dir.y)) {
+                                queue.push({x: nx, y: ny});
+                            }
+                        }
+                    });
+                }
+
+                this.render();
+
+                if (connectedToTarget) {
+                    this.playSound(400, 0.2);
+                    this.playSound(600, 0.3);
+                    setTimeout(() => {
+                        document.getElementById('win-screen').classList.remove('hidden');
+                        if (this.level > this.best) {
+                            this.best = this.level;
+                            localStorage.setItem('fun_arcade_highscore_' + slug, this.best);
+                        }
+                    }, 500);
+                }
+            }
+
+            getExits(x, y) {
+                const tile = this.grid[y][x];
+                const r = tile.rot;
+                switch(tile.type) {
+                    case 1: return r % 2 === 0 ? [{x:0,y:-1},{x:0,y:1}] : [{x:-1,y:0},{x:1,y:0}];
+                    case 2: // Elbow
+                        if(r===0) return [{x:0,y:-1},{x:1,y:0}];
+                        if(r===1) return [{x:1,y:0},{x:0,y:1}];
+                        if(r===2) return [{x:0,y:1},{x:-1,y:0}];
+                        return [{x:-1,y:0},{x:0,y:-1}];
+                    case 3: return [{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}]; // Source is omni
+                    case 4: return [{x:1,y:0},{x:-1,y:0},{x:0,y:1},{x:0,y:-1}]; // Target is omni
+                    default: return [];
+                }
+            }
+
+            nextLevel() {
+                this.level++;
+                document.getElementById('win-screen').classList.add('hidden');
+                this.generateLevel();
+                this.updateUI();
+            }
+
+            updateUI() {
+                document.getElementById('level-val').textContent = this.level;
+                document.getElementById('moves-val').textContent = this.moves;
+                document.getElementById('best-val').textContent = this.best;
+            }
+
+            render() {
+                ctx.clearRect(0,0,canvas.width, canvas.height);
+                
+                for(let y=0; y<this.gridSize; y++) {
+                    for(let x=0; x<this.gridSize; x++) {
+                        let drawX = x * this.tileSize;
+                        let drawY = y * this.tileSize;
+
+                        if (this.dragAxis === 'x' && y === this.dragIndex) {
+                            drawX += this.dragOffset;
+                        } else if (this.dragAxis === 'y' && x === this.dragIndex) {
+                            drawY += this.dragOffset;
+                        }
+
+                        this.drawTile(this.grid[y][x], drawX, drawY);
+                        
+                        // Handle wrapping visually
+                        if (this.dragAxis === 'x' && y === this.dragIndex) {
+                            this.drawTile(this.grid[y][x], drawX + (this.dragOffset > 0 ? -canvas.width : canvas.width), drawY);
+                        } else if (this.dragAxis === 'y' && x === this.dragIndex) {
+                            this.drawTile(this.grid[y][x], drawX, drawY + (this.dragOffset > 0 ? -canvas.height : canvas.height));
+                        }
+                    }
+                }
+            }
+
+            drawTile(tile, x, y) {
+                const ts = this.tileSize;
+                const pad = ts * 0.1;
+                ctx.strokeStyle = tile.active ? '#4ade80' : '#475569';
+                ctx.lineWidth = ts * 0.15;
+                ctx.lineCap = 'round';
+
+                ctx.fillStyle = '#1e293b';
+                ctx.fillRect(x + 2, y + 2, ts - 4, ts - 4);
+                
+                if (tile.type === 0) return;
+
+                ctx.save();
+                ctx.translate(x + ts/2, y + ts/2);
+                
+                if (tile.type === 3) {
+                    ctx.fillStyle = '#4ade80';
+                    ctx.beginPath(); ctx.arc(0,0, ts*0.25, 0, Math.PI*2); ctx.fill();
+                    ctx.shadowBlur = 10; ctx.shadowColor = '#4ade80';
+                    ctx.strokeRect(-ts*0.3, -ts*0.3, ts*0.6, ts*0.6);
+                } else if (tile.type === 4) {
+                    ctx.fillStyle = '#ef4444';
+                    ctx.beginPath(); ctx.arc(0,0, ts*0.25, 0, Math.PI*2); ctx.fill();
+                    ctx.shadowBlur = 10; ctx.shadowColor = '#ef4444';
+                    ctx.strokeRect(-ts*0.3, -ts*0.3, ts*0.6, ts*0.6);
+                } else {
+                    ctx.rotate(tile.rot * Math.PI/2);
+                    if (tile.active) {
+                        ctx.shadowBlur = 15; ctx.shadowColor = '#4ade80';
+                    }
+                    ctx.beginPath();
+                    if (tile.type === 1) {
+                        ctx.moveTo(0, -ts/2); ctx.lineTo(0, ts/2);
+                    } else if (tile.type === 2) {
+                        ctx.arc(ts/2, -ts/2, ts/2, Math.PI, Math.PI/2, true);
+                    }
+                    ctx.stroke();
+                }
+                ctx.restore();
+            }
+
+            toggleHelp() {
+                document.getElementById('help-overlay').classList.toggle('hidden');
+            }
+
+            playSound(freq, dur) {
+                if (!this.audioCtx) this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = this.audioCtx.createOscillator();
+                const gain = this.audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(this.audioCtx.destination);
+                osc.frequency.value = freq;
+                gain.gain.setValueAtTime(0.1, this.audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.audioCtx.currentTime + dur);
+                osc.start();
+                osc.stop(this.audioCtx.currentTime + dur);
+            }
+        }
+
+        const game = new Game();
+    </script>
+</body>
+</html>

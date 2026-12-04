@@ -1742,5 +1742,13 @@
     "category": "Reflex",
     "accent": "#E85D04",
     "addedAt": "2026-12-04T05:04:34Z"
+  },
+  {
+    "slug": "circuit-shift-puzzle",
+    "title": "Circuit Shift",
+    "description": "Slide logic blocks to complete the glowing energy path and power the core before your moves run out!",
+    "category": "Puzzle",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-04T07:03:40Z"
   }
 ]
