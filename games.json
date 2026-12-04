@@ -1750,5 +1750,13 @@
     "category": "Puzzle",
     "accent": "#EF4444",
     "addedAt": "2026-12-04T07:03:40Z"
+  },
+  {
+    "slug": "anvil-blitz",
+    "title": "Anvil Blitz",
+    "description": "Tap or press Space to slam the forge hammer onto passing ingots in the strike zone while sparing cryo-bombs!",
+    "category": "Reflex",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-04T08:59:00Z"
   }
 ]
