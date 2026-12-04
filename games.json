@@ -1830,5 +1830,13 @@
     "category": "Reflex",
     "accent": "#10B981",
     "addedAt": "2026-12-04T21:47:30Z"
+  },
+  {
+    "slug": "parity-pulse",
+    "title": "Parity Pulse",
+    "description": "Tap grid cells to flip their neighbors and neutralize every neon node before your moves run out.",
+    "category": "Puzzle",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-04T22:48:25Z"
   }
 ]
