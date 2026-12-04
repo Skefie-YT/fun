@@ -1814,5 +1814,13 @@
     "category": "Arcade",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-04T18:58:25Z"
+  },
+  {
+    "slug": "ion-bastion-defender",
+    "title": "Ion Bastion",
+    "description": "Rotate your defensive orbital rings and fire pulse beams to protect the central ion core from encroaching void swarms.",
+    "category": "Strategy",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-04T20:07:11Z"
   }
 ]
