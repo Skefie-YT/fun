@@ -1798,5 +1798,13 @@
     "category": "Reflex",
     "accent": "#E85D04",
     "addedAt": "2026-12-04T17:00:11Z"
+  },
+  {
+    "slug": "volt-cascade",
+    "title": "Volt Cascade",
+    "description": "Charge tiles to overload and fire 4-way sparks that convert neighbors and trigger massive chain reactions!",
+    "category": "Puzzle",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-04T17:56:47Z"
   }
 ]
