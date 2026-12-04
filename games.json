@@ -1838,5 +1838,13 @@
     "category": "Puzzle",
     "accent": "#EC4899",
     "addedAt": "2026-12-04T22:48:25Z"
+  },
+  {
+    "slug": "swing-volt-glider",
+    "title": "Swing Volt Glider",
+    "description": "Grapple between nodes and use your swinging momentum to launch through hazardous electric gates in this high-speed physics climber.",
+    "category": "Physics",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-04T23:50:56Z"
   }
 ]

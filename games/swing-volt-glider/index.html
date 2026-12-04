@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Swing Volt Glider</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --accent: #14B8A6; --bg: #0f172a; --text: #f8fafc; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+        body { margin: 0; background: var(--bg); color: var(--text); font-family: 'Outfit', sans-serif; overflow: hidden; height: 100vh; }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+        
+        #hud { position: absolute; top: 0; left: 0; width: 100%; padding: 15px; display: flex; justify-content: space-between; align-items: center; z-index: 10; pointer-events: none; }
+        .hud-item { font-weight: 700; font-size: 1.2rem; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+        .back-btn, .help-btn { pointer-events: auto; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: white; padding: 6px 14px; border-radius: 8px; text-decoration: none; font-size: 0.9rem; cursor: pointer; transition: 0.2s; }
+        .back-btn:hover, .help-btn:hover { background: var(--accent); }
+
+        .overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; text-align: center; padding: 20px; }
+        .overlay h1 { font-size: 2.5rem; margin-bottom: 10px; color: var(--accent); }
+        .overlay p { max-width: 400px; margin-bottom: 20px; line-height: 1.5; }
+        .btn-play { background: var(--accent); color: white; border: none; padding: 15px 40px; font-size: 1.2rem; font-weight: 700; border-radius: 50px; cursor: pointer; transition: transform 0.2s; }
+        .btn-play:hover { transform: scale(1.05); }
+        
+        #about-overlay { display: none; }
+        #game-over { display: none; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+    <div id="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="hud-item">Score: <span id="score-val">0</span></div>
+        <div style="display:flex; gap: 10px; align-items:center;">
+            <div class="hud-item">Best: <span id="best-val">0</span></div>
+            <button class="help-btn" onclick="toggleHelp()">?</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1>Swing Volt Glider</h1>
+        <p>Click and hold to grapple onto neon nodes. Use physics to swing, build momentum, and release at the right time to launch yourself higher while avoiding the red electrical barriers!</p>
+        <button class="btn-play" onclick="startGame()">START MISSION</button>
+        <div style="margin-top: 20px; font-size: 0.8rem; opacity: 0.7;">SPACE or CLICK: Grapple/Release</div>
+    </div>
+
+    <div id="game-over" class="overlay">
+        <h2 id="over-title">GRID DISCONNECTED</h2>
+        <p>Final Score: <span id="final-score">0</span></p>
+        <button class="btn-play" onclick="startGame()">REBOOT</button>
+    </div>
+
+    <div id="about-overlay" class="overlay" onclick="toggleHelp()">
+        <h2>How to Play</h2>
+        <p>1. Tap or Hold Space to grapple onto the nearest node within range.<br>
+           2. You swing naturally like a pendulum while tethered.<br>
+           3. Release to fly upwards using your velocity.<br>
+           4. Avoid the red electrical hazards.<br>
+           5. Climb as high as possible!</p>
+        <button class="help-btn">Resume</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score-val');
+        const bestEl = document.getElementById('best-val');
+
+        let gameState = 'START';
+        let score = 0;
+        let bestScore = localStorage.getItem('fun_arcade_highscore_swing-volt-glider') || 0;
+        bestEl.textContent = bestScore;
+
+        let player, nodes, particles, cameraY, hazards;
+        const G = 0.25;
+        const GRAPPLE_RADIUS = 200;
+
+        class Player {
+            constructor() {
+                this.reset();
+            }
+            reset() {
+                this.x = canvas.width / 2;
+                this.y = canvas.height - 100;
+                this.vx = 0;
+                this.vy = 0;
+                this.radius = 12;
+                this.tether = null;
+                this.tetherLen = 0;
+                this.angle = 0;
+                this.rotationSpeed = 0.1;
+            }
+            update() {
+                if (this.tether) {
+                    const dx = this.x - this.tether.x;
+                    const dy = this.y - this.tether.y;
+                    const dist = Math.sqrt(dx * dx + dy * dy);
+                    const angle = Math.atan2(dy, dx);
+                    
+                    // Pendulum Physics
+                    const gravityForce = G * Math.sin(angle);
+                    this.angleVel = (this.angleVel || 0) - gravityForce * 0.05;
+                    this.angleVel *= 0.995; // Dampening
+                    
+                    const nextAngle = Math.atan2(dy, dx) + this.angleVel;
+                    this.x = this.tether.x + Math.cos(nextAngle) * this.tetherLen;
+                    this.y = this.tether.y + Math.sin(nextAngle) * this.tetherLen;
+                    
+                    this.vx = (this.x - this.lastX);
+                    this.vy = (this.y - this.lastY);
+                } else {
+                    this.vy += G;
+                    this.x += this.vx;
+                    this.y += this.vy;
+                    this.vx *= 0.99;
+                }
+
+                this.lastX = this.x;
+                this.lastY = this.y;
+                
+                // Screen wrap horizontal
+                if (this.x < 0) this.x = canvas.width;
+                if (this.x > canvas.width) this.x = 0;
+            }
+            draw() {
+                if (this.tether) {
+                    ctx.beginPath();
+                    ctx.moveTo(this.x, this.y);
+                    ctx.lineTo(this.tether.x, this.tether.y);
+                    ctx.strokeStyle = '#14B8A6';
+                    ctx.setLineDash([5, 5]);
+                    ctx.lineWidth = 2;
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                ctx.save();
+                ctx.translate(this.x, this.y);
+                ctx.rotate(Date.now() * 0.01);
+                ctx.fillStyle = '#14B8A6';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#14B8A6';
+                ctx.fillRect(-8, -8, 16, 16);
+                ctx.restore();
+            }
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        function spawnNodes(startY, count) {
+            for (let i = 0; i < count; i++) {
+                nodes.push({
+                    x: Math.random() * (canvas.width - 100) + 50,
+                    y: startY - (i * 220) - (Math.random() * 50),
+                    id: Math.random()
+                });
+                
+                if (Math.random() > 0.4) {
+                    hazards.push({
+                        x: Math.random() * canvas.width,
+                        y: startY - (i * 220) - 110,
+                        w: 80 + Math.random() * 100,
+                        h: 15,
+                        speed: (Math.random() - 0.5) * 4
+                    });
+                }
+            }
+        }
+
+        function startGame() {
+            document.querySelectorAll('.overlay').forEach(e => e.style.display = 'none');
+            score = 0;
+            scoreEl.textContent = '0';
+            cameraY = 0;
+            player = new Player();
+            nodes = [];
+            hazards = [];
+            particles = [];
+            spawnNodes(canvas.height - 250, 15);
+            gameState = 'PLAYING';
+        }
+
+        function toggleHelp() {
+            const help = document.getElementById('about-overlay');
+            help.style.display = help.style.display === 'flex' ? 'none' : 'flex';
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            document.getElementById('game-over').style.display = 'flex';
+            document.getElementById('final-score').textContent = score;
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('fun_arcade_highscore_swing-volt-glider', bestScore);
+                bestEl.textContent = bestScore;
+            }
+        }
+
+        function handleInput(down) {
+            if (gameState !== 'PLAYING') return;
+            if (down) {
+                let closest = null;
+                let minDist = GRAPPLE_RADIUS;
+                nodes.forEach(n => {
+                    const d = Math.sqrt((player.x - n.x)**2 + (player.y - n.y)**2);
+                    if (d < minDist) {
+                        minDist = d;
+                        closest = n;
+                    }
+                });
+                if (closest) {
+                    player.tether = closest;
+                    player.tetherLen = minDist;
+                    player.angleVel = player.vx * 0.05;
+                }
+            } else {
+                player.tether = null;
+            }
+        }
+
+        window.addEventListener('mousedown', () => handleInput(true));
+        window.addEventListener('mouseup', () => handleInput(false));
+        window.addEventListener('touchstart', (e) => { e.preventDefault(); handleInput(true); }, {passive: false});
+        window.addEventListener('touchend', () => handleInput(false));
+        window.addEventListener('keydown', (e) => { if(e.code === 'Space') handleInput(true); });
+        window.addEventListener('keyup', (e) => { if(e.code === 'Space') handleInput(false); });
+        window.addEventListener('resize', resize);
+
+        function update() {
+            if (gameState !== 'PLAYING') return;
+
+            player.update();
+
+            // Camera following player upwards
+            const targetCam = -player.y + canvas.height * 0.6;
+            if (targetCam > cameraY) cameraY += (targetCam - cameraY) * 0.1;
+
+            // Infinite generation
+            const highestNode = nodes[nodes.length - 1].y;
+            if (player.y < highestNode + 1000) {
+                spawnNodes(highestNode - 220, 10);
+            }
+
+            // Hazards
+            hazards.forEach(h => {
+                h.x += h.speed;
+                if (h.x > canvas.width) h.x = -h.w;
+                if (h.x < -h.w) h.x = canvas.width;
+
+                const px = player.x, py = player.y;
+                if (px > h.x && px < h.x + h.w && py > h.y && py < h.y + h.h) {
+                    gameOver();
+                }
+            });
+
+            // Score & Cleanup
+            const currentScore = Math.floor(Math.max(0, (canvas.height - 100 - player.y) / 10));
+            if (currentScore > score) {
+                score = currentScore;
+                scoreEl.textContent = score;
+            }
+
+            if (player.y - cameraY > canvas.height + 200) gameOver();
+
+            // Filter nodes behind camera to save memory
+            if (nodes.length > 50) nodes.splice(0, 20);
+        }
+
+        function draw() {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            ctx.translate(0, cameraY);
+
+            // Draw nodes
+            nodes.forEach(n => {
+                ctx.beginPath();
+                ctx.arc(n.x, n.y, 6, 0, Math.PI * 2);
+                ctx.fillStyle = '#14B8A6';
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#14B8A6';
+                ctx.fill();
+                
+                ctx.beginPath();
+                ctx.arc(n.x, n.y, GRAPPLE_RADIUS, 0, Math.PI * 2);
+                ctx.strokeStyle = 'rgba(20, 184, 166, 0.05)';
+                ctx.stroke();
+            });
+
+            // Draw Hazards
+            hazards.forEach(h => {
+                ctx.fillStyle = '#ef4444';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#ef4444';
+                ctx.fillRect(h.x, h.y, h.w, h.h);
+            });
+
+            player.draw();
+            ctx.restore();
+
+            requestAnimationFrame(() => {
+                update();
+                draw();
+            });
+        }
+
+        resize();
+        draw();
+    </script>
+</body>
+</html>
