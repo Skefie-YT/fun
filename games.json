@@ -1774,5 +1774,13 @@
     "category": "Physics",
     "accent": "#EC4899",
     "addedAt": "2026-12-04T11:57:33Z"
+  },
+  {
+    "slug": "momentum-magnet-surge",
+    "title": "Momentum Magnet Surge",
+    "description": "Fling your energy orb between magnetic poles! Build swinging momentum to launch through narrow gaps and reach new heights.",
+    "category": "Physics",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-04T13:10:01Z"
   }
 ]
