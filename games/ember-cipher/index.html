@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Ember Cipher — Fun Arcade</title>
+<style>
+  :root {
+    --accent: #E85D04;
+    --accent-glow: rgba(232, 93, 4, 0.55);
+    --bg: #0d0a08;
+    --surface: #1a1410;
+    --surface-2: #261c16;
+    --text: #fff5eb;
+    --muted: #a68c7a;
+    --success: #2ec4b6;
+    --danger: #e63946;
+  }
+  * {
+    box-sizing: border-box;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+  #fx-canvas {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    z-index: 1;
+  }
+  header {
+    position: relative;
+    z-index: 10;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 14px;
+    background: rgba(26, 20, 16, 0.85);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgba(232, 93, 4, 0.25);
+    gap: 8px;
+  }
+  .back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 12px;
+    background: var(--surface-2);
+    color: var(--text);
+    text-decoration: none;
+    border-radius: 8px;
+    font-size: 13px;
+    font-weight: 600;
+    border: 1px solid rgba(255,255,255,0.08);
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .back-btn:hover {
+    background: #33251d;
+    border-color: var(--accent);
+  }
+  .hud-stats {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.1;
+  }
+  .stat-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .stat-val {
+    font-size: 17px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-val.accent { color: var(--accent); }
+  .header-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.1);
+    background: var(--surface-2);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+    transition: all 0.15s;
+  }
+  .icon-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+  }
+  main {
+    position: relative;
+    z-index: 5;
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 16px;
+    gap: 14px;
+    min-height: 0;
+  }
+  .duel-status {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 6px;
+    width: 100%;
+    max-width: 360px;
+  }
+  .status-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    width: 100%;
+    font-size: 13px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+  .phase-badge {
+    padding: 4px 10px;
+    border-radius: 999px;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    background: rgba(232, 93, 4, 0.18);
+    color: var(--accent);
+    border: 1px solid rgba(232, 93, 4, 0.4);
+  }
+  .phase-badge.player {
+    background: rgba(46, 196, 182, 0.18);
+    color: var(--success);
+    border-color: rgba(46, 196, 182, 0.45);
+  }
+  .shields {
+    display: flex;
+    gap: 5px;
+    align-items: center;
+  }
+  .shield-pip {
+    width: 12px;
+    height: 12px;
+    border-radius: 3px;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow);
+    transition: all 0.25s;
+  }
+  .shield-pip.lost {
+    background: rgba(255,255,255,0.1);
+    box-shadow: none;
+    transform: scale(0.8);
+  }
+  .fuse-bar-wrap {
+    width: 100%;
+    height: 8px;
+    background: var(--surface-2);
+    border-radius: 999px;
+    overflow: hidden;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .fuse-bar {
+    height: 100%;
+    width: 100%;
+    background: linear-gradient(90deg, #ffba08, var(--accent), #e63946);
+    border-radius: 999px;
+    transform-origin: left;
+    transition: width 0.05s linear;
+  }
+  .grid-wrap {
+    position: relative;
+    width: min(82vw, 350px);
+    aspect-ratio: 1;
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 10px;
+    padding: 12px;
+    background: rgba(26, 20, 16, 0.9);
+    border-radius: 20px;
+    border: 1px solid rgba(232, 93, 4, 0.25);
+    box-shadow: 0 18px 50px rgba(0,0,0,0.6), inset 0 0 30px rgba(232, 93, 4, 0.06);
+  }
+  .grid-wrap.shake {
+    animation: shake 0.32s cubic-bezier(.36,.07,.19,.97) both;
+  }
+  @keyframes shake {
+    10%, 90% { transform: translate3d(-3px, 0, 0); }
+    20%, 80% { transform: translate3d(5px, 0, 0); }
+    30%, 50%, 70% { transform: translate3d(-6px, 0, 0); }
+    40%, 60% { transform: translate3d(6px, 0, 0); }
+  }
+  .rune-btn {
+    position: relative;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 14px;
+    background: linear-gradient(145deg, #241b15, #17110d);
+    color: rgba(255,255,255,0.22);
+    font-size: 22px;
+    font-weight: 800;
+    cursor: pointer;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    transition: transform 0.08s, background 0.12s, box-shadow 0.12s, border-color 0.12s;
+    overflow: hidden;
+  }
+  .rune-btn .key-hint {
+    position: absolute;
+    bottom: 5px;
+    right: 7px;
+    font-size: 10px;
+    font-weight: 600;
+    opacity: 0.35;
+  }
+  .rune-btn:active {
+    transform: scale(0.94);
+  }
+  .rune-btn.lit {
+    background: radial-gradient(circle at center, #ffba08 0%, var(--accent) 65%, #9d2a02 100%);
+    color: #fff;
+    border-color: #ffd166;
+    box-shadow: 0 0 24px var(--accent-glow), inset 0 0 12px rgba(255,255,255,0.5);
+    transform: scale(1.03);
+  }
+  .rune-btn.player-lit {
+    background: radial-gradient(circle at center, #80ffdb 0%, var(--success) 65%, #0f6e66 100%);
+    color: #fff;
+    border-color: #b8fff0;
+    box-shadow: 0 0 24px rgba(46, 196, 182, 0.65), inset 0 0 12px rgba(255,255,255,0.5);
+    transform: scale(1.03);
+  }
+  .rune-btn.error-lit {
+    background: radial-gradient(circle at center, #ff758f 0%, var(--danger) 70%, #780000 100%);
+    color: #fff;
+    border-color: #ffb3c1;
+    box-shadow: 0 0 24px rgba(230, 57, 70, 0.7);
+  }
+  .combo-bar {
+    font-size: 13px;
+    color: var(--muted);
+    font-weight: 600;
+    height: 20px;
+  }
+  .combo-bar span {
+    color: #ffba08;
+    font-weight: 800;
+  }
+  .controls-hint {
+    position: relative;
+    z-index: 5;
+    text-align: center;
+    font-size: 11px;
+    color: var(--muted);
+    padding: 0 12px 10px;
+    letter-spacing: 0.03em;
+  }
+  .overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgba(13, 10, 8, 0.86);
+    backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    opacity: 1;
+    transition: opacity 0.2s;
+  }
+  .overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .card {
+    width: 100%;
+    max-width: 360px;
+    background: var(--surface);
+    border: 1px solid rgba(232, 93, 4, 0.35);
+    border-radius: 20px;
+    padding: 24px 22px;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(0,0,0,0.7);
+  }
+  .card h1, .card h2 {
+    margin: 0 0 8px;
+    font-size: 26px;
+    letter-spacing: -0.02em;
+  }
+  .card h1 span { color: var(--accent); }
+  .card p {
+    margin: 0 0 18px;
+    color: var(--muted);
+    font-size: 14px;
+    line-height: 1.5;
+  }
+  .btn-primary {
+    width: 100%;
+    padding: 13px 18px;
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #f48c06, var(--accent));
+    color: #fff;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 8px 24px var(--accent-glow);
+    transition: transform 0.12s, filter 0.12s;
+  }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-primary:active { transform: scale(0.97); }
+  .rules-list {
+    text-align: left;
+    margin: 0 0 18px;
+    padding-left: 18px;
+    color: var(--muted);
+    font-size: 13px;
+    line-height: 1.55;
+  }
+  .rules-list li { margin-bottom: 6px; }
+  .rules-list strong { color: var(--text); }
+  .final-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .final-box {
+    background: var(--surface-2);
+    padding: 10px;
+    border-radius: 12px;
+    border: 1px solid rgba(255,255,255,0.06);
+  }
+  .final-box .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  .final-box .val { font-size: 22px; font-weight: 800; color: var(--accent); margin-top: 2px; }
+</style>
+</head>
+<body>
+<canvas id="fx-canvas"></canvas>
+
+<header>
+  <a href="../../" class="back-btn">&#8592; Back</a>
+  <div class="hud-stats">
+    <div class="stat">
+      <span class="stat-label">Score</span>
+      <span class="stat-val accent" id="score-el">0</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Best</span>
+      <span class="stat-val" id="best-el">0</span>
+    </div>
+    <div class="stat">
+      <span class="stat-label">Round</span>
+      <span class="stat-val" id="round-el">1</span>
+    </div>
+  </div>
+  <div class="header-actions">
+    <button class="icon-btn" id="mute-btn" title="Toggle Sound" aria-label="Toggle Sound">&#128266;</button>
+    <button class="icon-btn" id="help-btn" title="How to Play" aria-label="How to Play">?</button>
+  </div>
+</header>
+
+<main>
+  <div class="duel-status">
+    <div class="status-row">
+      <span class="phase-badge" id="phase-badge">Standby</span>
+      <div class="shields" id="shields-el" title="Shields remaining">
+        <div class="shield-pip"></div>
+        <div class="shield-pip"></div>
+        <div class="shield-pip"></div>
+      </div>
+    </div>
+    <div class="fuse-bar-wrap">
+      <div class="fuse-bar" id="fuse-bar"></div>
+    </div>
+  </div>
+
+  <div class="grid-wrap" id="grid">
+    <button class="rune-btn" data-idx="0">&#9670;<span class="key-hint">1</span></button>
+    <button class="rune-btn" data-idx="1">&#9650;<span class="key-hint">2</span></button>
+    <button class="rune-btn" data-idx="2">&#9679;<span class="key-hint">3</span></button>
+    <button class="rune-btn" data-idx="3">&#9632;<span class="key-hint">4</span></button>
+    <button class="rune-btn" data-idx="4">&#10022;<span class="key-hint">5</span></button>
+    <button class="rune-btn" data-idx="5">&#9660;<span class="key-hint">6</span></button>
+    <button class="rune-btn" data-idx="6">&#9733;<span class="key-hint">7</span></button>
+    <button class="rune-btn" data-idx="7">&#10070;<span class="key-hint">8</span></button>
+    <button class="rune-btn" data-idx="8">&#9674;<span class="key-hint">9</span></button>
+  </div>
+
+  <div class="combo-bar" id="combo-bar"></div>
+</main>
+
+<div class="controls-hint">Tap runes or press keys 1–9 to mirror the AI's sequence</div>
+
+<div class="overlay" id="start-overlay">
+  <div class="card">
+    <h1>Ember <span>Cipher</span></h1>
+    <p>Outsmart the Forge AI in a high-speed memory duel. Watch the glowing rune sequence, then strike it back before the fuse burns out!</p>
+    <button class="btn-primary" id="start-btn">Ignite Duel</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="help-overlay">
+  <div class="card">
+    <h2>How to Play</h2>
+    <ul class="rules-list">
+      <li><strong>Watch:</strong> The Forge AI flashes a sequence of ember runes.</li>
+      <li><strong>Strike:</strong> Repeat the exact sequence before the fuse bar empties.</li>
+      <li><strong>Speed Bonus:</strong> Finish fast to earn extra points and build your <strong>Combo</strong>.</li>
+      <li><strong>Shields:</strong> You have 3 shields. A wrong rune or timeout costs 1 shield and resets your combo.</li>
+      <li><strong>Controls:</strong> Tap/click runes or use number keys <strong>1–9</strong>.</li>
+    </ul>
+    <button class="btn-primary" id="close-help-btn">Got It</button>
+  </div>
+</div>
+
+<div class="overlay hidden" id="gameover-overlay">
+  <div class="card">
+    <h2>Cipher <span>Broken</span></h2>
+    <p id="gameover-msg">The Forge AI overwhelmed your shields.</p>
+    <div class="final-stats">
+      <div class="final-box">
+        <div class="lbl">Final Score</div>
+        <div class="val" id="final-score">0</div>
+      </div>
+      <div class="final-box">
+        <div class="lbl">Best Score</div>
+        <div class="val" id="final-best">0</div>
+      </div>
+    </div>
+    <button class="btn-primary" id="retry-btn">Play Again</button>
+  </div>
+</div>
+
+<script>
+(() => {
+  const SLUG = 'ember-cipher';
+  const STORAGE_KEY = 'fun_arcade_highscore_' + SLUG;
+
+  const scoreEl = document.getElementById('score-el');
+  const bestEl = document.getElementById('best-el');
+  const roundEl = document.getElementById('round-el');
+  const phaseBadge = document.getElementById('phase-badge');
+  const fuseBar = document.getElementById('fuse-bar');
+  const shieldsEl = document.getElementById('shields-el');
+  const comboBar = document.getElementById('combo-bar');
+  const gridEl = document.getElementById('grid');
+  const runeBtns = Array.from(document.querySelectorAll('.rune-btn'));
+
+  const startOverlay = document.getElementById('start-overlay');
+  const helpOverlay = document.getElementById('help-overlay');
+  const gameoverOverlay = document.getElementById('gameover-overlay');
+  const finalScoreEl = document.getElementById('final-score');
+  const finalBestEl = document.getElementById('final-best');
+  const muteBtn = document.getElementById('mute-btn');
+
+  let bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10) || 0;
+  bestEl.textContent = bestScore;
+
+  // Web Audio Synth
+  let audioCtx = null;
+  let muted = false;
+  const RUNE_FREQS = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99];
+
+  function initAudio() {
+    if (!audioCtx) { 
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playTone(freq, duration = 0.16, type = 'triangle', vol = 0.18) {
+    if (muted || !audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  }
+
+  function playErrorSound() {
+    playTone(130, 0.25, 'sawtooth', 0.2);
+    setTimeout(() => playTone(98, 0.28, 'sawtooth', 0.18), 70);
+  }
+
+  function playSuccessChord() {
+    [523.25, 659.25, 783.99].forEach((f, i) => {
+      setTimeout(() => playTone(f, 0.22, 'sine', 0.14), i * 45);
+    });
+  }
+
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.innerHTML = muted ? '&#128263;' : '&#128266;';
+  });
+
+  // Particle Canvas
+  const canvas = document.getElementById('fx-canvas');
+  const ctx = canvas.getContext('2d');
+  let particles = [];
+
+  function resizeCanvas() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function spawnParticles(el, color, count = 14) {
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 1.5 + Math.random() * 4.5;
+      particles.push({
+        x: cx, y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1,
+        decay: 0.025 + Math.random() * 0.025,
+        size: 2.5 + Math.random() * 3.5,
+        color
+      });
+    }
+  }
+
+  function loopParticles() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vy += 0.06;
+      p.life -= p.decay;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(loopParticles);
+  }
+  requestAnimationFrame(loopParticles);
+
+  // Game State
+  let score = 0;
+  let round = 1;
+  let shields = 3;
+  let combo = 0;
+  let sequence = [];
+  let playerIdx = 0;
+  let phase = 'idle'; // 'idle' | 'watch' | 'play' | 'paused'
+  let fuseTimer = 0;
+  let fuseMax = 1;
+  let lastTick = 0;
+  let playTimeouts = [];
+
+  function clearTimers() {
+    playTimeouts.forEach(clearTimeout);
+    playTimeouts = [];
+  }
+
+  function updateHUD() {
+    scoreEl.textContent = score;
+    roundEl.textContent = round;
+    if (score > bestScore) {
+      bestScore = score;
+      bestEl.textContent = bestScore;
+      localStorage.setItem(STORAGE_KEY, String(bestScore));
+    }
+    const pips = shieldsEl.querySelectorAll('.shield-pip');
+    pips.forEach((pip, i) => pip.classList.toggle('lost', i >= shields));
+    comboBar.innerHTML = combo > 1 ? `Combo <span>x${combo}</span>` : '';
+  }
+
+  function setPhase(newPhase) {
+    phase = newPhase;
+    if (newPhase === 'watch') {
+      phaseBadge.textContent = 'AI Pattern';
+      phaseBadge.classList.remove('player');
+    } else if (newPhase === 'play') {
+      phaseBadge.textContent = 'Your Strike';
+      phaseBadge.classList.add('player');
+    } else {
+      phaseBadge.textContent = 'Standby';
+      phaseBadge.classList.remove('player');
+    }
+  }
+
+  function flashRune(idx, cls, duration = 260) {
+    const btn = runeBtns[idx];
+    btn.classList.add(cls);
+    playTone(RUNE_FREQS[idx], duration / 1000);
+    spawnParticles(btn, cls === 'player-lit' ? '#2ec4b6' : '#E85D04', 10);
+    setTimeout(() => btn.classList.remove(cls), duration);
+  }
+
+  function startRound() {
+    clearTimers();
+    playerIdx = 0;
+    setPhase('watch');
+    fuseBar.style.width = '100%';
+
+    const seqLen = Math.min(3 + Math.floor((round - 1) / 2), 9);
+    sequence = [];
+    for (let i = 0; i < seqLen; i++) {
+      sequence.push(Math.floor(Math.random() * 9));
+    }
+
+    const stepMs = Math.max(240, 520 - round * 22);
+    const litMs = Math.max(150, stepMs * 0.62);
+
+    sequence.forEach((runeIdx, i) => {
+      const t = setTimeout(() => {
+        if (phase !== 'watch') return;
+        flashRune(runeIdx, 'lit', litMs);
+      }, 450 + i * stepMs);
+      playTimeouts.push(t);
+    });
+
+    const startPlayT = setTimeout(() => {
+      if (phase !== 'watch') return;
+      setPhase('play');
+      fuseMax = Math.max(2600, seqLen * 1150 - round * 80);
+      fuseTimer = fuseMax;
+      lastTick = performance.now();
+      requestAnimationFrame(tickFuse);
+    }, 450 + sequence.length * stepMs + 150);
+    playTimeouts.push(startPlayT);
+  }
+
+  function tickFuse(now) {
+    if (phase !== 'play') return;
+    const dt = now - lastTick;
+    lastTick = now;
+    fuseTimer -= dt;
+    const pct = Math.max(0, (fuseTimer / fuseMax) * 100);
+    fuseBar.style.width = pct + '%';
+    if (fuseTimer <= 0) {
+      handleMistake(-1);
+      return;
+    }
+    requestAnimationFrame(tickFuse);
+  }
+
+  function handleMistake(idx) {
+    setPhase('idle');
+    clearTimers();
+    combo = 0;
+    shields--;
+    playErrorSound();
+    gridEl.classList.remove('shake');
+    void gridEl.offsetWidth;
+    gridEl.classList.add('shake');
+    if (idx >= 0) {
+      runeBtns[idx].classList.add('error-lit');
+      setTimeout(() => runeBtns[idx].classList.remove('error-lit'), 350);
+    }
+    updateHUD();
+    if (shields <= 0) {
+      setTimeout(endGame, 450);
+    } else {
+      setTimeout(startRound, 800);
+    }
+  }
+
+  function handleRuneInput(idx) {
+    if (phase !== 'play') return;
+    if (idx === sequence[playerIdx]) {
+      flashRune(idx, 'player-lit', 200);
+      combo++;
+      score += 10 + Math.min(combo * 5, 50);
+      playerIdx++;
+      updateHUD();
+
+      if (playerIdx >= sequence.length) {
+        setPhase('idle');
+        const speedBonus = Math.round((fuseTimer / fuseMax) * 50 * round);
+        score += speedBonus;
+        round++;
+        playSuccessChord();
+        updateHUD();
+        setTimeout(startRound, 650);
+      }
+    } else {
+      handleMistake(idx);
+    }
+  }
+
+  runeBtns.forEach((btn) => {
+    btn.addEventListener('pointerdown', (e) => {
+      e.preventDefault();
+      initAudio();
+      handleRuneInput(parseInt(btn.dataset.idx, 10));
+    });
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key >= '1' && e.key <= '9') {
+      initAudio();
+      handleRuneInput(parseInt(e.key, 10) - 1);
+    }
+  });
+
+  function startGame() {
+    initAudio();
+    score = 0;
+    round = 1;
+    shields = 3;
+    combo = 0;
+    updateHUD();
+    startOverlay.classList.add('hidden');
+    gameoverOverlay.classList.add('hidden');
+    startRound();
+  }
+
+  function endGame() {
+    setPhase('idle');
+    clearTimers();
+    finalScoreEl.textContent = score;
+    finalBestEl.textContent = bestScore;
+    gameoverOverlay.classList.remove('hidden');
+  }
+
+  document.getElementById('start-btn').addEventListener('click', startGame);
+  document.getElementById('retry-btn').addEventListener('click', startGame);
+
+  document.getElementById('help-btn').addEventListener('click', () => {
+    helpOverlay.classList.remove('hidden');
+  });
+  document.getElementById('close-help-btn').addEventListener('click', () => {
+    helpOverlay.classList.add('hidden');
+  });
+})();
+</script>
+</body>
+</html>

@@ -1950,5 +1950,13 @@
     "category": "Puzzle",
     "accent": "#F59E0B",
     "addedAt": "2026-12-05T15:39:16Z"
+  },
+  {
+    "slug": "ember-cipher",
+    "title": "Ember Cipher",
+    "description": "Memorize the AI's glowing rune sequence and strike it back before the fuse burns out!",
+    "category": "Puzzle",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-05T16:43:50Z"
   }
 ]
