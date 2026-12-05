@@ -1862,5 +1862,13 @@
     "category": "Puzzle",
     "accent": "#EC4899",
     "addedAt": "2026-12-05T02:53:45Z"
+  },
+  {
+    "slug": "magma-carom",
+    "title": "Magma Carom",
+    "description": "Slingshot your molten orb off walls and bumpers to shatter every cryo-crystal before your shots run out!",
+    "category": "Physics",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-05T03:53:50Z"
   }
 ]
