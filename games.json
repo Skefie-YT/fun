@@ -1958,5 +1958,13 @@
     "category": "Puzzle",
     "accent": "#E85D04",
     "addedAt": "2026-12-05T16:43:50Z"
+  },
+  {
+    "slug": "petal-flux-chain",
+    "title": "Petal Flux Chain",
+    "description": "Tap blooming nodes to trigger radial chain reactions and clear the board before the energy grid destabilizes!",
+    "category": "Puzzle",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-05T17:43:19Z"
   }
 ]

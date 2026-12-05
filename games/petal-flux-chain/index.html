@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Petal Flux Chain</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #14B8A6;
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0; padding: 0; background: var(--bg); color: var(--text);
+            font-family: 'Outfit', sans-serif; overflow: hidden;
+            display: flex; flex-direction: column; height: 100dvh;
+        }
+        #ui-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 20px; background: rgba(15, 23, 42, 0.9); z-index: 10;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .back-btn { text-decoration: none; color: #94a3b8; font-weight: bold; font-size: 14px; }
+        .score-hud { font-weight: 700; font-size: 18px; color: var(--accent); }
+        .help-btn { background: none; border: 1px solid #94a3b8; color: #94a3b8; border-radius: 50%; width: 24px; height: 24px; cursor: pointer; }
+        
+        #game-container {
+            flex: 1; position: relative; display: flex; justify-content: center; align-items: center;
+            touch-action: none; overflow: hidden;
+        }
+        canvas { display: block; max-width: 100%; max-height: 100%; }
+
+        .overlay {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, 0.95);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 20; padding: 20px; text-align: center;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 2px; }
+        p { max-width: 400px; line-height: 1.5; color: #cbd5e1; }
+        .btn-main {
+            background: var(--accent); color: var(--bg); border: none;
+            padding: 12px 30px; font-size: 18px; font-weight: 700; cursor: pointer;
+            border-radius: 8px; margin-top: 20px; text-transform: uppercase;
+        }
+        .controls-hint { font-size: 12px; color: #64748b; margin-top: 40px; }
+    </style>
+</head>
+<body>
+
+<div id="ui-bar">
+    <a href="../../" class="back-btn">Back</a>
+    <div class="score-hud">SCORE: <span id="score-val">0</span></div>
+    <button class="help-btn" id="help-trigger">?</button>
+</div>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Overlays -->
+    <div id="start-overlay" class="overlay">
+        <h1>PETAL FLUX</h1>
+        <p>Trigger chain reactions by clicking blooming nodes. Clear the entire grid to proceed! Watch your move count.</p>
+        <button class="btn-main" id="start-btn">Initiate Chain</button>
+        <div class="controls-hint">TAP to detonate • CHAIN for high scores</div>
+    </div>
+
+    <div id="help-overlay" class="overlay hidden">
+        <h1>HOW TO PLAY</h1>
+        <p>Click a node to release a petal wave. When a wave hits another node, it detonates! Larger chains grant massive score multipliers. Clear every node before you run out of clicks.</p>
+        <button class="btn-main" id="close-help">Got It</button>
+    </div>
+
+    <div id="gameover-overlay" class="overlay hidden">
+        <h1 id="over-title">GRID DEPLETED</h1>
+        <p>Your chain was severed. Final Score: <span id="final-score">0</span></p>
+        <p>Best: <span id="best-score">0</span></p>
+        <button class="btn-main" id="retry-btn">Reboot</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const SLUG = 'petal-flux-chain';
+
+let score = 0;
+let bestScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+let gameState = 'START';
+let level = 1;
+let clicks = 0;
+let maxClicks = 5;
+let nodes = [];
+let particles = [];
+let ripples = [];
+let gridWidth = 7;
+let gridHeight = 9;
+let cellSize = 0;
+let combo = 0;
+
+// Audio context synth helper
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playSound(freq, type, duration) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+}
+
+class Node {
+    constructor(x, y, r, c, col, row) {
+        this.x = x; this.y = y; this.radius = r; this.color = col;
+        this.col = col; this.row = row;
+        this.active = true;
+        this.pulse = 0;
+    }
+    draw() {
+        if (!this.active) return;
+        this.pulse += 0.05;
+        let s = this.radius + Math.sin(this.pulse) * 2;
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, s, 0, Math.PI * 2);
+        ctx.fillStyle = '#14B8A6';
+        ctx.fill();
+        ctx.strokeStyle = '#fff';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+    }
+}
+
+class Ripple {
+    constructor(x, y) {
+        this.x = x; this.y = y; this.radius = 0; this.maxRadius = canvas.width;
+        this.speed = 6;
+        this.alive = true;
+    }
+    update() {
+        this.radius += this.speed;
+        if (this.radius > this.maxRadius) this.alive = false;
+
+        nodes.forEach(node => {
+            if (node.active) {
+                const dx = node.x - this.x;
+                const dy = node.y - this.y;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                if (Math.abs(dist - this.radius) < 10) {
+                    node.active = false;
+                    score += (10 * combo);
+                    combo++;
+                    ripples.push(new Ripple(node.x, node.y));
+                    createParticles(node.x, node.y);
+                    playSound(200 + combo * 50, 'sine', 0.2);
+                }
+            }
+        });
+    }
+    draw() {
+        ctx.beginPath();
+        ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = `rgba(20, 184, 166, ${1 - this.radius/this.maxRadius})`;
+        ctx.lineWidth = 3;
+        ctx.stroke();
+    }
+}
+
+function createParticles(x, y) {
+    for (let i = 0; i < 8; i++) {
+        particles.push({
+            x, y, 
+            vx: (Math.random() - 0.5) * 10, 
+            vy: (Math.random() - 0.5) * 10, 
+            life: 1.0
+        });
+    }
+}
+
+function initGrid() {
+    nodes = [];
+    ripples = [];
+    combo = 0;
+    const margin = 50;
+    const usableW = canvas.width - margin * 2;
+    const usableH = canvas.height - margin * 2;
+    cellSize = Math.min(usableW / (gridWidth-1), usableH / (gridHeight-1));
+    
+    const offsetX = (canvas.width - (gridWidth-1) * cellSize) / 2;
+    const offsetY = (canvas.height - (gridHeight-1) * cellSize) / 2;
+
+    for(let r = 0; r < gridHeight; r++) {
+        for(let c = 0; c < gridWidth; c++) {
+            nodes.push(new Node(
+                offsetX + c * cellSize,
+                offsetY + r * cellSize,
+                12, r, c
+            ));
+        }
+    }
+    maxClicks = 3;
+    clicks = 0;
+}
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight - 50;
+    if (gameState === 'PLAYING') initGrid();
+}
+
+function update() {
+    if (gameState !== 'PLAYING') return;
+
+    ripples = ripples.filter(r => r.alive);
+    ripples.forEach(r => r.update());
+
+    particles.forEach(p => {
+        p.x += p.vx; p.y += p.vy; p.life -= 0.02;
+    });
+    particles = particles.filter(p => p.life > 0);
+
+    const activeNodes = nodes.filter(n => n.active).length;
+    if (activeNodes === 0 && ripples.length === 0) {
+        level++;
+        initGrid();
+        playSound(800, 'square', 0.3);
+    }
+
+    if (clicks >= maxClicks && ripples.length === 0 && activeNodes > 0) {
+        endGame();
+    }
+}
+
+function draw() {
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    
+    nodes.forEach(n => n.draw());
+    ripples.forEach(r => r.draw());
+    
+    particles.forEach(p => {
+        ctx.fillStyle = `rgba(255, 255, 255, ${p.life})`;
+        ctx.fillRect(p.x, p.y, 3, 3);
+    });
+
+    // Move UI info
+    if (gameState === 'PLAYING') {
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = '14px Outfit';
+        ctx.textAlign = 'left';
+        ctx.fillText(`CLICKS REMAINING: ${maxClicks - clicks}`, 20, 30);
+        ctx.textAlign = 'right';
+        ctx.fillText(`LVL: ${level}`, canvas.width - 20, 30);
+    }
+
+    document.getElementById('score-val').innerText = score;
+}
+
+function loop() {
+    update();
+    draw();
+    requestAnimationFrame(loop);
+}
+
+function endGame() {
+    gameState = 'GAMEOVER';
+    if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem('fun_arcade_highscore_' + SLUG, bestScore);
+    }
+    document.getElementById('gameover-overlay').classList.remove('hidden');
+    document.getElementById('final-score').innerText = score;
+    document.getElementById('best-score').innerText = bestScore;
+    playSound(150, 'sawtooth', 0.5);
+}
+
+canvas.addEventListener('mousedown', (e) => {
+    if (gameState !== 'PLAYING') return;
+    if (clicks >= maxClicks) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left;
+    const my = e.clientY - rect.top;
+
+    nodes.forEach(n => {
+        if (n.active) {
+            const dist = Math.sqrt((mx-n.x)**2 + (my-n.y)**2);
+            if (dist < n.radius + 10) {
+                n.active = false;
+                clicks++;
+                combo = 1;
+                ripples.push(new Ripple(n.x, n.y));
+                createParticles(n.x, n.y);
+                playSound(400, 'sine', 0.1);
+            }
+        }
+    });
+});
+
+// Basic Touch support
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const touch = e.touches[0];
+    const rect = canvas.getBoundingClientRect();
+    const mx = touch.clientX - rect.left;
+    const my = touch.clientY - rect.top;
+    
+    if (gameState === 'PLAYING' && clicks < maxClicks) {
+        nodes.forEach(n => {
+            if (n.active) {
+                const dist = Math.sqrt((mx-n.x)**2 + (my-n.y)**2);
+                if (dist < n.radius + 15) {
+                    n.active = false;
+                    clicks++;
+                    combo = 1;
+                    ripples.push(new Ripple(n.x, n.y));
+                    createParticles(n.x, n.y);
+                    playSound(400, 'sine', 0.1);
+                }
+            }
+        });
+    }
+}, {passive: false});
+
+document.getElementById('start-btn').onclick = () => {
+    audioCtx.resume();
+    document.getElementById('start-overlay').classList.add('hidden');
+    gameState = 'PLAYING';
+    score = 0;
+    level = 1;
+    initGrid();
+};
+
+document.getElementById('retry-btn').onclick = () => {
+    document.getElementById('gameover-overlay').classList.add('hidden');
+    gameState = 'PLAYING';
+    score = 0;
+    level = 1;
+    initGrid();
+};
+
+document.getElementById('help-trigger').onclick = () => {
+    document.getElementById('help-overlay').classList.remove('hidden');
+};
+
+document.getElementById('close-help').onclick = () => {
+    document.getElementById('help-overlay').classList.add('hidden');
+};
+
+window.addEventListener('resize', resize);
+resize();
+loop();
+</script>
+</body>
+</html>
