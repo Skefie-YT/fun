@@ -1926,5 +1926,13 @@
     "category": "Arcade",
     "accent": "#14B8A6",
     "addedAt": "2026-12-05T12:50:12Z"
+  },
+  {
+    "slug": "jade-surge",
+    "title": "Jade Surge",
+    "description": "Weave through laser sweeps and void shards, graze hazards to charge your Surge Dash, and collect emerald cores to survive.",
+    "category": "Reflex",
+    "accent": "#10B981",
+    "addedAt": "2026-12-05T14:01:01Z"
   }
 ]
