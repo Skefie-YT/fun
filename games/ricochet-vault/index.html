@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ricochet Vault</title>
+    <style>
+        :root {
+            --accent: #EF4444;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; touch-action: none; }
+        body, html { margin: 0; padding: 0; height: 100dvh; background: var(--bg); color: var(--text); font-family: 'Segoe UI', Roboto, sans-serif; overflow: hidden; }
+        
+        .ui-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
+        .ui-top { display: flex; justify-content: space-between; align-items: center; padding: 10px 20px; pointer-events: auto; background: rgba(15, 23, 42, 0.8); }
+        .back-btn, .icon-btn { background: #334155; color: white; text-decoration: none; padding: 8px 16px; border-radius: 6px; font-weight: bold; border: none; cursor: pointer; font-size: 14px; }
+        .scores { font-weight: 800; font-family: monospace; font-size: 18px; }
+        
+        #game-canvas { display: block; width: 100%; height: 100%; }
+        
+        .overlay { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; pointer-events: auto; padding: 20px; text-align: center; }
+        .hidden { display: none !important; }
+        h1 { font-size: 3rem; margin: 0 0 10px; color: var(--accent); text-transform: uppercase; letter-spacing: 2px; }
+        .btn-play { background: var(--accent); color: white; border: none; padding: 15px 40px; border-radius: 50px; font-size: 20px; font-weight: bold; cursor: pointer; transition: transform 0.2s; }
+        .btn-play:hover { transform: scale(1.1); }
+        
+        .help-content { max-width: 400px; line-height: 1.6; color: #cbd5e1; }
+        .controls-hint { position: absolute; bottom: 20px; font-size: 12px; color: #64748b; }
+        .mute-btn { background: none; border: none; color: white; font-size: 24px; cursor: pointer; margin-left: 10px; }
+    </style>
+</head>
+<body>
+
+    <div class="ui-layer">
+        <div class="ui-top">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="scores">SCORE: <span id="score">0</span> | BEST: <span id="best">0</span></div>
+            <div style="display: flex; align-items: center;">
+                <button class="icon-btn" id="help-btn">?</button>
+                <button class="mute-btn" id="mute-btn">🔊</button>
+            </div>
+        </div>
+    </div>
+
+    <canvas id="game-canvas"></canvas>
+
+    <div id="start-overlay" class="overlay">
+        <h1>RICOCHET VAULT</h1>
+        <p class="help-content">Drag and release to sling your energy spark. Ricochet off walls to bypass obstacles and hit the Core!</p>
+        <button class="btn-play" onclick="startGame()">INITIALIZE</button>
+        <div class="controls-hint">DRAG TO AIM & BULLSEYE THE CORE</div>
+    </div>
+
+    <div id="help-overlay" class="overlay hidden">
+        <h2>HOW TO PLAY</h2>
+        <p class="help-content">
+            1. Click/Drag away from your Spark to aim.<br>
+            2. Release to launch.<br>
+            3. Hit the glowing Energy Core to advance.<br>
+            4. Avoid hitting red Void Barriers.<br>
+            5. Bounces increase your multiplier!
+        </p>
+        <button class="btn-play" onclick="toggleHelp()">CLOSE</button>
+    </div>
+
+    <div id="game-over-overlay" class="overlay hidden">
+        <h1 id="over-title">SYSTEM CRASH</h1>
+        <p id="final-score-text">Score: 0</p>
+        <button class="btn-play" onclick="startGame()">RETRY</button>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('game-canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const muteBtn = document.getElementById('mute-btn');
+        const SLUG = 'ricochet-vault';
+        
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+        bestEl.textContent = best;
+
+        let gameState = 'START';
+        let mute = false;
+        let particles = [];
+        let currentLevel = null;
+        let ball = { x: 0, y: 0, vx: 0, vy: 0, radius: 10, active: false };
+        let dragStart = null;
+        let dragEnd = null;
+        let obstacles = [];
+        let core = { x: 0, y: 0, radius: 20 };
+        let trail = [];
+        let bounceCount = 0;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // --- Sound Effects ---
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(freq, type, duration) {
+            if (mute) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function initLevel() {
+            ball.active = false;
+            ball.vx = 0;
+            ball.vy = 0;
+            ball.x = canvas.width * 0.5;
+            ball.y = canvas.height * 0.85;
+            bounceCount = 0;
+            trail = [];
+
+            core.x = canvas.width * 0.5;
+            core.y = canvas.height * 0.2;
+            
+            obstacles = [];
+            const count = Math.min(score + 1, 6);
+            for(let i=0; i<count; i++) {
+                obstacles.push({
+                    x: Math.random() * (canvas.width - 100) + 50,
+                    y: canvas.height * 0.4 + (Math.random() * (canvas.height * 0.3)),
+                    w: 40 + Math.random() * 80,
+                    h: 15,
+                    moveX: score > 3 ? (Math.random() - 0.5) * 4 : 0
+                });
+            }
+        }
+
+        function spawnParticles(x, y, color) {
+            for(let i=0; i<15; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    life: 1.0,
+                    color
+                });
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            scoreEl.textContent = 0;
+            gameState = 'PLAY';
+            document.querySelectorAll('.overlay').forEach(o => o.classList.add('hidden'));
+            initLevel();
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            document.getElementById('game-over-overlay').classList.remove('hidden');
+            document.getElementById('final-score-text').textContent = "Score: " + score;
+            if (score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_' + SLUG, best);
+                bestEl.textContent = best;
+            }
+            playSound(150, 'sawtooth', 0.5);
+        }
+
+        function toggleHelp() {
+            document.getElementById('help-overlay').classList.toggle('hidden');
+        }
+
+        muteBtn.onclick = () => {
+            mute = !mute;
+            muteBtn.textContent = mute ? '🔇' : '🔊';
+        };
+
+        document.getElementById('help-btn').onclick = (e) => {
+            e.stopPropagation();
+            toggleHelp();
+        };
+
+        // Input Handling
+        canvas.addEventListener('mousedown', startDrag);
+        canvas.addEventListener('touchstart', (e) => startDrag(e.touches[0]));
+        canvas.addEventListener('mousemove', drag);
+        canvas.addEventListener('touchmove', (e) => drag(e.touches[0]));
+        window.addEventListener('mouseup', endDrag);
+        window.addEventListener('touchend', endDrag);
+
+        function startDrag(e) {
+            if (gameState !== 'PLAY' || ball.active) return;
+            dragStart = { x: e.clientX, y: e.clientY };
+        }
+
+        function drag(e) {
+            if (!dragStart) return;
+            dragEnd = { x: e.clientX, y: e.clientY };
+        }
+
+        function endDrag() {
+            if (!dragStart || !dragEnd) { dragStart = null; return; }
+            const dx = dragStart.x - dragEnd.x;
+            const dy = dragStart.y - dragEnd.y;
+            ball.vx = dx * 0.15;
+            ball.vy = dy * 0.15;
+            ball.active = true;
+            dragStart = null;
+            dragEnd = null;
+            playSound(400, 'sine', 0.1);
+        }
+
+        function update() {
+            if (gameState !== 'PLAY') return;
+
+            if (ball.active) {
+                ball.x += ball.vx;
+                ball.y += ball.vy;
+                trail.push({x: ball.x, y: ball.y});
+                if (trail.length > 20) trail.shift();
+
+                // Wall collisions
+                if (ball.x - ball.radius < 0 || ball.x + ball.radius > canvas.width) {
+                    ball.vx *= -1;
+                    ball.x = ball.x < ball.radius ? ball.radius : canvas.width - ball.radius;
+                    bounceCount++;
+                    playSound(600 + Math.random()*200, 'square', 0.05);
+                }
+                if (ball.y - ball.radius < 0 || ball.y + ball.radius > canvas.height) {
+                    ball.vy *= -1;
+                    ball.y = ball.y < ball.radius ? ball.radius : canvas.height - ball.radius;
+                    bounceCount++;
+                    playSound(600 + Math.random()*200, 'square', 0.05);
+                }
+
+                // Obstacle collisions
+                obstacles.forEach(o => {
+                    if (ball.x + ball.radius > o.x && ball.x - ball.radius < o.x + o.w &&
+                        ball.y + ball.radius > o.y && ball.y - ball.radius < o.y + o.h) {
+                        spawnParticles(ball.x, ball.y, '#ff0000');
+                        gameOver();
+                    }
+                });
+
+                // Core collision
+                const dist = Math.hypot(ball.x - core.x, ball.y - core.y);
+                if (dist < ball.radius + core.radius) {
+                    score += (1 + bounceCount);
+                    scoreEl.textContent = score;
+                    spawnParticles(core.x, core.y, '#00ffcc');
+                    playSound(1000, 'sine', 0.2);
+                    initLevel();
+                }
+
+                // Velocity decay check
+                if (Math.abs(ball.vx) < 0.2 && Math.abs(ball.vy) < 0.2) {
+                    gameOver();
+                }
+            }
+
+            obstacles.forEach(o => {
+                o.x += o.moveX;
+                if (o.x < 0 || o.x + o.w > canvas.width) o.moveX *= -1;
+            });
+
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Grid lines
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            for(let i=0; i<canvas.width; i+=40) {
+                ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+            }
+            for(let i=0; i<canvas.height; i+=40) {
+                ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke();
+            }
+
+            // Draw Core
+            const time = Date.now() * 0.005;
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = '#00ffcc';
+            ctx.fillStyle = '#00ffcc';
+            ctx.beginPath();
+            ctx.arc(core.x, core.y, core.radius + Math.sin(time) * 3, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Draw Obstacles
+            ctx.fillStyle = '#EF4444';
+            obstacles.forEach(o => {
+                ctx.fillRect(o.x, o.y, o.w, o.h);
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 2;
+                ctx.strokeRect(o.x, o.y, o.w, o.h);
+            });
+
+            // Draw Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            });
+            ctx.globalAlpha = 1.0;
+
+            // Draw Ball
+            if (ball.active) {
+                ctx.beginPath();
+                ctx.strokeStyle = '#EF4444';
+                ctx.lineWidth = 3;
+                trail.forEach((t, i) => {
+                    ctx.globalAlpha = i / trail.length;
+                    if (i === 0) ctx.moveTo(t.x, t.y);
+                    else ctx.lineTo(t.x, t.y);
+                });
+                ctx.stroke();
+                ctx.globalAlpha = 1.0;
+            }
+
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Aiming line
+            if (dragStart && dragEnd) {
+                const dx = dragStart.x - dragEnd.x;
+                const dy = dragStart.y - dragEnd.y;
+                ctx.setLineDash([5, 5]);
+                ctx.strokeStyle = '#EF4444';
+                ctx.beginPath();
+                ctx.moveTo(ball.x, ball.y);
+                ctx.lineTo(ball.x + dx, ball.y + dy);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            update();
+            requestAnimationFrame(draw);
+        }
+
+        requestAnimationFrame(draw);
+    </script>
+</body>
+</html>

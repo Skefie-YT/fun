@@ -1886,5 +1886,13 @@
     "category": "Puzzle",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-05T05:56:31Z"
+  },
+  {
+    "slug": "ricochet-vault",
+    "title": "Ricochet Vault",
+    "description": "Slingshot your spark through shifting gates and bounce off walls to reach the energy core in this high-octane physics puzzler.",
+    "category": "Physics",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-05T06:58:46Z"
   }
 ]
