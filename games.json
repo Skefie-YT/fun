@@ -2006,5 +2006,13 @@
     "category": "Physics",
     "accent": "#E85D04",
     "addedAt": "2026-12-05T22:39:36Z"
+  },
+  {
+    "slug": "rhythm-rail-snap",
+    "title": "Rhythm Rail Snap",
+    "description": "Switch lanes and snap the beat-nodes as they hit the strike zone to power your ship and outrun the void!",
+    "category": "Arcade",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-05T23:39:00Z"
   }
 ]

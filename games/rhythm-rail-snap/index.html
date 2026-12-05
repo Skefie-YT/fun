@@ -1,0 +1,406 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rhythm Rail Snap</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #F59E0B;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #ui-top {
+            height: 60px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 0 20px;
+            background: rgba(15, 23, 42, 0.8);
+            z-index: 10;
+            border-bottom: 2px solid var(--accent);
+        }
+        .back-btn, .help-btn {
+            background: transparent;
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            padding: 5px 12px;
+            text-decoration: none;
+            font-size: 14px;
+            cursor: pointer;
+            border-radius: 4px;
+        }
+        .stats {
+            text-align: center;
+        }
+        .stats span {
+            display: block;
+            font-size: 10px;
+            color: var(--accent);
+        }
+        #game-container {
+            flex: 1;
+            position: relative;
+            width: 100%;
+            background: linear-gradient(to bottom, #0f172a, #1e293b);
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden { display: none !important; }
+        h1 {
+            font-size: 2.5rem;
+            color: var(--accent);
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px var(--accent);
+        }
+        .btn-play {
+            background: var(--accent);
+            color: #000;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-family: 'Orbitron', sans-serif;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            border-radius: 4px;
+            transition: transform 0.1s;
+        }
+        .btn-play:active { transform: scale(0.95); }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 12px;
+            opacity: 0.7;
+            letter-spacing: 1px;
+        }
+        #about-overlay {
+            background: rgba(15, 23, 42, 0.95);
+            padding: 30px;
+            line-height: 1.6;
+        }
+        #mute-btn {
+            position: absolute;
+            top: 70px;
+            right: 20px;
+            background: none;
+            border: none;
+            color: var(--accent);
+            font-size: 20px;
+            cursor: pointer;
+            z-index: 10;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui-top">
+    <a href="../../" class="back-btn">Back</a>
+    <div class="stats">
+        <div id="score-display">0</div>
+        <span id="best-display">BEST: 0</span>
+    </div>
+    <button class="help-btn" onclick="toggleHelp()">?</button>
+</div>
+
+<button id="mute-btn" onclick="toggleMute()">🔊</button>
+
+<div id="game-container">
+    <canvas id="canvas"></canvas>
+
+    <!-- Start Screen -->
+    <div id="start-overlay" class="overlay">
+        <h1>RHYTHM RAIL</h1>
+        <p>Switch lanes and snap notes to survive.</p>
+        <button class="btn-play" onclick="startGame()">SYNC START</button>
+        <div class="controls-hint">LEFT/RIGHT ARROWS or TAP SIDES TO SWITCH</div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="game-over-overlay" class="overlay hidden">
+        <h1 style="color: #ef4444;">SYSTEM CRASH</h1>
+        <p id="final-score-text">Score: 0</p>
+        <button class="btn-play" onclick="startGame()">REBOOT</button>
+    </div>
+
+    <!-- Help Overlay -->
+    <div id="about-overlay" class="overlay hidden">
+        <h2>HOW TO PLAY</h2>
+        <p style="margin-top: 15px;">Switch between the three lanes to collect falling beats.</p>
+        <p>Notes must be collected exactly as they hit the strike bar.</p>
+        <p>Missing a note or hitting empty space depletes your energy!</p>
+        <button class="btn-play" onclick="toggleHelp()" style="font-size: 14px; padding: 10px 20px;">GOT IT</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const slug = 'rhythm-rail-snap';
+
+    // State
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+    let gameActive = false;
+    let lane = 1; // 0, 1, 2
+    let notes = [];
+    let particles = [];
+    let speed = 4;
+    let energy = 100;
+    let combo = 0;
+    let lastTime = 0;
+    let noteTimer = 0;
+    let isMuted = false;
+    let strikeY = 0;
+
+    // Audio Context (Synthesized sounds)
+    let audioCtx = null;
+    function initAudio() { if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)(); }
+    function playTone(freq, type, dur) {
+        if (isMuted || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+    }
+
+    function resize() {
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+        strikeY = canvas.height * 0.8;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    document.getElementById('best-display').innerText = `BEST: ${bestScore}`;
+
+    // Controls
+    window.addEventListener('keydown', (e) => {
+        if (!gameActive) return;
+        if (e.key === 'ArrowLeft' && lane > 0) lane--;
+        if (e.key === 'ArrowRight' && lane < 2) lane++;
+    });
+
+    canvas.addEventListener('touchstart', (e) => {
+        if (!gameActive) return;
+        const x = e.touches[0].clientX;
+        if (x < window.innerWidth / 2 && lane > 0) lane--;
+        else if (x >= window.innerWidth / 2 && lane < 2) lane++;
+    });
+    
+    canvas.addEventListener('mousedown', (e) => {
+        if (!gameActive) return;
+        if (e.clientX < window.innerWidth / 2 && lane > 0) lane--;
+        else if (e.clientX >= window.innerWidth / 2 && lane < 2) lane++;
+    });
+
+    function toggleMute() {
+        isMuted = !isMuted;
+        document.getElementById('mute-btn').innerText = isMuted ? '🔇' : '🔊';
+    }
+
+    function toggleHelp() {
+        document.getElementById('about-overlay').classList.toggle('hidden');
+    }
+
+    function startGame() {
+        initAudio();
+        score = 0;
+        energy = 100;
+        lane = 1;
+        notes = [];
+        particles = [];
+        speed = 4;
+        combo = 0;
+        gameActive = true;
+        document.getElementById('score-display').innerText = score;
+        document.getElementById('start-overlay').classList.add('hidden');
+        document.getElementById('game-over-overlay').classList.add('hidden');
+        requestAnimationFrame(gameLoop);
+    }
+
+    function spawnNote() {
+        const l = Math.floor(Math.random() * 3);
+        notes.push({
+            lane: l,
+            y: -50,
+            hit: false
+        });
+    }
+
+    function createParticles(x, y, color) {
+        for (let i = 0; i < 8; i++) {
+            particles.push({
+                x, y,
+                vx: (Math.random() - 0.5) * 8,
+                vy: (Math.random() - 0.5) * 8,
+                life: 1,
+                color
+            });
+        }
+    }
+
+    function gameLoop(time) {
+        if (!gameActive) return;
+        const dt = time - lastTime;
+        lastTime = time;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Rails
+        const laneWidth = canvas.width / 3;
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.2)';
+        ctx.lineWidth = 2;
+        for (let i = 1; i < 3; i++) {
+            ctx.beginPath();
+            ctx.moveTo(i * laneWidth, 0);
+            ctx.lineTo(i * laneWidth, canvas.height);
+            ctx.stroke();
+        }
+
+        // Strike Zone
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.1)';
+        ctx.fillRect(0, strikeY - 20, canvas.width, 40);
+        ctx.strokeStyle = 'var(--accent)';
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.moveTo(0, strikeY);
+        ctx.lineTo(canvas.width, strikeY);
+        ctx.stroke();
+
+        // Player
+        const playerX = lane * laneWidth + laneWidth / 2;
+        const playerY = strikeY;
+        
+        ctx.fillStyle = '#fff';
+        ctx.beginPath();
+        ctx.moveTo(playerX, playerY - 15);
+        ctx.lineTo(playerX - 20, playerY + 15);
+        ctx.lineTo(playerX + 20, playerY + 15);
+        ctx.closePath();
+        ctx.fill();
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = 'var(--accent)';
+        
+        // Logic
+        noteTimer += dt || 0;
+        const spawnRate = Math.max(300, 800 - (score * 2));
+        if (noteTimer > spawnRate) {
+            spawnNote();
+            noteTimer = 0;
+        }
+
+        // Update Notes
+        for (let i = notes.length - 1; i >= 0; i--) {
+            const n = notes[i];
+            n.y += speed;
+
+            // Visual
+            ctx.fillStyle = 'var(--accent)';
+            ctx.shadowBlur = 10;
+            ctx.fillRect(n.lane * laneWidth + 20, n.y - 10, laneWidth - 40, 20);
+
+            // Check collision
+            const dist = Math.abs(n.y - strikeY);
+            if (dist < 30 && n.lane === lane && !n.hit) {
+                n.hit = true;
+                score += 10 + combo;
+                combo++;
+                energy = Math.min(100, energy + 2);
+                speed += 0.01;
+                document.getElementById('score-display').innerText = score;
+                createParticles(playerX, strikeY, 'var(--accent)');
+                playTone(200 + (combo * 10), 'sine', 0.1);
+            }
+
+            if (n.y > canvas.height) {
+                if (!n.hit) {
+                    energy -= 15;
+                    combo = 0;
+                    playTone(100, 'sawtooth', 0.2);
+                }
+                notes.splice(i, 1);
+            }
+        }
+
+        // Update Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            if (p.life <= 0) particles.splice(i, 1);
+            else {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+                ctx.globalAlpha = 1.0;
+            }
+        }
+
+        // Energy Bar UI
+        ctx.shadowBlur = 0;
+        ctx.fillStyle = '#334155';
+        ctx.fillRect(20, 20, canvas.width - 40, 10);
+        ctx.fillStyle = energy > 30 ? 'var(--accent)' : '#ef4444';
+        ctx.fillRect(20, 20, (canvas.width - 40) * (energy / 100), 10);
+
+        if (energy <= 0) gameOver();
+
+        requestAnimationFrame(gameLoop);
+    }
+
+    function gameOver() {
+        gameActive = false;
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+            document.getElementById('best-display').innerText = `BEST: ${bestScore}`;
+        }
+        document.getElementById('final-score-text').innerText = `Score: ${score}`;
+        document.getElementById('game-over-overlay').classList.remove('hidden');
+        playTone(50, 'sawtooth', 0.5);
+    }
+</script>
+</body>
+</html>
