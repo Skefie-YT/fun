@@ -1966,5 +1966,13 @@
     "category": "Puzzle",
     "accent": "#14B8A6",
     "addedAt": "2026-12-05T17:43:19Z"
+  },
+  {
+    "slug": "nebula-balance-pro",
+    "title": "Nebula Balance Pro",
+    "description": "Rotate the nebula platform to stack falling orbital blocks and keep your tower from tipping into the void!",
+    "category": "Physics",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-05T18:44:27Z"
   }
 ]
