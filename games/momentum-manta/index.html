@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Momentum Manta</title>
+    <style>
+        :root { --accent: #E85D04; --bg: #0a0a12; }
+        body { margin: 0; padding: 0; background: var(--bg); color: #fff; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; touch-action: none; }
+        #game-container { position: relative; width: 100vw; height: 100vh; display: flex; flex-direction: column; }
+        canvas { display: block; flex-grow: 1; touch-action: none; background: radial-gradient(circle at center, #1a1a2e 0%, #0a0a12 100%); }
+        
+        .ui-top { position: absolute; top: 0; left: 0; right: 0; padding: 15px; display: flex; justify-content: space-between; align-items: center; z-index: 10; pointer-events: none; }
+        .ui-top * { pointer-events: auto; }
+        .back-btn { color: #fff; text-decoration: none; background: rgba(255,255,255,0.1); padding: 8px 15px; border-radius: 20px; font-size: 14px; transition: 0.2s; border: 1px solid rgba(255,255,255,0.2); }
+        .back-btn:hover { background: rgba(255,255,255,0.2); }
+        .scores { text-align: center; font-weight: bold; text-shadow: 0 0 10px rgba(232, 93, 4, 0.5); }
+        .info-btn { width: 30px; height: 30px; border-radius: 50%; background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; cursor: pointer; }
+
+        .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; text-align: center; padding: 20px; transition: 0.3s; }
+        .hidden { display: none; }
+        h1 { margin: 0 0 10px; color: var(--accent); font-size: 3rem; text-transform: uppercase; letter-spacing: 4px; }
+        p { max-width: 400px; line-height: 1.6; margin-bottom: 20px; }
+        button { background: var(--accent); border: none; color: white; padding: 15px 40px; font-size: 1.2rem; font-weight: bold; border-radius: 50px; cursor: pointer; transition: 0.2s; transform: scale(1); }
+        button:hover { transform: scale(1.05); filter: brightness(1.2); }
+        .mute-btn { margin-top: 20px; background: none; border: 1px solid rgba(255,255,255,0.3); padding: 8px 20px; font-size: 0.9rem; }
+
+        .how-to-box { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); background: #1a1a2e; border: 2px solid var(--accent); padding: 30px; border-radius: 15px; max-width: 90%; z-index: 200; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="ui-top">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="scores">
+            <div>SCORE: <span id="score">0</span></div>
+            <div style="font-size: 0.8em; opacity: 0.8;">BEST: <span id="best">0</span></div>
+        </div>
+        <button class="info-btn" id="how-to-btn">?</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1>Momentum Manta</h1>
+        <p>Swing from node to node to climb the neon abyss. Use physics to build speed and avoid the rising void!</p>
+        <button id="start-btn">DIVE IN</button>
+        <button id="mute-toggle" class="mute-btn">Mute Sound</button>
+    </div>
+
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 style="color: #ff4444;">SYSTEM FAILURE</h1>
+        <p id="final-score-text">You traveled 0 meters into the deep.</p>
+        <button id="restart-btn">RETRY</button>
+    </div>
+
+    <div id="how-to-overlay" class="overlay hidden">
+        <div class="how-to-box">
+            <h2>How to Play</h2>
+            <p>1. <strong>Hold</strong> Left Click or Touch anywhere to grapple the nearest node.<br>
+            2. <strong>Swing</strong> to build momentum.<br>
+            3. <strong>Release</strong> to launch yourself upwards.<br>
+            4. Don't fall into the red void below!</p>
+            <button id="close-how-to">GOT IT</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const SLUG = 'momentum-manta';
+
+    let width, height, dpr;
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+    bestEl.textContent = bestScore;
+
+    // Game State
+    let state = 'start';
+    let cameraY = 0;
+    let nodes = [];
+    let player = {
+        x: 0, y: 0, 
+        vx: 0, vy: 0, 
+        radius: 12,
+        tethered: null,
+        tetherLen: 0,
+        angle: 0,
+        angVel: 0
+    };
+    let particles = [];
+    let isMuted = false;
+    let lastNodeY = 0;
+    let voidY = 200;
+
+    // Input
+    let isPressed = false;
+
+    function init() {
+        resize();
+        resetGame();
+        requestAnimationFrame(loop);
+    }
+
+    function resetGame() {
+        score = 0;
+        scoreEl.textContent = '0';
+        cameraY = 0;
+        voidY = 400;
+        player = {
+            x: width / 2,
+            y: height - 150,
+            vx: 0,
+            vy: 0,
+            radius: 10,
+            tethered: null,
+            tetherLen: 0,
+            angle: 0,
+            angVel: 0
+        };
+        nodes = [];
+        lastNodeY = height;
+        for(let i=0; i<10; i++) spawnNode();
+        particles = [];
+    }
+
+    function spawnNode() {
+        const spacing = 120 + Math.random() * 80;
+        lastNodeY -= spacing;
+        nodes.push({
+            x: 50 + Math.random() * (width - 100),
+            y: lastNodeY,
+            radius: 6 + Math.random() * 4,
+            pulse: 0
+        });
+    }
+
+    function resize() {
+        dpr = window.devicePixelRatio || 1;
+        width = window.innerWidth;
+        height = window.innerHeight;
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        canvas.style.width = width + 'px';
+        canvas.style.height = height + 'px';
+        ctx.scale(dpr, dpr);
+    }
+
+    // Physics & Logic
+    function update() {
+        if (state !== 'playing') return;
+
+        // Player Physics
+        if (player.tethered) {
+            // Pendulum physics
+            let dx = player.x - player.tethered.x;
+            let dy = player.y - player.tethered.y;
+            let dist = Math.sqrt(dx*dx + dy*dy);
+            
+            // Constrain distance
+            let angle = Math.atan2(dy, dx);
+            let gravity = 0.25;
+            
+            // Angular acceleration based on gravity
+            let ax = -gravity * Math.sin(angle) * Math.cos(angle);
+            player.vx += Math.cos(angle + Math.PI/2) * 0.4; // Manual swing boost simulation
+            
+            // Pull towards node
+            player.x = player.tethered.x + Math.cos(angle) * player.tetherLen;
+            player.y = player.tethered.y + Math.sin(angle) * player.tetherLen;
+
+            // Calculate velocity from position change for release
+            player.vx = (player.x - player.prevX);
+            player.vy = (player.y - player.prevY);
+        } else {
+            player.vy += 0.25; // Gravity
+            player.vx *= 0.99; // Air resistance
+            player.x += player.vx;
+            player.y += player.vy;
+        }
+
+        player.prevX = player.x;
+        player.prevY = player.y;
+
+        // Camera
+        let targetCam = -player.y + height * 0.6;
+        if (targetCam > cameraY) cameraY += (targetCam - cameraY) * 0.1;
+
+        // Void movement
+        voidY -= 0.8 + (score / 5000);
+        if (player.y > voidY + 200) gameOver();
+
+        // Generate nodes
+        if (nodes[nodes.length-1].y + cameraY > -200) spawnNode();
+        
+        // Cleanup old nodes
+        if (nodes.length > 20) nodes.shift();
+
+        // Update Score
+        let distScore = Math.max(0, Math.floor((height - 150 - player.y) / 10));
+        if (distScore > score) {
+            score = distScore;
+            scoreEl.textContent = score;
+        }
+
+        // Particles
+        particles.forEach((p, i) => {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            if (p.life <= 0) particles.splice(i, 1);
+        });
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, width, height);
+
+        ctx.save();
+        ctx.translate(0, cameraY);
+
+        // Draw Void
+        let grad = ctx.createLinearGradient(0, voidY, 0, voidY + 600);
+        grad.addColorStop(0, 'rgba(232, 93, 4, 0.4)');
+        grad.addColorStop(1, 'rgba(0, 0, 0, 0)');
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, voidY, width, 1000);
+
+        // Draw Nodes
+        nodes.forEach(n => {
+            n.pulse += 0.05;
+            let pS = Math.sin(n.pulse) * 2;
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, n.radius + pS, 0, Math.PI*2);
+            ctx.fillStyle = '#00f2ff';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#00f2ff';
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        });
+
+        // Draw Tether
+        if (player.tethered) {
+            ctx.beginPath();
+            ctx.moveTo(player.x, player.y);
+            ctx.lineTo(player.tethered.x, player.tethered.y);
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // Draw Particles
+        particles.forEach(p => {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, p.size, p.size);
+        });
+        ctx.globalAlpha = 1;
+
+        // Draw Player (Manta Shape)
+        ctx.save();
+        ctx.translate(player.x, player.y);
+        let rot = Math.atan2(player.vy, player.vx);
+        ctx.rotate(rot);
+        ctx.beginPath();
+        ctx.moveTo(15, 0);
+        ctx.lineTo(-10, -12);
+        ctx.lineTo(-5, 0);
+        ctx.lineTo(-10, 12);
+        ctx.closePath();
+        ctx.fillStyle = player.tethered ? '#fff' : '#E85D04';
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = ctx.fillStyle;
+        ctx.fill();
+        ctx.restore();
+
+        ctx.restore();
+    }
+
+    function loop() {
+        update();
+        draw();
+        requestAnimationFrame(loop);
+    }
+
+    function grapple() {
+        if (state !== 'playing') return;
+        let closest = null;
+        let minDist = 250;
+
+        nodes.forEach(n => {
+            let d = Math.sqrt((player.x - n.x)**2 + (player.y - n.y)**2);
+            if (d < minDist) {
+                minDist = d;
+                closest = n;
+            }
+        });
+
+        if (closest) {
+            player.tethered = closest;
+            player.tetherLen = minDist;
+            playSound(440, 'sine', 0.1);
+            createBurst(player.x, player.y, '#fff');
+        }
+    }
+
+    function release() {
+        if (player.tethered) {
+            player.tethered = null;
+            playSound(660, 'sine', 0.1);
+        }
+    }
+
+    function createBurst(x, y, color) {
+        for(let i=0; i<8; i++) {
+            particles.push({
+                x: x, y: y,
+                vx: (Math.random() - 0.5) * 6,
+                vy: (Math.random() - 0.5) * 6,
+                life: 1,
+                size: 2 + Math.random() * 3,
+                color: color
+            });
+        }
+    }
+
+    function gameOver() {
+        state = 'gameOver';
+        document.getElementById('game-over-screen').classList.remove('hidden');
+        document.getElementById('final-score-text').textContent = `You traveled ${score} units into the deep.`;
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, bestScore);
+            bestEl.textContent = bestScore;
+        }
+    }
+
+    // Audio
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(freq, type, duration) {
+        if (isMuted) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    // Event Listeners
+    window.addEventListener('mousedown', () => { isPressed = true; grapple(); });
+    window.addEventListener('mouseup', () => { isPressed = false; release(); });
+    window.addEventListener('touchstart', (e) => { e.preventDefault(); isPressed = true; grapple(); }, {passive: false});
+    window.addEventListener('touchend', (e) => { e.preventDefault(); isPressed = false; release(); }, {passive: false});
+    window.addEventListener('resize', resize);
+
+    document.getElementById('start-btn').addEventListener('click', () => {
+        document.getElementById('start-screen').classList.add('hidden');
+        state = 'playing';
+        audioCtx.resume();
+    });
+
+    document.getElementById('restart-btn').addEventListener('click', () => {
+        document.getElementById('game-over-screen').classList.add('hidden');
+        resetGame();
+        state = 'playing';
+    });
+
+    document.getElementById('how-to-btn').addEventListener('click', () => {
+        document.getElementById('how-to-overlay').classList.remove('hidden');
+    });
+
+    document.getElementById('close-how-to').addEventListener('click', () => {
+        document.getElementById('how-to-overlay').classList.add('hidden');
+    });
+
+    document.getElementById('mute-toggle').addEventListener('click', (e) => {
+        isMuted = !isMuted;
+        e.target.textContent = isMuted ? 'Unmute Sound' : 'Mute Sound';
+    });
+
+    init();
+</script>
+</body>
+</html>

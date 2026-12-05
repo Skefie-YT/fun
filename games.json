@@ -1910,5 +1910,13 @@
     "category": "Physics",
     "accent": "#F59E0B",
     "addedAt": "2026-12-05T09:46:01Z"
+  },
+  {
+    "slug": "momentum-manta",
+    "title": "Momentum Manta",
+    "description": "Click or tap to latch onto pulse-points, build swinging momentum, and launch your manta through the neon deep!",
+    "category": "Physics",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-05T11:46:57Z"
   }
 ]
