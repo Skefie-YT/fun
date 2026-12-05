@@ -1878,5 +1878,13 @@
     "category": "Puzzle",
     "accent": "#10B981",
     "addedAt": "2026-12-05T04:54:44Z"
+  },
+  {
+    "slug": "hex-logic-burst",
+    "title": "Hex Logic Burst",
+    "description": "Rotate hexagonal power cells to connect the glowing pulse from the source to the target terminal before your energy depletes!",
+    "category": "Puzzle",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-05T05:56:31Z"
   }
 ]
