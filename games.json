@@ -1998,5 +1998,13 @@
     "category": "Puzzle",
     "accent": "#EF4444",
     "addedAt": "2026-12-05T21:42:00Z"
+  },
+  {
+    "slug": "ember-beam",
+    "title": "Ember Beam",
+    "description": "Drop forged blocks onto a suspended beam, counterbalance the torque, and stack as high as you can!",
+    "category": "Physics",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-05T22:39:36Z"
   }
 ]
