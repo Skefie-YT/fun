@@ -1918,5 +1918,13 @@
     "category": "Physics",
     "accent": "#E85D04",
     "addedAt": "2026-12-05T11:46:57Z"
+  },
+  {
+    "slug": "tidal-tempo",
+    "title": "Tidal Tempo",
+    "description": "Tap the 3 sonar lanes in sync with incoming bioluminescent beat drops to ride the rhythm and build your combo.",
+    "category": "Arcade",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-05T12:50:12Z"
   }
 ]
