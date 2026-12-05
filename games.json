@@ -1974,5 +1974,13 @@
     "category": "Physics",
     "accent": "#E85D04",
     "addedAt": "2026-12-05T18:44:27Z"
+  },
+  {
+    "slug": "kinetic-swing-surge",
+    "title": "Kinetic Swing Surge",
+    "description": "Grapple, swing, and build momentum to launch through energy rings while avoiding the encroaching digital void.",
+    "category": "Physics",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-05T19:50:40Z"
   }
 ]

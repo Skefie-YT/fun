@@ -1,0 +1,367 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kinetic Swing Surge</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --accent: #F59E0B; --bg: #0f172a; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100dvh; overflow: hidden; background: var(--bg); font-family: 'Orbitron', sans-serif; color: white; user-select: none; }
+        #game-container { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; }
+        canvas { width: 100%; height: 100%; touch-action: none; background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%); }
+        .hud { position: absolute; top: 0; left: 0; width: 100%; padding: 15px; box-sizing: border-box; display: flex; justify-content: space-between; align-items: center; z-index: 10; pointer-events: none; }
+        .hud div, .hud a, .hud button { pointer-events: auto; }
+        .back-btn { color: white; text-decoration: none; font-size: 14px; border: 1px solid rgba(255,255,255,0.3); padding: 5px 12px; border-radius: 4px; background: rgba(0,0,0,0.3); transition: 0.2s; }
+        .back-btn:hover { background: var(--accent); border-color: var(--accent); }
+        .score-box { font-weight: 700; text-shadow: 0 0 10px var(--accent); }
+        .btn-icon { background: rgba(0,0,0,0.3); border: 1px solid rgba(255,255,255,0.3); color: white; width: 32px; height: 32px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; font-weight: bold; }
+        .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; text-align: center; padding: 20px; }
+        .hidden { display: none !important; }
+        h1 { margin: 0 0 10px; color: var(--accent); font-size: 2.5rem; text-shadow: 0 0 15px var(--accent); }
+        p { max-width: 400px; line-height: 1.6; margin-bottom: 20px; color: #cbd5e1; }
+        .play-btn { background: var(--accent); border: none; color: white; padding: 15px 40px; font-size: 1.2rem; font-family: inherit; font-weight: bold; cursor: pointer; border-radius: 50px; box-shadow: 0 0 20px rgba(245, 158, 11, 0.4); transition: transform 0.2s; }
+        .play-btn:hover { transform: scale(1.05); }
+        .controls-hint { margin-top: 30px; font-size: 0.8rem; color: #64748b; }
+        #about-overlay { z-index: 110; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div class="hud">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="score-box">SCORE: <span id="score">0</span> | BEST: <span id="best">0</span></div>
+            <button class="btn-icon" onclick="toggleAbout()">?</button>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-overlay" class="overlay">
+            <h1>KINETIC SWING</h1>
+            <p>Latch onto anchors to swing upward. Build momentum and release at the peak to soar through rings and outrun the rising void.</p>
+            <button class="play-btn" onclick="startGame()">START SURGE</button>
+            <div class="controls-hint">HOLD to Grapple • RELEASE to Launch</div>
+        </div>
+
+        <div id="game-over-overlay" class="overlay hidden">
+            <h1 id="over-title">CRASHED</h1>
+            <p>The void has consumed you. Reach higher next time!</p>
+            <div style="font-size: 1.5rem; margin-bottom: 20px;">Final Score: <span id="final-score" style="color:var(--accent)">0</span></div>
+            <button class="play-btn" onclick="startGame()">TRY AGAIN</button>
+        </div>
+
+        <div id="about-overlay" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>1. Tap/Click and HOLD to tether to the nearest anchor above you.<br>2. While tethered, physics will pull you in a pendulum swing.<br>3. RELEASE to launch yourself using your momentum.<br>4. Passing through RINGS gives score boosts.<br>5. Don't fall into the rising red wall!</p>
+            <button class="play-btn" onclick="toggleAbout()">GOT IT</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const finalScoreEl = document.getElementById('final-score');
+        
+        const SLUG = 'kinetic-swing-surge';
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+        bestEl.innerText = best;
+
+        let gameState = 'START';
+        let player, anchors, rings, particles, worldY, voidY, lastAnchorY;
+        let isHolding = false;
+        let cameraY = 0;
+        const GRAVITY = 0.25;
+        const RISING_VOID_SPEED = 1.2;
+
+        function initGame() {
+            player = {
+                x: canvas.width / 2,
+                y: canvas.height - 150,
+                vx: 0,
+                vy: 0,
+                radius: 12,
+                tetheredTo: null,
+                tetherDist: 0,
+                angle: 0,
+                angleV: 0
+            };
+            anchors = [];
+            rings = [];
+            particles = [];
+            worldY = 0;
+            voidY = canvas.height + 200;
+            score = 0;
+            scoreEl.innerText = '0';
+            lastAnchorY = canvas.height - 100;
+
+            // Initial anchors
+            for(let i=0; i<10; i++) spawnAnchor();
+        }
+
+        function spawnAnchor() {
+            const spacing = 180 + Math.random() * 80;
+            lastAnchorY -= spacing;
+            anchors.push({
+                x: 50 + Math.random() * (canvas.width - 100),
+                y: lastAnchorY,
+                active: true
+            });
+            if (Math.random() > 0.6) {
+                rings.push({
+                    x: Math.random() * canvas.width,
+                    y: lastAnchorY + 60 + Math.random() * 40,
+                    radius: 35,
+                    collected: false
+                });
+            }
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            if (gameState === 'START') initGame();
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        function inputStart(e) {
+            if (gameState !== 'PLAY') return;
+            isHolding = true;
+            
+            // Find closest anchor above
+            let closest = null;
+            let minDist = Infinity;
+            anchors.forEach(a => {
+                const dx = a.x - player.x;
+                const dy = a.y - player.y;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                if (dy < 0 && dist < 400 && dist < minDist) {
+                    minDist = dist;
+                    closest = a;
+                }
+            });
+
+            if (closest) {
+                player.tetheredTo = closest;
+                player.tetherDist = minDist;
+                player.angle = Math.atan2(player.y - closest.y, player.x - closest.x);
+                // Convert linear velocity to angular
+                const speed = Math.sqrt(player.vx * player.vx + player.vy * player.vy);
+                player.angleV = (player.vx > 0 ? 1 : -1) * speed / player.tetherDist;
+                createParticles(player.x, player.y, '#fff', 5);
+            }
+        }
+
+        function inputEnd() {
+            isHolding = false;
+            if (player.tetheredTo) {
+                // Release: calculate tangential velocity
+                const speed = player.angleV * player.tetherDist;
+                player.vx = -Math.sin(player.angle) * speed;
+                player.vy = Math.cos(player.angle) * speed;
+                player.tetheredTo = null;
+            }
+        }
+
+        window.addEventListener('mousedown', inputStart);
+        window.addEventListener('touchstart', (e) => { e.preventDefault(); inputStart(); }, {passive:false});
+        window.addEventListener('mouseup', inputEnd);
+        window.addEventListener('touchend', inputEnd);
+        window.addEventListener('keydown', (e) => { if(e.code === 'Space' && !isHolding) inputStart(); });
+        window.addEventListener('keyup', (e) => { if(e.code === 'Space') inputEnd(); });
+
+        function createParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    life: 1.0,
+                    color
+                });
+            }
+        }
+
+        function update() {
+            if (gameState !== 'PLAY') return;
+
+            if (player.tetheredTo) {
+                // Pendulum physics
+                const anchor = player.tetheredTo;
+                const gravityForce = 0.4 * Math.sin(player.angle);
+                player.angleV -= gravityForce / player.tetherDist;
+                player.angleV *= 0.995; // Drag
+                player.angle += player.angleV;
+                player.x = anchor.x + Math.cos(player.angle) * player.tetherDist;
+                player.y = anchor.y + Math.sin(player.angle) * player.tetherDist;
+                player.vx = 0;
+                player.vy = 0;
+            } else {
+                // Free fall physics
+                player.vy += GRAVITY;
+                player.x += player.vx;
+                player.y += player.vy;
+                player.vx *= 0.99;
+                
+                // Screen wrap
+                if (player.x < 0) player.x = canvas.width;
+                if (player.x > canvas.width) player.x = 0;
+            }
+
+            // Rising void
+            voidY -= RISING_VOID_SPEED + (score * 0.01);
+            if (player.y > voidY) gameOver();
+
+            // Camera following
+            const targetCam = player.y - canvas.height * 0.6;
+            cameraY += (targetCam - cameraY) * 0.1;
+
+            // Scoring and spawning
+            const currentHeightScore = Math.floor(Math.abs(player.y - (canvas.height - 150)) / 10);
+            if (currentHeightScore > score) {
+                score = currentHeightScore;
+                scoreEl.innerText = score;
+            }
+
+            if (player.y < lastAnchorY + canvas.height) {
+                spawnAnchor();
+            }
+
+            // Check rings
+            rings.forEach(r => {
+                if (!r.collected) {
+                    const dx = r.x - player.x;
+                    const dy = r.y - player.y;
+                    if (Math.sqrt(dx*dx + dy*dy) < r.radius + player.radius) {
+                        r.collected = true;
+                        score += 50;
+                        createParticles(r.x, r.y, '#F59E0B', 15);
+                    }
+                }
+            });
+
+            // Clean up off-screen
+            anchors = anchors.filter(a => a.y > cameraY - 200);
+            rings = rings.filter(r => r.y > cameraY - 200);
+            particles.forEach(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+            });
+            particles = particles.filter(p => p.life > 0);
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            ctx.save();
+            ctx.translate(0, -cameraY);
+
+            // Draw Void
+            ctx.fillStyle = 'rgba(220, 38, 38, 0.4)';
+            ctx.fillRect(0, voidY, canvas.width, canvas.height * 2);
+            ctx.strokeStyle = '#ef4444';
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.moveTo(0, voidY);
+            ctx.lineTo(canvas.width, voidY);
+            ctx.stroke();
+
+            // Draw Rings
+            rings.forEach(r => {
+                if (r.collected) return;
+                ctx.beginPath();
+                ctx.arc(r.x, r.y, r.radius, 0, Math.PI * 2);
+                ctx.strokeStyle = '#F59E0B';
+                ctx.setLineDash([5, 5]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            });
+
+            // Draw Tether
+            if (player.tetheredTo) {
+                ctx.beginPath();
+                ctx.moveTo(player.x, player.y);
+                ctx.lineTo(player.tetheredTo.x, player.tetheredTo.y);
+                ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            }
+
+            // Draw Anchors
+            anchors.forEach(a => {
+                ctx.beginPath();
+                ctx.arc(a.x, a.y, 6, 0, Math.PI * 2);
+                ctx.fillStyle = '#64748b';
+                ctx.fill();
+                ctx.strokeStyle = '#94a3b8';
+                ctx.stroke();
+                
+                // Visual feedback if reachable
+                if (!player.tetheredTo && a.y < player.y && Math.hypot(a.x-player.x, a.y-player.y) < 400) {
+                    ctx.beginPath();
+                    ctx.arc(a.x, a.y, 12, 0, Math.PI * 2);
+                    ctx.strokeStyle = 'rgba(245, 158, 11, 0.3)';
+                    ctx.stroke();
+                }
+            });
+
+            // Draw Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 3, 3);
+            });
+            ctx.globalAlpha = 1;
+
+            // Draw Player
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#fff';
+            ctx.fill();
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = varColor('--accent');
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            ctx.restore();
+        }
+
+        function varColor(name) { return getComputedStyle(document.documentElement).getPropertyValue(name); }
+
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        function startGame() {
+            initGame();
+            gameState = 'PLAY';
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('game-over-overlay').classList.add('hidden');
+        }
+
+        function gameOver() {
+            gameState = 'OVER';
+            if (score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_' + SLUG, best);
+                bestEl.innerText = best;
+            }
+            finalScoreEl.innerText = score;
+            document.getElementById('game-over-overlay').classList.remove('hidden');
+        }
+
+        function toggleAbout() {
+            const overlay = document.getElementById('about-overlay');
+            overlay.classList.toggle('hidden');
+        }
+
+        loop();
+    </script>
+</body>
+</html>
