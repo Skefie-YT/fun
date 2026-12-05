@@ -1894,5 +1894,13 @@
     "category": "Physics",
     "accent": "#EF4444",
     "addedAt": "2026-12-05T06:58:46Z"
+  },
+  {
+    "slug": "solar-spire",
+    "title": "Solar Spire",
+    "description": "Aim your solar cannon and build orbital pylons to defend the spire against relentless waves of void invaders.",
+    "category": "Action",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-05T08:18:45Z"
   }
 ]
