@@ -1,0 +1,546 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Solar Sigil Duel</title>
+<style>
+  :root {
+    --bg: #090d16;
+    --surface: #111827;
+    --surface-2: #1f2937;
+    --accent: #F59E0B;
+    --accent-glow: rgba(245, 158, 11, 0.45);
+    --cyan: #38BDF8;
+    --danger: #EF4444;
+    --success: #10B981;
+    --text: #F9FAFB;
+    --muted: #9CA3AF;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100dvh; overflow: hidden;
+    background: radial-gradient(circle at 50% 45%, #171e2e 0%, var(--bg) 75%);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  /* Top Bar */
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; background: rgba(17, 24, 39, 0.85);
+    border-bottom: 1px solid rgba(255,255,255,0.08);
+    backdrop-filter: blur(8px); z-index: 20; flex-shrink: 0;
+  }
+  .back-btn {
+    text-decoration: none; color: var(--text); font-weight: 600; font-size: 0.85rem;
+    padding: 6px 12px; border-radius: 8px; background: var(--surface-2);
+    border: 1px solid rgba(255,255,255,0.1); transition: 0.15s;
+  }
+  .back-btn:hover { background: #374151; border-color: var(--accent); }
+  .hud-stats {
+    display: flex; gap: 14px; align-items: center; font-size: 0.85rem;
+  }
+  .stat-box { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+  .stat-label { font-size: 0.65rem; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .stat-val { font-weight: 700; font-size: 1rem; color: var(--accent); font-variant-numeric: tabular-nums; }
+  .stat-val.best { color: var(--cyan); }
+  .top-actions { display: flex; gap: 8px; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 8px; border: 1px solid rgba(255,255,255,0.12);
+    background: var(--surface-2); color: var(--text); font-weight: 700; font-size: 0.95rem;
+    cursor: pointer; display: flex; align-items: center; justify-content: center; transition: 0.15s;
+  }
+  .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  /* Main Stage */
+  .stage {
+    flex: 1; position: relative; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 12px; overflow: hidden;
+  }
+  .status-banner {
+    display: flex; flex-direction: column; align-items: center; gap: 6px;
+    margin-bottom: 10px; z-index: 5; width: 100%; max-width: 380px;
+  }
+  .phase-pill {
+    padding: 5px 14px; border-radius: 999px; font-size: 0.8rem; font-weight: 700;
+    letter-spacing: 0.08em; text-transform: uppercase;
+    background: rgba(245, 158, 11, 0.15); color: var(--accent);
+    border: 1px solid rgba(245, 158, 11, 0.35); transition: 0.2s;
+  }
+  .phase-pill.ai { background: rgba(56, 189, 248, 0.15); color: var(--cyan); border-color: rgba(56, 189, 248, 0.35); }
+  .phase-pill.danger { background: rgba(239, 68, 68, 0.2); color: #FCA5A5; border-color: var(--danger); }
+
+  .bars-row {
+    display: flex; align-items: center; justify-content: space-between; width: 100%; gap: 12px;
+  }
+  .timer-wrap {
+    flex: 1; height: 8px; background: rgba(255,255,255,0.08); border-radius: 999px; overflow: hidden;
+  }
+  .timer-fill {
+    height: 100%; width: 100%; background: linear-gradient(90deg, var(--accent), #FBBF24);
+    border-radius: 999px; transition: width 0.05s linear;
+  }
+  .shields {
+    display: flex; gap: 5px; align-items: center;
+  }
+  .shield-pip {
+    width: 12px; height: 12px; border-radius: 3px; background: var(--cyan);
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.6); transition: 0.2s;
+  }
+  .shield-pip.lost { background: rgba(255,255,255,0.12); box-shadow: none; transform: scale(0.8); }
+
+  /* Hex Dial */
+  .dial-container {
+    position: relative; width: min(76vw, 340px); height: min(76vw, 340px);
+    display: flex; align-items: center; justify-content: center;
+  }
+  canvas#fxCanvas {
+    position: absolute; inset: -30px; width: calc(100% + 60px); height: calc(100% + 60px);
+    pointer-events: none; z-index: 10;
+  }
+  .core-hub {
+    position: relative; width: 96px; height: 96px; border-radius: 50%;
+    background: radial-gradient(circle, #1e293b 0%, #0f172a 100%);
+    border: 2px solid rgba(245, 158, 11, 0.4);
+    box-shadow: 0 0 25px rgba(245, 158, 11, 0.18), inset 0 0 15px rgba(0,0,0,0.6);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    z-index: 4; transition: transform 0.12s;
+  }
+  .core-round { font-size: 0.65rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; }
+  .core-num { font-size: 1.5rem; font-weight: 800; color: var(--text); line-height: 1.1; }
+  .core-combo { font-size: 0.7rem; font-weight: 700; color: var(--accent); min-height: 14px; }
+
+  .sigil-node {
+    position: absolute; width: 74px; height: 74px; border-radius: 50%;
+    background: var(--surface); border: 2px solid rgba(255,255,255,0.14);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    cursor: pointer; z-index: 5; transition: transform 0.1s, border-color 0.12s, box-shadow 0.12s, background 0.12s;
+    box-shadow: 0 6px 16px rgba(0,0,0,0.45);
+  }
+  .sigil-node:active { transform: scale(0.92); }
+  .sigil-node svg { width: 30px; height: 30px; stroke: var(--muted); fill: none; stroke-width: 2.2; transition: 0.12s; }
+  .sigil-key {
+    position: absolute; bottom: 5px; font-size: 0.6rem; font-weight: 700; color: rgba(255,255,255,0.35);
+  }
+  .sigil-node.active {
+    transform: scale(1.1);
+    border-color: var(--node-color, var(--accent));
+    background: rgba(245, 158, 11, 0.18);
+    box-shadow: 0 0 28px var(--node-color, var(--accent-glow)), inset 0 0 14px var(--node-color, var(--accent-glow));
+  }
+  .sigil-node.active svg { stroke: #fff; filter: drop-shadow(0 0 6px var(--node-color, var(--accent))); }
+  .sigil-node.error {
+    border-color: var(--danger); background: rgba(239, 68, 68, 0.25);
+    box-shadow: 0 0 24px rgba(239, 68, 68, 0.7);
+  }
+
+  .controls-hint {
+    margin-top: 14px; font-size: 0.75rem; color: var(--muted); text-align: center;
+  }
+
+  /* Overlays */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(9, 13, 22, 0.86);
+    backdrop-filter: blur(8px); z-index: 30;
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .modal {
+    width: 100%; max-width: 380px; background: var(--surface);
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 18px;
+    padding: 24px; text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+  }
+  .modal h1 { font-size: 1.6rem; margin-bottom: 8px; color: var(--accent); }
+  .modal h2 { font-size: 1.35rem; margin-bottom: 10px; color: var(--text); }
+  .modal p { font-size: 0.92rem; color: var(--muted); line-height: 1.5; margin-bottom: 18px; }
+  .modal-stats {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;
+    background: rgba(0,0,0,0.25); padding: 12px; border-radius: 12px;
+  }
+  .btn-primary {
+    width: 100%; padding: 13px; border-radius: 12px; border: none;
+    background: linear-gradient(135deg, var(--accent), #D97706);
+    color: #090d16; font-weight: 800; font-size: 1rem; cursor: pointer;
+    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.35); transition: transform 0.12s;
+  }
+  .btn-primary:hover { transform: translateY(-1px); }
+  .btn-primary:active { transform: scale(0.98); }
+  .rules-list { text-align: left; font-size: 0.86rem; color: var(--muted); margin-bottom: 18px; line-height: 1.55; }
+  .rules-list li { margin-bottom: 6px; margin-left: 16px; }
+  @keyframes shake {
+    0%, 100% { transform: translate(0, 0); }
+    25% { transform: translate(-6px, 4px); }
+    50% { transform: translate(6px, -4px); }
+    75% { transform: translate(-4px, -3px); }
+  }
+  .shake { animation: shake 0.25s ease-in-out; }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="../../" class="back-btn">Back</a>
+    <div class="hud-stats">
+      <div class="stat-box">
+        <span class="stat-label">Score</span>
+        <span class="stat-val" id="scoreVal">0</span>
+      </div>
+      <div class="stat-box">
+        <span class="stat-label">Best</span>
+        <span class="stat-val best" id="bestVal">0</span>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="muteBtn" title="Toggle Sound">🔊</button>
+      <button class="icon-btn" id="helpBtn" title="How to Play">?</button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="status-banner">
+      <div class="phase-pill ai" id="phasePill">Standby</div>
+      <div class="bars-row">
+        <div class="timer-wrap"><div class="timer-fill" id="timerFill"></div></div>
+        <div class="shields" id="shields">
+          <div class="shield-pip"></div>
+          <div class="shield-pip"></div>
+          <div class="shield-pip"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="dial-container" id="dial">
+      <canvas id="fxCanvas"></canvas>
+      <div class="core-hub" id="coreHub">
+        <span class="core-round">Round</span>
+        <span class="core-num" id="roundVal">1</span>
+        <span class="core-combo" id="comboVal"></span>
+      </div>
+    </div>
+
+    <div class="controls-hint">Tap sigils or press keys 1–6 to strike back</div>
+  </main>
+
+  <!-- Start Overlay -->
+  <div class="overlay" id="startOverlay">
+    <div class="modal">
+      <h1>Solar Sigil Duel</h1>
+      <p>Outsmart the Solar AI in a high-speed memory duel. Watch the glowing sigil sequence, then repeat it before the timer runs out!</p>
+      <button class="btn-primary" id="startBtn">Start Duel</button>
+    </div>
+  </div>
+
+  <!-- Help Overlay -->
+  <div class="overlay hidden" id="helpOverlay">
+    <div class="modal">
+      <h2>How to Play</h2>
+      <ul class="rules-list">
+        <li><strong>Watch Phase:</strong> The AI illuminates a sequence of sigils on the hexagonal dial.</li>
+        <li><strong>Strike Phase:</strong> Repeat the exact sequence by tapping sigils or pressing keys <strong>1–6</strong>.</li>
+        <li><strong>Timer &amp; Shields:</strong> Complete the sequence before the amber timer drains. Mistakes cost 1 Shield (3 total).</li>
+        <li><strong>Combos:</strong> Fast, accurate streaks build your multiplier for massive scores!</li>
+      </ul>
+      <button class="btn-primary" id="closeHelpBtn">Got It</button>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div class="overlay hidden" id="gameOverOverlay">
+    <div class="modal">
+      <h2>Duel Ended</h2>
+      <p id="gameOverMsg">Your shields were depleted by the Solar AI.</p>
+      <div class="modal-stats">
+        <div class="stat-box">
+          <span class="stat-label">Final Score</span>
+          <span class="stat-val" id="finalScore">0</span>
+        </div>
+        <div class="stat-box">
+          <span class="stat-label">Best Score</span>
+          <span class="stat-val best" id="finalBest">0</span>
+        </div>
+      </div>
+      <button class="btn-primary" id="retryBtn">Play Again</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const SLUG = 'solar-sigil-duel';
+  const STORAGE_KEY = 'fun_arcade_highscore_' + SLUG;
+
+  const SIGILS = [
+    { id: 0, key: '1', color: '#F59E0B', freq: 329.63, path: 'M12 2L15 9L22 9L16.5 13.5L18.5 21L12 16.5L5.5 21L7.5 13.5L2 9L9 9Z' },
+    { id: 1, key: '2', color: '#38BDF8', freq: 392.00, path: 'M12 3L21 12L12 21L3 12Z' },
+    { id: 2, key: '3', color: '#10B981', freq: 440.00, path: 'M12 3L20 19H4Z' },
+    { id: 3, key: '4', color: '#A855F7', freq: 523.25, path: 'M12 2a10 10 0 1 0 0 20a10 10 0 1 0 0-20zm0 5v10m-5-5h10' },
+    { id: 4, key: '5', color: '#EC4899', freq: 587.33, path: 'M5 5L19 19M19 5L5 19M12 2v4M12 18v4' },
+    { id: 5, key: '6', color: '#F97316', freq: 659.25, path: 'M12 2L20 7V17L12 22L4 17V7Z' }
+  ];
+
+  // DOM Elements
+  const dial = document.getElementById('dial');
+  const fxCanvas = document.getElementById('fxCanvas');
+  const ctx = fxCanvas.getContext('2d');
+  const scoreVal = document.getElementById('scoreVal');
+  const bestVal = document.getElementById('bestVal');
+  const roundVal = document.getElementById('roundVal');
+  const comboVal = document.getElementById('comboVal');
+  const phasePill = document.getElementById('phasePill');
+  const timerFill = document.getElementById('timerFill');
+  const shieldsEl = document.getElementById('shields');
+  const coreHub = document.getElementById('coreHub');
+  const stage = document.getElementById('stage');
+
+  const startOverlay = document.getElementById('startOverlay');
+  const helpOverlay = document.getElementById('helpOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const finalScore = document.getElementById('finalScore');
+  const finalBest = document.getElementById('finalBest');
+  const gameOverMsg = document.getElementById('gameOverMsg');
+  const muteBtn = document.getElementById('muteBtn');
+
+  // Audio
+  let audioCtx = null;
+  let muted = false;
+  function initAudio() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function playTone(freq, duration = 0.18, type = 'sine', vol = 0.16) {
+    if (muted || !audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + duration);
+  }
+
+  // Particles
+  let particles = [];
+  function resizeCanvas() {
+    fxCanvas.width = fxCanvas.offsetWidth;
+    fxCanvas.height = fxCanvas.offsetHeight;
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function spawnParticles(nodeEl, color, count = 12) {
+    const rect = nodeEl.getBoundingClientRect();
+    const cRect = fxCanvas.getBoundingClientRect();
+    const x = rect.left - cRect.left + rect.width / 2;
+    const y = rect.top - cRect.top + rect.height / 2;
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const speed = 1.8 + Math.random() * 3.2;
+      particles.push({ x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed, life: 1, color });
+    }
+  }
+
+  function updateParticles() {
+    ctx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.life -= 0.035;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, 3.5 * p.life, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(updateParticles);
+  }
+  updateParticles();
+
+  // Build Hex Nodes
+  const nodeEls = [];
+  SIGILS.forEach((s, idx) => {
+    const el = document.createElement('button');
+    el.className = 'sigil-node';
+    el.style.setProperty('--node-color', s.color);
+    const angle = (idx * 60 - 90) * (Math.PI / 180);
+    const radius = 112;
+    el.style.left = `calc(50% + ${Math.cos(angle) * radius}px - 37px)`;
+    el.style.top = `calc(50% + ${Math.sin(angle) * radius}px - 37px)`;
+    el.innerHTML = `<svg viewBox="0 0 24 24"><path d="${s.path}"/></svg><span class="sigil-key">${s.key}</span>`;
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); handlePlayerTap(idx); });
+    dial.appendChild(el);
+    nodeEls.push(el);
+  });
+
+  // Game State
+  let score = 0;
+  let best = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10);
+  let round = 1;
+  let shields = 3;
+  let combo = 0;
+  let sequence = [];
+  let playerIdx = 0;
+  let state = 'IDLE'; // IDLE, AI_PLAYING, PLAYER_TURN, GAME_OVER
+  let timeLeft = 0;
+  let maxTime = 1;
+  let lastTick = 0;
+  let timerRaf = null;
+
+  bestVal.textContent = best;
+
+  function updateHUD() {
+    scoreVal.textContent = score;
+    if (score > best) {
+      best = score;
+      bestVal.textContent = best;
+      localStorage.setItem(STORAGE_KEY, best);
+    }
+    roundVal.textContent = round;
+    comboVal.textContent = combo > 1 ? `${combo}x COMBO` : '';
+    const pips = shieldsEl.children;
+    for (let i = 0; i < 3; i++) {
+      pips[i].classList.toggle('lost', i >= shields);
+    }
+  }
+
+  function flashNode(idx, duration = 320, isError = false) {
+    const el = nodeEls[idx];
+    const s = SIGILS[idx];
+    el.classList.add(isError ? 'error' : 'active');
+    if (!isError) {
+      playTone(s.freq, duration / 1000, 'triangle', 0.18);
+      spawnParticles(el, s.color, 10);
+    } else {
+      playTone(130, 0.28, 'sawtooth', 0.2);
+    }
+    setTimeout(() => el.classList.remove('active', 'error'), duration);
+  }
+
+  function startGame() {
+    initAudio();
+    score = 0; round = 1; shields = 3; combo = 0; sequence = [];
+    startOverlay.classList.add('hidden');
+    gameOverOverlay.classList.add('hidden');
+    updateHUD();
+    nextRound();
+  }
+
+  function nextRound() {
+    state = 'AI_PLAYING';
+    playerIdx = 0;
+    phasePill.textContent = 'AI Transmitting...';
+    phasePill.className = 'phase-pill ai';
+    timerFill.style.width = '100%';
+
+    const seqLen = Math.min(3 + Math.floor((round - 1) * 0.8), 11);
+    sequence = [];
+    for (let i = 0; i < seqLen; i++) {
+      sequence.push(Math.floor(Math.random() * 6));
+    }
+
+    const stepMs = Math.max(260, 560 - round * 24);
+    let i = 0;
+    const playNext = () => {
+      if (state !== 'AI_PLAYING') return;
+      if (i < sequence.length) {
+        flashNode(sequence[i], stepMs * 0.72);
+        i++;
+        setTimeout(playNext, stepMs);
+      } else {
+        beginPlayerTurn();
+      }
+    };
+    setTimeout(playNext, 450);
+  }
+
+  function beginPlayerTurn() {
+    state = 'PLAYER_TURN';
+    phasePill.textContent = 'Your Strike!';
+    phasePill.className = 'phase-pill';
+    maxTime = Math.max(2800, 3200 + sequence.length * 750 - round * 120);
+    timeLeft = maxTime;
+    lastTick = performance.now();
+    if (timerRaf) cancelAnimationFrame(timerRaf);
+    timerRaf = requestAnimationFrame(tickTimer);
+  }
+
+  function tickTimer(now) {
+    if (state !== 'PLAYER_TURN') return;
+    const dt = now - lastTick;
+    lastTick = now;
+    timeLeft -= dt;
+    const pct = Math.max(0, (timeLeft / maxTime) * 100);
+    timerFill.style.width = pct + '%';
+    if (pct < 30) phasePill.className = 'phase-pill danger';
+
+    if (timeLeft <= 0) {
+      endGame('Time expired! The Solar AI overwhelmed your dial.');
+      return;
+    }
+    timerRaf = requestAnimationFrame(tickTimer);
+  }
+
+  function handlePlayerTap(idx) {
+    if (state !== 'PLAYER_TURN') return;
+    initAudio();
+    if (idx === sequence[playerIdx]) {
+      flashNode(idx, 200);
+      combo++;
+      score += 25 * Math.min(combo, 8);
+      timeLeft = Math.min(maxTime, timeLeft + 250);
+      playerIdx++;
+      updateHUD();
+
+      if (playerIdx >= sequence.length) {
+        state = 'AI_PLAYING';
+        cancelAnimationFrame(timerRaf);
+        score += 100 + Math.floor((timeLeft / maxTime) * 150);
+        round++;
+        coreHub.style.transform = 'scale(1.12)';
+        setTimeout(() => coreHub.style.transform = '', 150);
+        playTone(660, 0.12, 'sine', 0.14);
+        setTimeout(() => playTone(880, 0.2, 'sine', 0.16), 90);
+        updateHUD();
+        setTimeout(nextRound, 650);
+      }
+    } else {
+      flashNode(idx, 300, true);
+      combo = 0;
+      shields--;
+      stage.classList.add('shake');
+      setTimeout(() => stage.classList.remove('shake'), 260);
+      updateHUD();
+      if (shields <= 0) {
+        endGame('Your shields shattered against the Solar AI!');
+      }
+    }
+  }
+
+  function endGame(reason) {
+    state = 'GAME_OVER';
+    cancelAnimationFrame(timerRaf);
+    playTone(110, 0.4, 'sawtooth', 0.2);
+    gameOverMsg.textContent = reason;
+    finalScore.textContent = score;
+    finalBest.textContent = best;
+    gameOverOverlay.classList.remove('hidden');
+  }
+
+  // Keyboard support
+  window.addEventListener('keydown', (e) => {
+    const k = e.key;
+    if (k >= '1' && k <= '6') handlePlayerTap(parseInt(k, 10) - 1);
+    if (k === ' ' && state === 'IDLE') startGame();
+  });
+
+  // Buttons
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('retryBtn').addEventListener('click', startGame);
+  document.getElementById('helpBtn').addEventListener('click', () => helpOverlay.classList.remove('hidden'));
+  document.getElementById('closeHelpBtn').addEventListener('click', () => helpOverlay.classList.add('hidden'));
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+  });
+})();
+</script>
+</body>
+</html>

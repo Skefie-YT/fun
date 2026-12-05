@@ -1942,5 +1942,13 @@
     "category": "Reflex",
     "accent": "#EF4444",
     "addedAt": "2026-12-05T14:52:05Z"
+  },
+  {
+    "slug": "solar-sigil-duel",
+    "title": "Solar Sigil Duel",
+    "description": "Memorize the AI's glowing sigil sequence on the hexagonal dial and strike back before the solar timer runs out!",
+    "category": "Puzzle",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-05T15:39:16Z"
   }
 ]
