@@ -1854,5 +1854,13 @@
     "category": "Strategy",
     "accent": "#14B8A6",
     "addedAt": "2026-12-05T01:01:05Z"
+  },
+  {
+    "slug": "nebula-ignite-chain",
+    "title": "Nebula Ignite",
+    "description": "Tap nebula nodes to trigger expanding fusion waves. Match colors to create massive chain reactions and clear the grid!",
+    "category": "Puzzle",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-05T02:53:45Z"
   }
 ]
