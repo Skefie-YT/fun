@@ -1982,5 +1982,13 @@
     "category": "Physics",
     "accent": "#F59E0B",
     "addedAt": "2026-12-05T19:50:40Z"
+  },
+  {
+    "slug": "pixel-picket-defense",
+    "title": "Pixel Picket",
+    "description": "Tap to deploy temporary picket turrets and intercept swarming data-bugs before they corrupt your central mainframe!",
+    "category": "Action",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-05T20:44:41Z"
   }
 ]
