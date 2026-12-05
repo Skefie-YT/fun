@@ -1846,5 +1846,13 @@
     "category": "Physics",
     "accent": "#14B8A6",
     "addedAt": "2026-12-04T23:50:56Z"
+  },
+  {
+    "slug": "siphon-sentry",
+    "title": "Siphon Sentry",
+    "description": "Build and upgrade teal turrets on tactical pads while aiming your core cannon to blast waves of void drones.",
+    "category": "Strategy",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-05T01:01:05Z"
   }
 ]
