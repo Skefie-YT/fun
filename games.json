@@ -1934,5 +1934,13 @@
     "category": "Reflex",
     "accent": "#10B981",
     "addedAt": "2026-12-05T14:01:01Z"
+  },
+  {
+    "slug": "flux-rhythm-flick",
+    "title": "Flux Rhythm Flick",
+    "description": "Flick or press keys to shoot rhythmic pulses into the matching colored flux gates as the tempo accelerates!",
+    "category": "Reflex",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-05T14:52:05Z"
   }
 ]

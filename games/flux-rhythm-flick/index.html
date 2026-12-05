@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Flux Rhythm Flick</title>
+    <style>
+        :root {
+            --accent: #EF4444;
+            --bg: #0a0a0c;
+            --panel: rgba(255, 255, 255, 0.1);
+        }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: white;
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #game-container {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #1a1a2e 0%, #0a0a0c 100%);
+        }
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .hud > * { pointer-events: auto; }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            background: var(--panel);
+            padding: 8px 15px;
+            border-radius: 20px;
+            font-size: 14px;
+            backdrop-filter: blur(5px);
+        }
+        .score-box {
+            text-align: center;
+            font-weight: bold;
+            text-shadow: 0 0 10px var(--accent);
+        }
+        .btn-icon {
+            width: 35px;
+            height: 35px;
+            border-radius: 50%;
+            background: var(--panel);
+            border: none;
+            color: white;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            text-align: center;
+            z-index: 100;
+            transition: opacity 0.3s;
+        }
+        .overlay.hidden { opacity: 0; pointer-events: none; }
+        h1 { margin: 0 0 10px; color: var(--accent); text-transform: uppercase; letter-spacing: 2px; }
+        .play-btn {
+            background: var(--accent);
+            border: none;
+            color: white;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: bold;
+            margin-top: 20px;
+            box-shadow: 0 0 20px var(--accent);
+        }
+        .play-btn:hover { transform: scale(1.05); }
+        .help-content {
+            max-width: 300px;
+            font-size: 0.9rem;
+            line-height: 1.5;
+            color: #ccc;
+        }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            font-size: 12px;
+            color: rgba(255,255,255,0.4);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="score-box">
+            <div id="score-val">0</div>
+            <div id="best-val" style="font-size: 10px; opacity: 0.7;">BEST: 0</div>
+        </div>
+        <div style="display: flex; gap: 8px;">
+            <button class="btn-icon" id="mute-btn">🔊</button>
+            <button class="btn-icon" id="help-btn">?</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1>FLUX RHYTHM</h1>
+        <p>Sync the core with the incoming rhythmic pulses.</p>
+        <div class="help-content">
+            Shoot pulses into the matching colored lanes as the beat expands. Don't let the rhythm breach the center!
+        </div>
+        <button class="play-btn" onclick="startGame()">START BEAT</button>
+        <div class="controls-hint">L/R ARROWS or SWIPE SIDES to shoot</div>
+    </div>
+
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 style="color: #fff;">DESYNCED</h1>
+        <div id="final-score-display" style="font-size: 2rem; margin-bottom: 20px;">0</div>
+        <button class="play-btn" onclick="startGame()">RETRY</button>
+    </div>
+
+    <div id="help-screen" class="overlay hidden">
+        <h1>HOW TO PLAY</h1>
+        <ul style="text-align: left; font-size: 0.9rem; color: #ccc;">
+            <li>Wait for colored beat rings to approach the center.</li>
+            <li>Flick/Tap Left or Right side to fire a pulse.</li>
+            <li>Match the pulse color to the ring color.</li>
+            <li>The tempo increases as your combo grows!</li>
+        </ul>
+        <button class="play-btn" onclick="toggleHelp()">GOT IT</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const SLUG = 'flux-rhythm-flick';
+
+let score = 0;
+let bestScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+let active = false;
+let particles = [];
+let rings = [];
+let pulses = [];
+let frame = 0;
+let nextRingFrame = 0;
+let speedMultiplier = 1;
+let muted = false;
+
+// Audio Setup
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playTone(freq, type, dur) {
+    if (muted) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+}
+
+function resize() {
+    canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+    canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+    ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+}
+window.addEventListener('resize', resize);
+resize();
+
+document.getElementById('best-val').innerText = `BEST: ${bestScore}`;
+
+class Ring {
+    constructor() {
+        this.radius = Math.max(canvas.width, canvas.height) / (window.devicePixelRatio * 1.5);
+        this.side = Math.random() > 0.5 ? 1 : -1; // 1: Right, -1: Left
+        this.color = this.side === 1 ? '#EF4444' : '#3B82F6';
+        this.hit = false;
+    }
+    update() {
+        this.radius -= 2 * speedMultiplier;
+        return this.radius < 50;
+    }
+    draw() {
+        ctx.beginPath();
+        ctx.arc(canvas.width/(2*window.devicePixelRatio), canvas.height/(2*window.devicePixelRatio), this.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = this.color;
+        ctx.lineWidth = 4;
+        ctx.globalAlpha = Math.min(1, (this.radius - 50) / 200);
+        ctx.stroke();
+        ctx.globalAlpha = 1;
+    }
+}
+
+class Pulse {
+    constructor(side) {
+        this.radius = 20;
+        this.side = side;
+        this.color = this.side === 1 ? '#EF4444' : '#3B82F6';
+        this.dead = false;
+    }
+    update() {
+        this.radius += 8;
+        if (this.radius > canvas.width) this.dead = true;
+    }
+    draw() {
+        ctx.beginPath();
+        ctx.arc(canvas.width/(2*window.devicePixelRatio), canvas.height/(2*window.devicePixelRatio), this.radius, 0, Math.PI * 2);
+        ctx.strokeStyle = this.color;
+        ctx.setLineDash([10, 10]);
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+}
+
+function createExplosion(x, y, color) {
+    for (let i = 0; i < 15; i++) {
+        particles.push({
+            x, y,
+            vx: (Math.random() - 0.5) * 10,
+            vy: (Math.random() - 0.5) * 10,
+            life: 1.0,
+            color
+        });
+    }
+}
+
+function startGame() {
+    score = 0;
+    speedMultiplier = 1;
+    rings = [];
+    pulses = [];
+    particles = [];
+    active = true;
+    nextRingFrame = 30;
+    document.getElementById('score-val').innerText = '0';
+    document.getElementById('start-screen').classList.add('hidden');
+    document.getElementById('game-over-screen').classList.add('hidden');
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    requestAnimationFrame(gameLoop);
+}
+
+function gameOver() {
+    active = false;
+    playTone(100, 'sawtooth', 0.5);
+    if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem('fun_arcade_highscore_' + SLUG, bestScore);
+        document.getElementById('best-val').innerText = `BEST: ${bestScore}`;
+    }
+    document.getElementById('final-score-display').innerText = score;
+    document.getElementById('game-over-screen').classList.remove('hidden');
+}
+
+function shoot(side) {
+    if (!active) return;
+    pulses.push(new Pulse(side));
+    playTone(side === 1 ? 440 : 330, 'square', 0.1);
+}
+
+// Controls
+window.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft') shoot(-1);
+    if (e.key === 'ArrowRight') shoot(1);
+});
+canvas.addEventListener('mousedown', (e) => {
+    const x = e.clientX;
+    shoot(x > window.innerWidth / 2 ? 1 : -1);
+});
+canvas.addEventListener('touchstart', (e) => {
+    const x = e.touches[0].clientX;
+    shoot(x > window.innerWidth / 2 ? 1 : -1);
+    e.preventDefault();
+}, {passive: false});
+
+function toggleHelp() {
+    document.getElementById('help-screen').classList.toggle('hidden');
+}
+
+document.getElementById('help-btn').onclick = toggleHelp;
+document.getElementById('mute-btn').onclick = () => {
+    muted = !muted;
+    document.getElementById('mute-btn').innerText = muted ? '🔇' : '🔊';
+};
+
+function gameLoop() {
+    if (!active) return;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const cx = canvas.width / (2 * window.devicePixelRatio);
+    const cy = canvas.height / (2 * window.devicePixelRatio);
+
+    // Spawn Rings
+    frame++;
+    if (frame >= nextRingFrame) {
+        rings.push(new Ring());
+        nextRingFrame = frame + Math.max(30, 80 - score * 0.5);
+        speedMultiplier = 1 + (score * 0.02);
+    }
+
+    // Update Pulses
+    for (let i = pulses.length - 1; i >= 0; i--) {
+        pulses[i].update();
+        if (pulses[i].dead) pulses.splice(i, 1);
+    }
+
+    // Update Rings
+    for (let i = rings.length - 1; i >= 0; i--) {
+        const ring = rings[i];
+        if (ring.update()) {
+            gameOver();
+            return;
+        }
+
+        // Collision check
+        for (let j = pulses.length - 1; j >= 0; j--) {
+            const pulse = pulses[j];
+            const dist = Math.abs(pulse.radius - ring.radius);
+            if (dist < 15 && pulse.side === ring.side) {
+                score++;
+                document.getElementById('score-val').innerText = score;
+                createExplosion(cx + (ring.side * ring.radius * 0.7), cy, ring.color);
+                playTone(600 + (score * 5), 'sine', 0.1);
+                rings.splice(i, 1);
+                pulses.splice(j, 1);
+                break;
+            }
+        }
+    }
+
+    // Draw things
+    // Core
+    ctx.beginPath();
+    ctx.arc(cx, cy, 30, 0, Math.PI * 2);
+    ctx.fillStyle = '#111';
+    ctx.fill();
+    ctx.strokeStyle = 'white';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // Target Zones
+    ctx.beginPath();
+    ctx.arc(cx, cy, 50, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.setLineDash([5, 5]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    rings.forEach(r => r.draw());
+    pulses.forEach(p => p.draw());
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.02;
+        if (p.life <= 0) {
+            particles.splice(i, 1);
+        } else {
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = p.life;
+            ctx.fillRect(p.x, p.y, 4, 4);
+        }
+    }
+    ctx.globalAlpha = 1;
+
+    requestAnimationFrame(gameLoop);
+}
+</script>
+</body>
+</html>
