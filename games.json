@@ -1870,5 +1870,13 @@
     "category": "Physics",
     "accent": "#E85D04",
     "addedAt": "2026-12-05T03:53:50Z"
+  },
+  {
+    "slug": "jade-detonator",
+    "title": "Jade Detonator",
+    "description": "Detonate tiles to trigger 4-way chain reactions, convert neighbors, and build massive combos before your moves run out.",
+    "category": "Puzzle",
+    "accent": "#10B981",
+    "addedAt": "2026-12-05T04:54:44Z"
   }
 ]
