@@ -1990,5 +1990,13 @@
     "category": "Action",
     "accent": "#EC4899",
     "addedAt": "2026-12-05T20:44:41Z"
+  },
+  {
+    "slug": "logic-gate-scramble",
+    "title": "Logic Gate Scramble",
+    "description": "Rotate logic tiles to bridge the energy gap and restore the system core before your power cells deplete!",
+    "category": "Puzzle",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-05T21:42:00Z"
   }
 ]
