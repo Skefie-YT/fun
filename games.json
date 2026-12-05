@@ -1902,5 +1902,13 @@
     "category": "Action",
     "accent": "#F59E0B",
     "addedAt": "2026-12-05T08:18:45Z"
+  },
+  {
+    "slug": "gilded-grapple",
+    "title": "Gilded Grapple",
+    "description": "Hold to latch onto overhead anchors, build pendulum momentum, and release to soar through solar rings while dodging void lasers.",
+    "category": "Physics",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-05T09:46:01Z"
   }
 ]
