@@ -2022,5 +2022,13 @@
     "category": "Puzzle",
     "accent": "#E85D04",
     "addedAt": "2026-12-06T00:50:02Z"
+  },
+  {
+    "slug": "magenta-bloom",
+    "title": "Magenta Bloom",
+    "description": "Tap glowing nodes to charge them; at max charge they burst in 4 directions, converting colors and triggering massive chain reactions!",
+    "category": "Puzzle",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-06T02:08:10Z"
   }
 ]
