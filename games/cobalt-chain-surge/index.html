@@ -1,0 +1,424 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cobalt Chain Surge</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Exo+2:wght@300;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #14B8A6;
+            --bg: #0f172a;
+            --panel: rgba(30, 41, 59, 0.9);
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Exo 2', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #ui-top {
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 1rem;
+            background: rgba(0,0,0,0.3);
+            border-bottom: 1px solid rgba(20, 184, 166, 0.3);
+            z-index: 100;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            padding: 6px 12px;
+            border: 1px solid var(--accent);
+            border-radius: 4px;
+            font-size: 0.9rem;
+            transition: all 0.2s;
+        }
+        .back-btn:hover { background: var(--accent); color: var(--bg); }
+        .stats {
+            text-align: center;
+            flex-grow: 1;
+        }
+        .stats div { font-family: 'Orbitron', sans-serif; font-size: 0.8rem; opacity: 0.8; }
+        .stats b { font-size: 1.2rem; color: var(--accent); }
+        .icon-btn {
+            background: none;
+            border: 1px solid rgba(255,255,255,0.2);
+            color: white;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            cursor: pointer;
+            margin-left: 5px;
+        }
+
+        #game-container {
+            flex-grow: 1;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 10px;
+        }
+        canvas {
+            max-width: 100%;
+            max-height: 100%;
+            background: #020617;
+            border-radius: 8px;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5), 0 0 15px rgba(20, 184, 166, 0.1);
+            touch-action: none;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+            padding: 2rem;
+            text-align: center;
+        }
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            color: var(--accent);
+            margin: 0 0 1rem 0;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        .btn-main {
+            background: var(--accent);
+            color: var(--bg);
+            border: none;
+            padding: 12px 30px;
+            font-family: 'Orbitron', sans-serif;
+            font-weight: bold;
+            font-size: 1.1rem;
+            border-radius: 30px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.1s, filter 0.2s;
+        }
+        .btn-main:active { transform: scale(0.95); }
+        .hidden { display: none !important; }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 0.8rem;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-top">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>SCORE: <b id="score-val">0</b></div>
+            <div>BEST: <span id="best-val">0</span></div>
+        </div>
+        <button class="icon-btn" id="mute-btn">🔊</button>
+        <button class="icon-btn" id="info-btn">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-overlay" class="overlay">
+            <h1>Cobalt Chain</h1>
+            <p>Click a tile to surge. If it matches 3+ connected neighbors of the same color, they explode and chain to others!</p>
+            <button class="btn-main" onclick="startGame()">INITIALIZE</button>
+            <div class="controls-hint">Mouse Click or Touch to Interact</div>
+        </div>
+
+        <div id="info-overlay" class="overlay hidden">
+            <h1>How to Play</h1>
+            <p>Match blocks of the same color. A larger chain yields massive score multipliers.</p>
+            <p>New rows push from the bottom. If the blocks reach the top, the system collapses.</p>
+            <button class="btn-main" onclick="toggleInfo()">GOT IT</button>
+        </div>
+
+        <div id="over-overlay" class="overlay hidden">
+            <h1>Grid Lock</h1>
+            <p>Final Score: <span id="final-score">0</span></p>
+            <button class="btn-main" onclick="startGame()">REBOOT</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'cobalt-chain-surge';
+        
+        const ROWS = 10;
+        const COLS = 8;
+        const TILE_SIZE = 45;
+        const COLORS = ['#14B8A6', '#8B5CF6', '#F43F5E', '#F59E0B', '#3B82F6'];
+        
+        let grid = [];
+        let score = 0;
+        let highscore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        let isGameOver = false;
+        let particles = [];
+        let muted = false;
+        let lastRowTime = 0;
+        let rowInterval = 8000;
+
+        document.getElementById('best-val').innerText = highscore;
+
+        function resize() {
+            const scale = Math.min((window.innerWidth - 40) / (COLS * TILE_SIZE), (window.innerHeight - 150) / (ROWS * TILE_SIZE));
+            canvas.width = COLS * TILE_SIZE;
+            canvas.height = ROWS * TILE_SIZE;
+            canvas.style.width = (canvas.width * scale) + 'px';
+            canvas.style.height = (canvas.height * scale) + 'px';
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function initGrid() {
+            grid = [];
+            for (let r = 0; r < ROWS; r++) {
+                grid[r] = [];
+                for (let c = 0; c < COLS; c++) {
+                    grid[r][c] = (r > ROWS - 5) ? Math.floor(Math.random() * COLORS.length) : -1;
+                }
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            isGameOver = false;
+            rowInterval = 8000;
+            lastRowTime = performance.now();
+            document.getElementById('score-val').innerText = "0";
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('over-overlay').classList.add('hidden');
+            initGrid();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function toggleInfo() {
+            document.getElementById('info-overlay').classList.toggle('hidden');
+        }
+
+        function spawnRow() {
+            // Shift up
+            for (let c = 0; c < COLS; c++) {
+                if (grid[0][c] !== -1) {
+                    gameOver();
+                    return;
+                }
+            }
+            for (let r = 0; r < ROWS - 1; r++) {
+                grid[r] = grid[r+1];
+            }
+            let newRow = [];
+            for (let c = 0; c < COLS; c++) {
+                newRow.push(Math.floor(Math.random() * COLORS.length));
+            }
+            grid[ROWS - 1] = newRow;
+            rowInterval = Math.max(3000, rowInterval * 0.98);
+        }
+
+        function findChain(r, c, color, visited) {
+            const key = `${r},${c}`;
+            if (r < 0 || r >= ROWS || c < 0 || c >= COLS || grid[r][c] !== color || visited.has(key)) {
+                return [];
+            }
+            visited.add(key);
+            let matches = [{r, c}];
+            matches = matches.concat(findChain(r + 1, c, color, visited));
+            matches = matches.concat(findChain(r - 1, c, color, visited));
+            matches = matches.concat(findChain(r, c + 1, color, visited));
+            matches = matches.concat(findChain(r, c - 1, color, visited));
+            return matches;
+        }
+
+        function handleInteraction(e) {
+            if (isGameOver) return;
+            const rect = canvas.getBoundingClientRect();
+            const scaleX = canvas.width / rect.width;
+            const scaleY = canvas.height / rect.height;
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            const x = (clientX - rect.left) * scaleX;
+            const y = (clientY - rect.top) * scaleY;
+            
+            const c = Math.floor(x / TILE_SIZE);
+            const r = Math.floor(y / TILE_SIZE);
+
+            if (grid[r] && grid[r][c] !== -1) {
+                const color = grid[r][c];
+                const chain = findChain(r, c, color, new Set());
+                if (chain.length >= 3) {
+                    processChain(chain);
+                    playSfx(200 + chain.length * 20, 'triangle');
+                } else {
+                    playSfx(100, 'square', 0.05);
+                }
+            }
+        }
+
+        function processChain(chain) {
+            chain.forEach(pos => {
+                for(let i=0; i<5; i++) {
+                    particles.push({
+                        x: pos.c * TILE_SIZE + TILE_SIZE/2,
+                        y: pos.r * TILE_SIZE + TILE_SIZE/2,
+                        vx: (Math.random() - 0.5) * 6,
+                        vy: (Math.random() - 0.5) * 6,
+                        life: 1.0,
+                        color: COLORS[grid[pos.r][pos.c]]
+                    });
+                }
+                grid[pos.r][pos.c] = -1;
+            });
+            score += chain.length * 10 * Math.max(1, chain.length - 2);
+            document.getElementById('score-val').innerText = score;
+            applyGravity();
+        }
+
+        function applyGravity() {
+            for (let c = 0; c < COLS; c++) {
+                let emptyRow = -1;
+                for (let r = ROWS - 1; r >= 0; r--) {
+                    if (grid[r][c] === -1 && emptyRow === -1) {
+                        emptyRow = r;
+                    } else if (grid[r][c] !== -1 && emptyRow !== -1) {
+                        grid[emptyRow][c] = grid[r][c];
+                        grid[r][c] = -1;
+                        emptyRow--;
+                    }
+                }
+            }
+        }
+
+        function gameOver() {
+            isGameOver = true;
+            if (score > highscore) {
+                highscore = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, highscore);
+                document.getElementById('best-val').innerText = highscore;
+            }
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('over-overlay').classList.remove('hidden');
+        }
+
+        function playSfx(freq, type, dur=0.1) {
+            if (muted) return;
+            const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + dur);
+        }
+
+        function update(now) {
+            if (now - lastRowTime > rowInterval) {
+                spawnRow();
+                lastRowTime = now;
+            }
+
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Grid Background
+            ctx.strokeStyle = 'rgba(20, 184, 166, 0.1)';
+            for(let i=0; i<=COLS; i++) {
+                ctx.beginPath(); ctx.moveTo(i*TILE_SIZE, 0); ctx.lineTo(i*TILE_SIZE, canvas.height); ctx.stroke();
+            }
+            for(let i=0; i<=ROWS; i++) {
+                ctx.beginPath(); ctx.moveTo(0, i*TILE_SIZE); ctx.lineTo(canvas.width, i*TILE_SIZE); ctx.stroke();
+            }
+
+            // Draw Blocks
+            for (let r = 0; r < ROWS; r++) {
+                for (let c = 0; c < COLS; c++) {
+                    const colorIdx = grid[r][c];
+                    if (colorIdx !== -1) {
+                        const x = c * TILE_SIZE + 4;
+                        const y = r * TILE_SIZE + 4;
+                        const size = TILE_SIZE - 8;
+                        
+                        ctx.fillStyle = COLORS[colorIdx];
+                        ctx.shadowBlur = 10;
+                        ctx.shadowColor = COLORS[colorIdx];
+                        ctx.beginPath();
+                        ctx.roundRect(x, y, size, size, 6);
+                        ctx.fill();
+                        ctx.shadowBlur = 0;
+                        
+                        // Accent shine
+                        ctx.fillStyle = 'rgba(255,255,255,0.2)';
+                        ctx.fillRect(x + 5, y + 5, size/2, 2);
+                    }
+                }
+            }
+
+            // Timer Bar
+            const timerRatio = 1 - ((performance.now() - lastRowTime) / rowInterval);
+            ctx.fillStyle = '#14B8A6';
+            ctx.fillRect(0, canvas.height - 4, canvas.width * timerRatio, 4);
+
+            // Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            });
+            ctx.globalAlpha = 1.0;
+        }
+
+        function gameLoop(now) {
+            if (isGameOver) return;
+            update(now);
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        canvas.addEventListener('mousedown', handleInteraction);
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleInteraction(e);
+        }, {passive: false});
+        
+        document.getElementById('mute-btn').addEventListener('click', () => {
+            muted = !muted;
+            document.getElementById('mute-btn').innerText = muted ? '🔇' : '🔊';
+        });
+
+        document.getElementById('info-btn').addEventListener('click', toggleInfo);
+
+    </script>
+</body>
+</html>

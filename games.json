@@ -2094,5 +2094,13 @@
     "category": "Action",
     "accent": "#EC4899",
     "addedAt": "2026-12-06T11:43:54Z"
+  },
+  {
+    "slug": "cobalt-chain-surge",
+    "title": "Cobalt Chain Surge",
+    "description": "Chain matching colors to trigger explosive surges and clear the grid before it stabilizes!",
+    "category": "Puzzle",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-06T12:50:09Z"
   }
 ]
