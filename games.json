@@ -2150,5 +2150,13 @@
     "category": "Arcade",
     "accent": "#F59E0B",
     "addedAt": "2026-12-06T18:40:18Z"
+  },
+  {
+    "slug": "pyre-pattern-duel",
+    "title": "Pyre Pattern Duel",
+    "description": "Memorize the AI's glowing forge pattern on the 7-node hex and strike it back before the duel fuse burns out!",
+    "category": "Puzzle",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-06T19:46:21Z"
   }
 ]
