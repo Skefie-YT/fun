@@ -1,0 +1,765 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Pulse Carousel — Fun Arcade</title>
+<style>
+  :root {
+    --bg: #090912;
+    --panel: rgba(18, 18, 34, 0.88);
+    --border: rgba(255, 255, 255, 0.1);
+    --accent: #EC4899;
+    --up: #22D3EE;
+    --right: #EC4899;
+    --down: #F59E0B;
+    --left: #A855F7;
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 45%, #16122b 0%, var(--bg) 75%);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+  .topbar {
+    height: 54px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(9, 9, 18, 0.85);
+    border-bottom: 1px solid var(--border);
+    z-index: 20;
+    flex-shrink: 0;
+  }
+  .back-btn {
+    text-decoration: none;
+    color: var(--text);
+    font-size: 14px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.08);
+    border: 1px solid var(--border);
+    transition: background 0.15s;
+  }
+  .back-btn:hover { background: rgba(255, 255, 255, 0.16); }
+  .hud {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .stat {
+    text-align: center;
+    line-height: 1.1;
+  }
+  .stat-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .stat-val {
+    font-size: 16px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+  }
+  .controls-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: rgba(255, 255, 255, 0.08);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+  .icon-btn:hover { background: rgba(255, 255, 255, 0.16); }
+
+  .stage {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+  .status-strip {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 16px;
+    padding: 6px 16px;
+    border-radius: 999px;
+    background: rgba(15, 15, 30, 0.72);
+    border: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    pointer-events: none;
+    z-index: 5;
+  }
+  .hearts {
+    display: flex;
+    gap: 5px;
+  }
+  .heart {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent);
+    transition: transform 0.2s, opacity 0.2s;
+  }
+  .heart.lost {
+    background: rgba(255, 255, 255, 0.15);
+    box-shadow: none;
+    transform: scale(0.75);
+  }
+  .combo-pill {
+    font-size: 13px;
+    font-weight: 800;
+    color: #FDE047;
+    letter-spacing: 0.04em;
+  }
+
+  .pad-hint {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    color: var(--muted);
+    background: rgba(9, 9, 18, 0.7);
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+
+  .overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(6, 6, 14, 0.84);
+    backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 30;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    width: 100%;
+    max-width: 390px;
+    background: var(--panel);
+    border: 1px solid rgba(236, 72, 153, 0.35);
+    border-radius: 20px;
+    padding: 26px 24px;
+    text-align: center;
+    box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6), 0 0 40px rgba(236, 72, 153, 0.15);
+  }
+  .badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: var(--accent);
+    background: rgba(236, 72, 153, 0.14);
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 10px;
+  }
+  h1 {
+    font-size: 28px;
+    font-weight: 900;
+    letter-spacing: -0.02em;
+    margin-bottom: 10px;
+  }
+  .desc {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--muted);
+    margin-bottom: 18px;
+  }
+  .legend {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-bottom: 20px;
+    text-align: left;
+  }
+  .legend-item {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    padding: 8px 10px;
+    border-radius: 10px;
+    border: 1px solid var(--border);
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 50%;
+    flex-shrink: 0;
+  }
+  .primary-btn {
+    width: 100%;
+    padding: 13px 20px;
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(135deg, #EC4899, #A855F7);
+    color: white;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(236, 72, 153, 0.4);
+    transition: transform 0.12s;
+  }
+  .primary-btn:active { transform: scale(0.97); }
+  .final-stats {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin: 16px 0 20px;
+  }
+  .final-box {
+    background: rgba(255, 255, 255, 0.05);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px;
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="../../" class="back-btn">Back</a>
+    <div class="hud">
+      <div class="stat">
+        <div class="stat-label">Score</div>
+        <div class="stat-val" id="scoreEl">0</div>
+      </div>
+      <div class="stat">
+        <div class="stat-label">Best</div>
+        <div class="stat-val" id="bestEl">0</div>
+      </div>
+    </div>
+    <div class="controls-top">
+      <button class="icon-btn" id="muteBtn" title="Toggle Sound">🔊</button>
+      <button class="icon-btn" id="helpBtn" title="How to Play">?</button>
+    </div>
+  </header>
+
+  <main class="stage">
+    <div class="status-strip">
+      <div class="hearts" id="heartsEl"></div>
+      <div class="combo-pill" id="comboEl">1x</div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+    <div class="pad-hint">Tap quadrants or press Arrow Keys / WASD on the beat</div>
+  </main>
+
+  <div class="overlay" id="startOverlay">
+    <div class="card">
+      <div class="badge">Rhythm Challenge</div>
+      <h1>Pulse Carousel</h1>
+      <p class="desc">Hit the matching direction the exact moment each glowing beat enters the central strike ring. Build combos to ignite Hyper Multiplier!</p>
+      <div class="legend">
+        <div class="legend-item"><span class="dot" style="background:#22D3EE"></span><span>Up / W</span></div>
+        <div class="legend-item"><span class="dot" style="background:#EC4899"></span><span>Right / D</span></div>
+        <div class="legend-item"><span class="dot" style="background:#F59E0B"></span><span>Down / S</span></div>
+        <div class="legend-item"><span class="dot" style="background:#A855F7"></span><span>Left / A</span></div>
+      </div>
+      <button class="primary-btn" id="startBtn">Start Groove</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="helpOverlay">
+    <div class="card">
+      <div class="badge">How to Play</div>
+      <h1>Pulse Carousel</h1>
+      <p class="desc">Beats travel from the outer rim toward the center ring in 4 directions. Press <b>Arrow Keys</b>, <b>WASD</b>, or <b>tap the matching quadrant</b> when the beat overlaps the ring.</p>
+      <p class="desc" style="margin-bottom:20px;"><b>Perfect</b> hits boost your combo multiplier up to <b>8x</b>. Missing a beat costs 1 energy core.</p>
+      <button class="primary-btn" id="closeHelpBtn">Got It</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="gameOverOverlay">
+    <div class="card">
+      <div class="badge">Track Complete</div>
+      <h1>Session Ended</h1>
+      <div class="final-stats">
+        <div class="final-box">
+          <div class="stat-label">Final Score</div>
+          <div class="stat-val" id="finalScoreEl">0</div>
+        </div>
+        <div class="final-box">
+          <div class="stat-label">Max Combo</div>
+          <div class="stat-val" id="finalComboEl">0</div>
+        </div>
+      </div>
+      <button class="primary-btn" id="retryBtn">Play Again</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const SLUG = 'pulse-carousel';
+  const STORAGE_KEY = 'fun_arcade_highscore_' + SLUG;
+  const DIRS = [
+    { name: 'UP', angle: -Math.PI / 2, color: '#22D3EE', freq: 523.25 },
+    { name: 'RIGHT', angle: 0, color: '#EC4899', freq: 659.25 },
+    { name: 'DOWN', angle: Math.PI / 2, color: '#F59E0B', freq: 392.00 },
+    { name: 'LEFT', angle: Math.PI, color: '#A855F7', freq: 440.00 }
+  ];
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('scoreEl');
+  const bestEl = document.getElementById('bestEl');
+  const comboEl = document.getElementById('comboEl');
+  const heartsEl = document.getElementById('heartsEl');
+  const startOverlay = document.getElementById('startOverlay');
+  const helpOverlay = document.getElementById('helpOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const finalScoreEl = document.getElementById('finalScoreEl');
+  const finalComboEl = document.getElementById('finalComboEl');
+  const muteBtn = document.getElementById('muteBtn');
+
+  let bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10);
+  bestEl.textContent = bestScore;
+
+  let audioCtx = null;
+  let muted = false;
+  let running = false;
+  let paused = false;
+  let score = 0;
+  let combo = 0;
+  let maxCombo = 0;
+  let lives = 5;
+  let bpm = 112;
+  let beatTimer = 0;
+  let beatCount = 0;
+  let shake = 0;
+  let corePulse = 0;
+  let lastTime = 0;
+
+  const notes = [];
+  const particles = [];
+  const floatTexts = [];
+  const padFlash = [0, 0, 0, 0];
+
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playTone(freq, type = 'sine', dur = 0.12, gainVal = 0.14) {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(gainVal, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + dur);
+  }
+
+  function playKick() {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.11);
+    gain.gain.setValueAtTime(0.22, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.12);
+  }
+
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const rect = canvas.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function renderHearts() {
+    heartsEl.innerHTML = '';
+    for (let i = 0; i < 5; i++) {
+      const d = document.createElement('div');
+      d.className = 'heart' + (i >= lives ? ' lost' : '');
+      heartsEl.appendChild(d);
+    }
+  }
+
+  function getMultiplier() {
+    if (combo >= 30) return 8;
+    if (combo >= 18) return 4;
+    if (combo >= 8) return 2;
+    return 1;
+  }
+
+  function updateHUD() {
+    scoreEl.textContent = score;
+    const mult = getMultiplier();
+    comboEl.textContent = combo > 0 ? `${combo} COMBO • ${mult}x` : '1x';
+    if (score > bestScore) {
+      bestScore = score;
+      bestEl.textContent = bestScore;
+      localStorage.setItem(STORAGE_KEY, String(bestScore));
+    }
+  }
+
+  function spawnParticles(x, y, color, count = 14) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 1.5 + Math.random() * 4.5;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 1,
+        color,
+        size: 2.5 + Math.random() * 3
+      });
+    }
+  }
+
+  function addFloatText(x, y, text, color) {
+    floatTexts.push({ x, y, text, color, life: 1 });
+  }
+
+  function resetGame() {
+    score = 0;
+    combo = 0;
+    maxCombo = 0;
+    lives = 5;
+    bpm = 112;
+    beatTimer = 0;
+    beatCount = 0;
+    shake = 0;
+    notes.length = 0;
+    particles.length = 0;
+    floatTexts.length = 0;
+    renderHearts();
+    updateHUD();
+  }
+
+  function startGame() {
+    initAudio();
+    resetGame();
+    startOverlay.classList.add('hidden');
+    gameOverOverlay.classList.add('hidden');
+    running = true;
+    paused = false;
+    lastTime = performance.now();
+    requestAnimationFrame(loop);
+  }
+
+  function endGame() {
+    running = false;
+    finalScoreEl.textContent = score;
+    finalComboEl.textContent = maxCombo;
+    gameOverOverlay.classList.remove('hidden');
+  }
+
+  function spawnBeat() {
+    beatCount++;
+    playKick();
+    corePulse = 1;
+    const dir = Math.floor(Math.random() * 4);
+    notes.push({
+      dir,
+      progress: 0,
+      hit: false
+    });
+    if (beatCount % 16 === 0 && bpm < 168) {
+      bpm += 4;
+    }
+  }
+
+  function triggerDir(dirIndex) {
+    if (!running || paused) return;
+    initAudio();
+    padFlash[dirIndex] = 1;
+
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    const cx = w / 2;
+    const cy = h / 2;
+    const maxR = Math.min(w, h) * 0.42;
+    const targetR = Math.min(w, h) * 0.13;
+    const targetProgress = 1 - targetR / maxR;
+
+    let bestNote = null;
+    let bestDist = Infinity;
+    for (const n of notes) {
+      if (n.hit || n.dir !== dirIndex) continue;
+      const d = Math.abs(n.progress - targetProgress);
+      if (d < bestDist) {
+        bestDist = d;
+        bestNote = n;
+      }
+    }
+
+    if (bestNote && bestDist < 0.16) {
+      bestNote.hit = true;
+      const isPerfect = bestDist < 0.065;
+      combo++;
+      if (combo > maxCombo) maxCombo = combo;
+      const mult = getMultiplier();
+      const pts = (isPerfect ? 100 : 50) * mult;
+      score += pts;
+      const dInfo = DIRS[dirIndex];
+      const hx = cx + Math.cos(dInfo.angle) * targetR;
+      const hy = cy + Math.sin(dInfo.angle) * targetR;
+      spawnParticles(hx, hy, dInfo.color, isPerfect ? 18 : 10);
+      addFloatText(hx, hy - 14, isPerfect ? `PERFECT +${pts}` : `GOOD +${pts}`, isPerfect ? '#FDE047' : dInfo.color);
+      playTone(dInfo.freq, isPerfect ? 'triangle' : 'sine', 0.14, 0.16);
+      updateHUD();
+    } else {
+      playTone(130, 'sawtooth', 0.08, 0.06);
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    const k = e.key.toLowerCase();
+    if (k === 'arrowup' || k === 'w') { e.preventDefault(); triggerDir(0); }
+    else if (k === 'arrowright' || k === 'd') { e.preventDefault(); triggerDir(1); }
+    else if (k === 'arrowdown' || k === 's') { e.preventDefault(); triggerDir(2); }
+    else if (k === 'arrowleft' || k === 'a') { e.preventDefault(); triggerDir(3); }
+  });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!running || paused) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left - rect.width / 2;
+    const y = e.clientY - rect.top - rect.height / 2;
+    if (Math.abs(x) > Math.abs(y)) {
+      triggerDir(x > 0 ? 1 : 3);
+    } else {
+      triggerDir(y > 0 ? 2 : 0);
+    }
+  });
+
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+  });
+
+  document.getElementById('helpBtn').addEventListener('click', () => {
+    paused = true;
+    helpOverlay.classList.remove('hidden');
+  });
+  document.getElementById('closeHelpBtn').addEventListener('click', () => {
+    helpOverlay.classList.add('hidden');
+    paused = false;
+    lastTime = performance.now();
+    if (running) requestAnimationFrame(loop);
+  });
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('retryBtn').addEventListener('click', startGame);
+
+  function loop(now) {
+    if (!running) return;
+    const dt = Math.min((now - lastTime) / 1000, 0.05);
+    lastTime = now;
+
+    if (!paused) {
+      update(dt);
+      draw();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  function update(dt) {
+    const beatInterval = 60 / bpm;
+    beatTimer += dt;
+    if (beatTimer >= beatInterval) {
+      beatTimer -= beatInterval;
+      spawnBeat();
+    }
+
+    const travelSpeed = 0.55 + (bpm - 112) * 0.004;
+    for (let i = notes.length - 1; i >= 0; i--) {
+      const n = notes[i];
+      n.progress += travelSpeed * dt;
+      if (n.hit) {
+        notes.splice(i, 1);
+      } else if (n.progress > 1.02) {
+        notes.splice(i, 1);
+        combo = 0;
+        lives--;
+        shake = 10;
+        renderHearts();
+        updateHUD();
+        playTone(95, 'sawtooth', 0.18, 0.15);
+        if (lives <= 0) {
+          endGame();
+          return;
+        }
+      }
+    }
+
+    for (let i = 0; i < 4; i++) padFlash[i] = Math.max(0, padFlash[i] - dt * 5);
+    corePulse = Math.max(0, corePulse - dt * 4);
+    shake = Math.max(0, shake - dt * 35);
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life -= dt * 2.4;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      const f = floatTexts[i];
+      f.y -= dt * 36;
+      f.life -= dt * 1.8;
+      if (f.life <= 0) floatTexts.splice(i, 1);
+    }
+  }
+
+  function draw() {
+    const w = canvas.clientWidth;
+    const h = canvas.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.save();
+    if (shake > 0) {
+      ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    }
+
+    const cx = w / 2;
+    const cy = h / 2;
+    const maxR = Math.min(w, h) * 0.42;
+    const targetR = Math.min(w, h) * 0.13;
+
+    // Outer rim
+    ctx.beginPath();
+    ctx.arc(cx, cy, maxR, 0, Math.PI * 2);
+    ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+
+    // 4 lanes & quadrant arcs
+    for (let i = 0; i < 4; i++) {
+      const d = DIRS[i];
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(d.angle) * targetR, cy + Math.sin(d.angle) * targetR);
+      ctx.lineTo(cx + Math.cos(d.angle) * maxR, cy + Math.sin(d.angle) * maxR);
+      ctx.strokeStyle = `rgba(255,255,255,${0.08 + padFlash[i] * 0.45})`;
+      ctx.lineWidth = 2 + padFlash[i] * 4;
+      ctx.stroke();
+
+      // Strike arc
+      ctx.beginPath();
+      ctx.arc(cx, cy, targetR, d.angle - Math.PI / 4 + 0.08, d.angle + Math.PI / 4 - 0.08);
+      ctx.strokeStyle = d.color;
+      ctx.globalAlpha = 0.45 + padFlash[i] * 0.55;
+      ctx.lineWidth = 6 + padFlash[i] * 5;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Center pulse core
+    ctx.beginPath();
+    ctx.arc(cx, cy, targetR * (0.42 + corePulse * 0.12), 0, Math.PI * 2);
+    ctx.fillStyle = getMultiplier() >= 4 ? '#FDE047' : '#EC4899';
+    ctx.globalAlpha = 0.25 + corePulse * 0.35;
+    ctx.fill();
+    ctx.globalAlpha = 1;
+
+    // Notes
+    for (const n of notes) {
+      const d = DIRS[n.dir];
+      const r = maxR * (1 - n.progress);
+      if (r < 4) continue;
+      const nx = cx + Math.cos(d.angle) * r;
+      const ny = cy + Math.sin(d.angle) * r;
+      ctx.beginPath();
+      ctx.arc(nx, ny, 12, 0, Math.PI * 2);
+      ctx.fillStyle = d.color;
+      ctx.shadowColor = d.color;
+      ctx.shadowBlur = 16;
+      ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.beginPath();
+      ctx.arc(nx, ny, 5, 0, Math.PI * 2);
+      ctx.fillStyle = '#FFFFFF';
+      ctx.fill();
+    }
+
+    // Particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Float texts
+    ctx.font = '800 13px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    for (const f of floatTexts) {
+      ctx.globalAlpha = Math.max(0, f.life);
+      ctx.fillStyle = f.color;
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+})();
+</script>
+</body>
+</html>

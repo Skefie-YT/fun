@@ -2126,5 +2126,13 @@
     "category": "Puzzle",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-06T15:39:47Z"
+  },
+  {
+    "slug": "pulse-carousel",
+    "title": "Pulse Carousel",
+    "description": "Tap directional pads or press arrow keys in sync with incoming beats as they hit the central strike ring.",
+    "category": "Arcade",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-06T16:39:52Z"
   }
 ]
