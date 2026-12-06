@@ -2142,5 +2142,13 @@
     "category": "Physics",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-06T17:39:46Z"
+  },
+  {
+    "slug": "amber-recall",
+    "title": "Amber Recall",
+    "description": "Watch the AI's glowing amber pattern on the 4x4 grid, memorize the sequence, and strike back before the duel timer runs out!",
+    "category": "Arcade",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-06T18:40:18Z"
   }
 ]
