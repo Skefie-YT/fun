@@ -2166,5 +2166,13 @@
     "category": "Physics",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-06T20:42:02Z"
+  },
+  {
+    "slug": "solstice-stack",
+    "title": "Solstice Stack",
+    "description": "Drop geometric sun-stones onto a tilting solar platform. Counterbalance the weight and stack as high as you can!",
+    "category": "Physics",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-06T21:40:24Z"
   }
 ]
