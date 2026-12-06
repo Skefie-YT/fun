@@ -2038,5 +2038,13 @@
     "category": "Reflex",
     "accent": "#EF4444",
     "addedAt": "2026-12-06T03:51:03Z"
+  },
+  {
+    "slug": "ion-picket-defense",
+    "title": "Ion Picket Defense",
+    "description": "Rotate your defensive picket to intercept and blast waves of void orbs before they breach your data core!",
+    "category": "Action",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-06T04:57:31Z"
   }
 ]
