@@ -2046,5 +2046,13 @@
     "category": "Action",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-06T04:57:31Z"
+  },
+  {
+    "slug": "optic-lock",
+    "title": "Optic Lock",
+    "description": "Place and angle mirrors on the tactical grid to route the laser beam into every target core before time runs out.",
+    "category": "Puzzle",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-06T05:54:56Z"
   }
 ]

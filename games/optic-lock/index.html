@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Optic Lock — Fun Arcade</title>
+<style>
+  :root {
+    --bg: #070B14;
+    --panel: #0F172A;
+    --panel-border: #1E293B;
+    --accent: #0EA5E9;
+    --accent-glow: rgba(14, 165, 233, 0.45);
+    --gold: #F59E0B;
+    --success: #10B981;
+    --danger: #EF4444;
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    width: 100%; height: 100dvh; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; background: rgba(15, 23, 42, 0.9);
+    border-bottom: 1px solid var(--panel-border);
+    z-index: 20; flex-shrink: 0;
+  }
+  .back-btn {
+    color: var(--text); text-decoration: none; font-size: 13px; font-weight: 600;
+    padding: 6px 12px; border-radius: 8px; background: #1E293B;
+    border: 1px solid #334155; transition: background 0.15s;
+  }
+  .back-btn:hover { background: #334155; }
+  .hud {
+    display: flex; gap: 14px; align-items: center;
+  }
+  .hud-item {
+    text-align: center;
+  }
+  .hud-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .hud-val { font-size: 16px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+  .hud-val.accent { color: var(--accent); }
+  .hud-val.timer-low { color: var(--danger); animation: pulse 0.6s infinite alternate; }
+  @keyframes pulse { from { opacity: 1; } to { opacity: 0.5; } }
+  .top-actions { display: flex; gap: 8px; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 8px; border: 1px solid #334155;
+    background: #1E293B; color: var(--text); font-weight: 700; font-size: 15px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .icon-btn:hover { background: #334155; }
+
+  .stage {
+    flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    position: relative; padding: 10px; overflow: hidden;
+  }
+  .status-bar {
+    display: flex; gap: 16px; align-items: center; justify-content: center;
+    margin-bottom: 10px; font-size: 13px; color: var(--muted);
+  }
+  .badge {
+    background: rgba(14, 165, 233, 0.12); border: 1px solid rgba(14, 165, 233, 0.35);
+    color: var(--accent); padding: 4px 10px; border-radius: 999px; font-weight: 700;
+  }
+  .canvas-wrap {
+    position: relative; display: flex; align-items: center; justify-content: center;
+    border-radius: 14px; padding: 6px;
+    background: linear-gradient(145deg, #0F172A, #090D16);
+    border: 1px solid #1E293B;
+    box-shadow: 0 0 40px rgba(14, 165, 233, 0.08);
+  }
+  canvas { display: block; border-radius: 10px; cursor: pointer; touch-action: none; }
+
+  .hint-bar {
+    margin-top: 10px; font-size: 12px; color: var(--muted); text-align: center;
+    letter-spacing: 0.02em;
+  }
+
+  .overlay {
+    position: absolute; inset: 0; background: rgba(7, 11, 20, 0.88);
+    backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center;
+    z-index: 30; padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    background: var(--panel); border: 1px solid #334155; border-radius: 16px;
+    padding: 24px; max-width: 360px; width: 100%; text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+  }
+  .card h1 { font-size: 28px; font-weight: 900; color: var(--text); margin-bottom: 6px; letter-spacing: -0.02em; }
+  .card h1 span { color: var(--accent); }
+  .card p { font-size: 14px; color: var(--muted); line-height: 1.5; margin-bottom: 18px; }
+  .btn-primary {
+    width: 100%; padding: 13px; border-radius: 10px; border: none;
+    background: var(--accent); color: #04101B; font-size: 16px; font-weight: 800;
+    cursor: pointer; transition: transform 0.1s, filter 0.15s;
+    box-shadow: 0 0 20px var(--accent-glow);
+  }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-primary:active { transform: scale(0.98); }
+  .rules-list {
+    text-align: left; font-size: 13px; color: #CBD5E1; line-height: 1.6;
+    margin-bottom: 18px; background: #0B1120; padding: 12px 14px; border-radius: 10px;
+    border: 1px solid #1E293B;
+  }
+  .rules-list li { margin-left: 16px; margin-bottom: 4px; }
+  .stat-row {
+    display: flex; justify-content: space-around; margin-bottom: 18px;
+    background: #0B1120; padding: 12px; border-radius: 10px; border: 1px solid #1E293B;
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <a href="../../" class="back-btn">Back</a>
+    <div class="hud">
+      <div class="hud-item">
+        <div class="hud-label">Sector</div>
+        <div class="hud-val" id="hud-level">1</div>
+      </div>
+      <div class="hud-item">
+        <div class="hud-label">Score</div>
+        <div class="hud-val accent" id="hud-score">0</div>
+      </div>
+      <div class="hud-item">
+        <div class="hud-label">Best</div>
+        <div class="hud-val" id="hud-best">0</div>
+      </div>
+      <div class="hud-item">
+        <div class="hud-label">Time</div>
+        <div class="hud-val" id="hud-time">60</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="btn-mute" title="Toggle Sound">🔊</button>
+      <button class="icon-btn" id="btn-help" title="How to Play">?</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="status-bar">
+      <span class="badge" id="mirrors-left">Mirrors: 0</span>
+      <span id="targets-status">Targets: 0 / 1</span>
+    </div>
+    <div class="canvas-wrap">
+      <canvas id="game"></canvas>
+    </div>
+    <div class="hint-bar">Tap empty cells to place / rotate mirrors ( / or \ ) • Tap again to remove</div>
+  </div>
+
+  <!-- Start Overlay -->
+  <div class="overlay" id="start-overlay">
+    <div class="card">
+      <h1>OPTIC <span>LOCK</span></h1>
+      <p>Route the laser beam from the emitter into every target core. Place and angle mirrors on the grid before the clock runs out!</p>
+      <button class="btn-primary" id="btn-start">INITIATE</button>
+    </div>
+  </div>
+
+  <!-- Help Overlay -->
+  <div class="overlay hidden" id="help-overlay">
+    <div class="card">
+      <h1>HOW TO <span>PLAY</span></h1>
+      <ul class="rules-list">
+        <li><strong>Tap / Click</strong> an empty tile to place a <strong>/</strong> mirror.</li>
+        <li><strong>Tap again</strong> to flip it to a <strong>\</strong> mirror.</li>
+        <li><strong>Tap a 3rd time</strong> to remove it and refund the mirror.</li>
+        <li>Hit the <strong>Target Core</strong> to clear the sector and earn <strong>+12s</strong> bonus time!</li>
+      </ul>
+      <button class="btn-primary" id="btn-close-help">GOT IT</button>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div class="overlay hidden" id="gameover-overlay">
+    <div class="card">
+      <h1>SIGNAL <span>LOST</span></h1>
+      <p>System timer depleted. Your optic routing run has ended.</p>
+      <div class="stat-row">
+        <div>
+          <div class="hud-label">Score</div>
+          <div class="hud-val accent" id="final-score">0</div>
+        </div>
+        <div>
+          <div class="hud-label">Best</div>
+          <div class="hud-val" id="final-best">0</div>
+        </div>
+        <div>
+          <div class="hud-label">Sectors</div>
+          <div class="hud-val" id="final-level">1</div>
+        </div>
+      </div>
+      <button class="btn-primary" id="btn-restart">PLAY AGAIN</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const SLUG = 'optic-lock';
+  const HS_KEY = 'fun_arcade_highscore_' + SLUG;
+
+  const canvas = document.getElementById('game');
+  const ctx = canvas.getContext('2d');
+
+  const hudLevel = document.getElementById('hud-level');
+  const hudScore = document.getElementById('hud-score');
+  const hudBest = document.getElementById('hud-best');
+  const hudTime = document.getElementById('hud-time');
+  const mirrorsLeftEl = document.getElementById('mirrors-left');
+  const targetsStatusEl = document.getElementById('targets-status');
+
+  const startOverlay = document.getElementById('start-overlay');
+  const helpOverlay = document.getElementById('help-overlay');
+  const gameoverOverlay = document.getElementById('gameover-overlay');
+
+  // Web Audio Synth
+  let audioCtx = null;
+  let muted = false;
+  function playTone(freq, type = 'sine', dur = 0.08, vol = 0.12) {
+    if (muted) return;
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  }
+
+  function playWinSound() {
+    playTone(523.25, 'triangle', 0.12, 0.15);
+    setTimeout(() => playTone(659.25, 'triangle', 0.12, 0.15), 70);
+    setTimeout(() => playTone(783.99, 'triangle', 0.22, 0.18), 140);
+  }
+
+  // Directions: 0=Up, 1=Right, 2=Down, 3=Left
+  const DX = [0, 1, 0, -1];
+  const DY = [-1, 0, 1, 0];
+
+  let bestScore = parseInt(localStorage.getItem(HS_KEY) || '0', 10);
+  hudBest.textContent = bestScore;
+
+  let state = {
+    running: false,
+    paused: false,
+    level: 1,
+    score: 0,
+    timeLeft: 60,
+    gridSize: 5,
+    grid: [], // 0=empty, 1=wall, 2=emitter, 3=target, 4=mirror(/), 5=mirror(\)
+    emitter: { x: 0, y: 0, dir: 1 },
+    target: { x: 4, y: 4, hit: false },
+    maxMirrors: 3,
+    usedMirrors: 0,
+    beamPath: [],
+    particles: [],
+    flashAlpha: 0,
+    cellSize: 60,
+    lastTick: 0,
+    levelSolvedLock: false
+  };
+
+  function resizeCanvas() {
+    const stage = document.querySelector('.stage');
+    const maxW = Math.min(stage.clientWidth - 32, 460);
+    const maxH = Math.min(stage.clientHeight - 95, 460);
+    const size = Math.max(240, Math.floor(Math.min(maxW, maxH)));
+    canvas.width = size;
+    canvas.height = size;
+    state.cellSize = size / state.gridSize;
+  }
+
+  // Procedural solvable level generator
+  function generateLevel(lvl) {
+    const N = lvl < 3 ? 5 : (lvl < 7 ? 6 : 7);
+    state.gridSize = N;
+    resizeCanvas();
+
+    const numTurns = Math.min(2 + Math.floor(lvl / 2), 5);
+    let success = false;
+    let attempts = 0;
+
+    while (!success && attempts < 200) {
+      attempts++;
+      const grid = Array.from({ length: N }, () => Array(N).fill(0));
+      const startX = Math.floor(Math.random() * N);
+      const startY = Math.floor(Math.random() * N);
+      let dir = Math.floor(Math.random() * 4);
+
+      // Ensure emitter doesn't immediately face a wall
+      const nx0 = startX + DX[dir], ny0 = startY + DY[dir];
+      if (nx0 < 0 || nx0 >= N || ny0 < 0 || ny0 >= N) continue;
+
+      grid[startY][startX] = 2;
+      const pathCells = new Set([`${startX},${startY}`]);
+      let cx = startX, cy = startY;
+      let validPath = true;
+      let mirrorsPlaced = 0;
+
+      for (let t = 0; t <= numTurns; t++) {
+        const steps = 1 + Math.floor(Math.random() * (N - 2));
+        let moved = 0;
+        for (let s = 0; s < steps; s++) {
+          const nx = cx + DX[dir], ny = cy + DY[dir];
+          if (nx < 0 || nx >= N || ny < 0 || ny >= N) break;
+          if (grid[ny][nx] !== 0) break;
+          cx = nx; cy = ny;
+          pathCells.add(`${cx},${cy}`);
+          moved++;
+        }
+        if (moved === 0) { validPath = false; break; }
+
+        if (t < numTurns) {
+          // Turn 90 degrees
+          const turnRight = Math.random() < 0.5;
+          dir = turnRight ? (dir + 1) % 4 : (dir + 3) % 4;
+          const nx = cx + DX[dir], ny = cy + DY[dir];
+          if (nx < 0 || nx >= N || ny < 0 || ny >= N || grid[ny][nx] !== 0) {
+            validPath = false; break;
+          }
+          mirrorsPlaced++;
+        }
+      }
+
+      if (!validPath || mirrorsPlaced < 1) continue;
+      if (cx === startX && cy === startY) continue;
+
+      grid[cy][cx] = 3; // Target
+
+      // Add some walls on non-path cells
+      const wallCount = Math.min(Math.floor(N * N * 0.18), 8);
+      let walls = 0;
+      for (let w = 0; w < 40 && walls < wallCount; w++) {
+        const wx = Math.floor(Math.random() * N);
+        const wy = Math.floor(Math.random() * N);
+        if (grid[wy][wx] === 0 && !pathCells.has(`${wx},${wy}`)) {
+          grid[wy][wx] = 1;
+          walls++;
+        }
+      }
+
+      state.grid = grid;
+      state.emitter = { x: startX, y: startY, dir: getInitialDir(startX, startY, pathCells, N) };
+      // Actually let's store the exact initial dir we used
+      success = true;
+    }
+
+    // Fallback if random failed (shouldn't happen)
+    if (!success) {
+      state.gridSize = 5;
+      resizeCanvas();
+      state.grid = [
+        [2,0,0,0,0],
+        [0,0,1,0,0],
+        [0,0,0,0,0],
+        [0,1,0,0,0],
+        [0,0,0,0,3]
+      ];
+      state.emitter = { x: 0, y: 0, dir: 1 };
+      state.target = { x: 4, y: 4, hit: false };
+      state.maxMirrors = 2;
+    } else {
+      // Find target coords
+      for (let y = 0; y < N; y++) {
+        for (let x = 0; x < N; x++) {
+          if (state.grid[y][x] === 3) state.target = { x, y, hit: false };
+        }
+      }
+      state.maxMirrors = numTurns + (lvl <= 2 ? 1 : 0);
+    }
+
+    state.usedMirrors = 0;
+    state.levelSolvedLock = false;
+    traceBeam();
+    updateHUD();
+  }
+
+  function getInitialDir(sx, sy, pathCells, N) {
+    for (let d = 0; d < 4; d++) {
+      const nx = sx + DX[d], ny = sy + DY[d];
+      if (nx >= 0 && nx < N && ny >= 0 && ny < N && pathCells.has(`${nx},${ny}`)) {
+        return d;
+      }
+    }
+    return 1;
+  }
+
+  function traceBeam() {
+    const N = state.gridSize;
+    let x = state.emitter.x;
+    let y = state.emitter.y;
+    let dir = state.emitter.dir;
+    const points = [{ x: x + 0.5, y: y + 0.5 }];
+    const visited = new Set();
+    state.target.hit = false;
+
+    for (let step = 0; step < N * N * 4; step++) {
+      const key = `${x},${y},${dir}`;
+      if (visited.has(key)) break;
+      visited.add(key);
+
+      const nx = x + DX[dir];
+      const ny = y + DY[dir];
+
+      if (nx < 0 || nx >= N || ny < 0 || ny >= N) {
+        points.push({ x: x + 0.5 + DX[dir] * 0.5, y: y + 0.5 + DY[dir] * 0.5 });
+        break;
+      }
+
+      const cell = state.grid[ny][nx];
+      if (cell === 1 || cell === 2) {
+        points.push({ x: nx + 0.5 - DX[dir] * 0.45, y: ny + 0.5 - DY[dir] * 0.45 });
+        break;
+      }
+
+      points.push({ x: nx + 0.5, y: ny + 0.5 });
+      x = nx; y = ny;
+
+      if (cell === 3) {
+        state.target.hit = true;
+        break;
+      } else if (cell === 4) { // '/' mirror
+        // Up(0)->Right(1), Right(1)->Up(0), Down(2)->Left(3), Left(3)->Down(2)
+        dir = [1, 0, 3, 2][dir];
+      } else if (cell === 5) { // '\' mirror
+        // Up(0)->Left(3), Left(3)->Up(0), Down(2)->Right(1), Right(1)->Down(2)
+        dir = [3, 2, 1, 0][dir];
+      }
+    }
+
+    state.beamPath = points;
+
+    if (state.target.hit && !state.levelSolvedLock && state.running) {
+      state.levelSolvedLock = true;
+      onLevelCleared();
+    }
+  }
+
+  function onLevelCleared() {
+    playWinSound();
+    state.flashAlpha = 0.6;
+    const unusedBonus = (state.maxMirrors - state.usedMirrors) * 25;
+    const levelPts = 100 * state.level + unusedBonus;
+    state.score += levelPts;
+    state.timeLeft = Math.min(99, state.timeLeft + 12);
+
+    if (state.score > bestScore) {
+      bestScore = state.score;
+      localStorage.setItem(HS_KEY, bestScore);
+    }
+
+    // Spawn celebration particles at target
+    const cs = state.cellSize;
+    const tx = (state.target.x + 0.5) * cs;
+    const ty = (state.target.y + 0.5) * cs;
+    for (let i = 0; i < 24; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 1.5 + Math.random() * 4;
+      state.particles.push({
+        x: tx, y: ty,
+        vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+        life: 1, color: i % 2 === 0 ? '#0EA5E9' : '#10B981'
+      });
+    }
+
+    updateHUD();
+    setTimeout(() => {
+      if (!state.running) return;
+      state.level++;
+      generateLevel(state.level);
+    }, 450);
+  }
+
+  function updateHUD() {
+    hudLevel.textContent = state.level;
+    hudScore.textContent = state.score;
+    hudBest.textContent = bestScore;
+    hudTime.textContent = Math.ceil(state.timeLeft);
+    hudTime.classList.toggle('timer-low', state.timeLeft <= 10);
+    const rem = state.maxMirrors - state.usedMirrors;
+    mirrorsLeftEl.textContent = `Mirrors: ${rem}`;
+    targetsStatusEl.textContent = `Target: ${state.target.hit ? 'LOCKED' : '0 / 1'}`;
+    targetsStatusEl.style.color = state.target.hit ? '#10B981' : '#94A3B8';
+  }
+
+  function handleCellTap(clientX, clientY) {
+    if (!state.running || state.paused || state.levelSolvedLock) return;
+    const rect = canvas.getBoundingClientRect();
+    const x = Math.floor((clientX - rect.left) / state.cellSize);
+    const y = Math.floor((clientY - rect.top) / state.cellSize);
+    if (x < 0 || x >= state.gridSize || y < 0 || y >= state.gridSize) return;
+
+    const cell = state.grid[y][x];
+    if (cell === 0) {
+      if (state.usedMirrors < state.maxMirrors) {
+        state.grid[y][x] = 4; // '/' mirror
+        state.usedMirrors++;
+        playTone(440, 'sine', 0.06, 0.1);
+      } else {
+        playTone(160, 'sawtooth', 0.08, 0.08);
+      }
+    } else if (cell === 4) {
+      state.grid[y][x] = 5; // '\' mirror
+      playTone(520, 'sine', 0.06, 0.1);
+    } else if (cell === 5) {
+      state.grid[y][x] = 0; // empty
+      state.usedMirrors--;
+      playTone(300, 'sine', 0.06, 0.08);
+    }
+
+    traceBeam();
+    updateHUD();
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    handleCellTap(e.clientX, e.clientY);
+  });
+
+  function draw(now) {
+    requestAnimationFrame(draw);
+    if (!state.lastTick) state.lastTick = now;
+    const dt = Math.min((now - state.lastTick) / 1000, 0.1);
+    state.lastTick = now;
+
+    if (state.running && !state.paused && !state.levelSolvedLock) {
+      state.timeLeft -= dt;
+      if (state.timeLeft <= 0) {
+        state.timeLeft = 0;
+        endGame();
+      }
+      hudTime.textContent = Math.ceil(state.timeLeft);
+      hudTime.classList.toggle('timer-low', state.timeLeft <= 10);
+    }
+
+    const cs = state.cellSize;
+    const N = state.gridSize;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Grid background
+    for (let y = 0; y < N; y++) {
+      for (let x = 0; x < N; x++) {
+        const px = x * cs, py = y * cs;
+        ctx.fillStyle = (x + y) % 2 === 0 ? '#0B1221' : '#0E1729';
+        ctx.fillRect(px, py, cs, cs);
+        ctx.strokeStyle = '#1E293B';
+        ctx.lineWidth = 1;
+        ctx.strokeRect(px, py, cs, cs);
+
+        const cell = state.grid[y][x];
+        if (cell === 1) { // Wall
+          ctx.fillStyle = '#1E293B';
+          ctx.fillRect(px + 4, py + 4, cs - 8, cs - 8);
+          ctx.strokeStyle = '#334155';
+          ctx.strokeRect(px + 4, py + 4, cs - 8, cs - 8);
+        } else if (cell === 2) { // Emitter
+          ctx.fillStyle = '#0EA5E9';
+          ctx.beginPath();
+          ctx.arc(px + cs / 2, py + cs / 2, cs * 0.28, 0, Math.PI * 2);
+          ctx.fill();
+          // Direction indicator
+          const d = state.emitter.dir;
+          ctx.strokeStyle = '#E0F2FE';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.moveTo(px + cs / 2, py + cs / 2);
+          ctx.lineTo(px + cs / 2 + DX[d] * cs * 0.36, py + cs / 2 + DY[d] * cs * 0.36);
+          ctx.stroke();
+        } else if (cell === 3) { // Target
+          const hit = state.target.hit;
+          ctx.fillStyle = hit ? '#10B981' : '#F59E0B';
+          ctx.shadowColor = hit ? '#10B981' : '#F59E0B';
+          ctx.shadowBlur = hit ? 18 : 8;
+          ctx.beginPath();
+          ctx.arc(px + cs / 2, py + cs / 2, cs * 0.26, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.shadowBlur = 0;
+          ctx.strokeStyle = '#FFF';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else if (cell === 4 || cell === 5) { // Mirrors
+          ctx.strokeStyle = '#38BDF8';
+          ctx.lineWidth = 5;
+          ctx.lineCap = 'round';
+          ctx.shadowColor = '#0EA5E9';
+          ctx.shadowBlur = 10;
+          ctx.beginPath();
+          if (cell === 4) { // '/'
+            ctx.moveTo(px + cs * 0.22, py + cs * 0.78);
+            ctx.lineTo(px + cs * 0.78, py + cs * 0.22);
+          } else { // '\'
+            ctx.moveTo(px + cs * 0.22, py + cs * 0.22);
+            ctx.lineTo(px + cs * 0.78, py + cs * 0.78);
+          }
+          ctx.stroke();
+          ctx.shadowBlur = 0;
+        }
+      }
+    }
+
+    // Draw Laser Beam
+    if (state.beamPath.length > 1) {
+      ctx.save();
+      ctx.strokeStyle = state.target.hit ? '#10B981' : '#0EA5E9';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.shadowColor = state.target.hit ? '#10B981' : '#0EA5E9';
+      ctx.shadowBlur = 14;
+      ctx.beginPath();
+      ctx.moveTo(state.beamPath[0].x * cs, state.beamPath[0].y * cs);
+      for (let i = 1; i < state.beamPath.length; i++) {
+        ctx.lineTo(state.beamPath[i].x * cs, state.beamPath[i].y * cs);
+      }
+      ctx.stroke();
+
+      // Core white beam
+      ctx.strokeStyle = '#E0F2FE';
+      ctx.lineWidth = 1.5;
+      ctx.shadowBlur = 0;
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Particles
+    for (let i = state.particles.length - 1; i >= 0; i--) {
+      const p = state.particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life -= dt * 2.2;
+      if (p.life <= 0) { state.particles.splice(i, 1); continue; }
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    if (state.flashAlpha > 0) {
+      ctx.fillStyle = `rgba(16, 185, 129, ${state.flashAlpha})`;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      state.flashAlpha = Math.max(0, state.flashAlpha - dt * 2.5);
+    }
+  }
+
+  function startGame() {
+    state.running = true;
+    state.paused = false;
+    state.level = 1;
+    state.score = 0;
+    state.timeLeft = 60;
+    startOverlay.classList.add('hidden');
+    gameoverOverlay.classList.add('hidden');
+    generateLevel(1);
+    playTone(523.25, 'sine', 0.1, 0.12);
+  }
+
+  function endGame() {
+    state.running = false;
+    playTone(180, 'sawtooth', 0.25, 0.15);
+    document.getElementById('final-score').textContent = state.score;
+    document.getElementById('final-best').textContent = bestScore;
+    document.getElementById('final-level').textContent = state.level;
+    gameoverOverlay.classList.remove('hidden');
+  }
+
+  document.getElementById('btn-start').addEventListener('click', startGame);
+  document.getElementById('btn-restart').addEventListener('click', startGame);
+  document.getElementById('btn-help').addEventListener('click', () => {
+    state.paused = true;
+    helpOverlay.classList.remove('hidden');
+  });
+  document.getElementById('btn-close-help').addEventListener('click', () => {
+    helpOverlay.classList.add('hidden');
+    state.paused = false;
+  });
+  document.getElementById('btn-mute').addEventListener('click', (e) => {
+    muted = !muted;
+    e.target.textContent = muted ? '🔇' : '🔊';
+  });
+
+  window.addEventListener('resize', resizeCanvas);
+  generateLevel(1);
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
