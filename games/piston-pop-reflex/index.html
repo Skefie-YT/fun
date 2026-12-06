@@ -1,0 +1,849 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, maximum-scale=1.0">
+<title>Piston Pop</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;600;800;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --accent: #EF4444;
+    --accent-glow: rgba(239, 68, 68, 0.45);
+    --gold: #F59E0B;
+    --dark-bg: #090B10;
+    --panel-bg: rgba(18, 22, 34, 0.85);
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  body, html {
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--dark-bg);
+    font-family: 'Outfit', sans-serif;
+    color: #F8FAFC;
+  }
+  #game-wrap {
+    position: relative;
+    width: 100%;
+    height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    background: radial-gradient(circle at 50% 40%, #171c2b 0%, #07090e 100%);
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 18px;
+    z-index: 20;
+    background: rgba(10, 14, 22, 0.6);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgba(255,255,255,0.06);
+  }
+  .back-btn {
+    color: #94A3B8;
+    text-decoration: none;
+    font-weight: 600;
+    font-size: 0.95rem;
+    padding: 6px 14px;
+    background: rgba(255,255,255,0.06);
+    border-radius: 8px;
+    border: 1px solid rgba(255,255,255,0.08);
+    transition: 0.2s;
+  }
+  .back-btn:hover { color: #fff; background: rgba(255,255,255,0.14); }
+  .stats-bar {
+    display: flex;
+    gap: 18px;
+  }
+  .stat-chip {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+  }
+  .stat-label {
+    font-size: 0.65rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: #64748B;
+    font-weight: 800;
+  }
+  .stat-val {
+    font-size: 1.15rem;
+    font-weight: 900;
+    color: #F8FAFC;
+  }
+  .stat-val.highlight { color: var(--accent); text-shadow: 0 0 10px var(--accent-glow); }
+  .hud-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .icon-btn {
+    background: rgba(255,255,255,0.06);
+    border: 1px solid rgba(255,255,255,0.08);
+    color: #CBD5E1;
+    width: 36px;
+    height: 36px;
+    border-radius: 50%;
+    cursor: pointer;
+    font-weight: 800;
+    font-size: 0.95rem;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: 0.15s;
+  }
+  .icon-btn:hover { background: rgba(255,255,255,0.15); color: #fff; }
+  
+  #canvas-container {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+
+  .footer-hint {
+    position: absolute;
+    bottom: 12px;
+    left: 0;
+    width: 100%;
+    text-align: center;
+    font-size: 0.78rem;
+    color: #64748B;
+    letter-spacing: 0.5px;
+    pointer-events: none;
+    z-index: 10;
+  }
+
+  /* Overlays */
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(7, 9, 14, 0.85);
+    backdrop-filter: blur(10px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    z-index: 40;
+    text-align: center;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s cubic-bezier(0.16, 1, 0.3, 1);
+  }
+  .overlay.active {
+    opacity: 1;
+    pointer-events: auto;
+  }
+  .overlay-card {
+    background: var(--panel-bg);
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 24px;
+    padding: 32px 28px;
+    max-width: 380px;
+    width: 90%;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.6), 0 0 40px var(--accent-glow);
+  }
+  .card-tag {
+    color: var(--accent);
+    font-size: 0.75rem;
+    text-transform: uppercase;
+    font-weight: 800;
+    letter-spacing: 2px;
+    margin-bottom: 8px;
+    display: block;
+  }
+  .card-title {
+    font-size: 2.2rem;
+    font-weight: 900;
+    line-height: 1.1;
+    margin-bottom: 14px;
+    text-shadow: 0 2px 14px rgba(0,0,0,0.5);
+  }
+  .card-desc {
+    color: #94A3B8;
+    font-size: 0.95rem;
+    line-height: 1.5;
+    margin-bottom: 24px;
+  }
+  .btn-action {
+    background: var(--accent);
+    color: white;
+    font-family: inherit;
+    font-weight: 800;
+    font-size: 1.1rem;
+    padding: 14px 34px;
+    border: none;
+    border-radius: 14px;
+    cursor: pointer;
+    box-shadow: 0 8px 24px var(--accent-glow);
+    transition: transform 0.15s, filter 0.15s;
+    width: 100%;
+  }
+  .btn-action:hover {
+    transform: translateY(-2px);
+    filter: brightness(1.1);
+  }
+  .btn-action:active {
+    transform: scale(0.97);
+  }
+
+  .rule-list {
+    text-align: left;
+    margin: 16px 0 24px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .rule-item {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 0.88rem;
+    color: #CBD5E1;
+  }
+  .rule-badge {
+    background: rgba(239, 68, 68, 0.18);
+    border: 1px solid var(--accent);
+    color: var(--accent);
+    font-weight: 800;
+    font-size: 0.75rem;
+    padding: 3px 8px;
+    border-radius: 6px;
+    white-space: nowrap;
+  }
+
+  .shake {
+    animation: shakeAnim 0.3s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+  }
+  @keyframes shakeAnim {
+    10%, 90% { transform: translate3d(-2px, 2px, 0); }
+    20%, 80% { transform: translate3d(3px, -2px, 0); }
+    30%, 50%, 70% { transform: translate3d(-4px, 1px, 0); }
+    40%, 60% { transform: translate3d(4px, -1px, 0); }
+  }
+</style>
+</head>
+<body>
+<div id="game-wrap">
+  <header>
+    <a href="../../" class="back-btn">‹ Back</a>
+    <div class="stats-bar">
+      <div class="stat-chip">
+        <span class="stat-label">Score</span>
+        <span class="stat-val highlight" id="score-display">0</span>
+      </div>
+      <div class="stat-chip">
+        <span class="stat-label">Combo</span>
+        <span class="stat-val" id="combo-display">x0</span>
+      </div>
+      <div class="stat-chip">
+        <span class="stat-label">Best</span>
+        <span class="stat-val" id="best-display">0</span>
+      </div>
+    </div>
+    <div class="hud-actions">
+      <button class="icon-btn" id="sound-btn" aria-label="Sound">🔊</button>
+      <button class="icon-btn" id="help-btn" aria-label="Help">?</button>
+    </div>
+  </header>
+
+  <div id="canvas-container">
+    <canvas id="game-canvas"></canvas>
+  </div>
+
+  <div class="footer-hint">TAP SCREEN OR PRESS SPACEBAR / ENTER TO POP</div>
+
+  <!-- Start Overlay -->
+  <div class="overlay active" id="start-overlay">
+    <div class="overlay-card">
+      <span class="card-tag">One-Button Reflex</span>
+      <h1 class="card-title">PISTON POP</h1>
+      <p class="card-desc">Strike the hydraulic piston right as it crushes into the target zone! Nail the green sweet spot for maximum score.</p>
+      <button class="btn-action" id="start-btn">CRUSH IT</button>
+    </div>
+  </div>
+
+  <!-- Help Overlay -->
+  <div class="overlay" id="help-overlay">
+    <div class="overlay-card">
+      <span class="card-tag">Field Manual</span>
+      <h2 class="card-title" style="font-size:1.8rem;">HOW TO PLAY</h2>
+      <div class="rule-list">
+        <div class="rule-item">
+          <span class="rule-badge">TIMING</span>
+          <span>Tap anywhere when the piston tip enters the glowing target sector.</span>
+        </div>
+        <div class="rule-item">
+          <span class="rule-badge">PRECISION</span>
+          <span>Center hits score <strong>PERFECT</strong> (+300 pts, builds mega multiplier).</span>
+        </div>
+        <div class="rule-item">
+          <span class="rule-badge">WARNING</span>
+          <span>Pressing outside the target or letting the compression exhaust costs 1 Heart.</span>
+        </div>
+      </div>
+      <button class="btn-action" id="close-help-btn">GOT IT</button>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div class="overlay" id="gameover-overlay">
+    <div class="overlay-card">
+      <span class="card-tag">Hydro Pressure Lost</span>
+      <h2 class="card-title" style="font-size:2rem;">OVERHEAT!</h2>
+      <p class="card-desc" id="over-desc">Cores Forged: <strong style="color:#fff;" id="final-score">0</strong></p>
+      <button class="btn-action" id="restart-btn">PLAY AGAIN</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const STORAGE_KEY = 'fun_arcade_highscore_piston-pop-reflex';
+  let bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10);
+
+  // Audio Synthesizer
+  let soundMuted = false;
+  let audioCtx = null;
+  function initAudio() {
+    if (!audioCtx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (AudioContext) audioCtx = new AudioContext();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function playTone(freq, type = 'sine', duration = 0.1, gainVal = 0.25) {
+    if (soundMuted || !audioCtx) return;
+    try {
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      gain.gain.setValueAtTime(gainVal, audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + duration);
+    } catch(e) {}
+  }
+
+  function sfxHit(perfect) {
+    if (perfect) {
+      playTone(587.33, 'triangle', 0.12, 0.3); // D5
+      setTimeout(() => playTone(880, 'sine', 0.2, 0.35), 45); // A5
+    } else {
+      playTone(440, 'triangle', 0.12, 0.25);
+    }
+  }
+  function sfxMiss() {
+    playTone(180, 'sawtooth', 0.2, 0.3);
+    setTimeout(() => playTone(120, 'sine', 0.25, 0.35), 70);
+  }
+
+  // Game Elements
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  const scoreDisplay = document.getElementById('score-display');
+  const comboDisplay = document.getElementById('combo-display');
+  const bestDisplay = document.getElementById('best-display');
+  const soundBtn = document.getElementById('sound-btn');
+  const helpBtn = document.getElementById('help-btn');
+  const startBtn = document.getElementById('start-btn');
+  const closeHelpBtn = document.getElementById('close-help-btn');
+  const restartBtn = document.getElementById('restart-btn');
+  const startOverlay = document.getElementById('start-overlay');
+  const helpOverlay = document.getElementById('help-overlay');
+  const gameoverOverlay = document.getElementById('gameover-overlay');
+  const finalScoreEl = document.getElementById('final-score');
+
+  bestDisplay.innerText = bestScore;
+
+  // Engine State
+  let gameState = 'START'; // START, PLAYING, GAMEOVER
+  let score = 0;
+  let combo = 0;
+  let lives = 3;
+  let maxLives = 3;
+
+  // Piston Dynamics
+  let pistonY = 0; // 0 to 1
+  let pistonVelocity = 1.0; // speed of oscillation
+  let direction = 1; // 1 down, -1 up
+  let speedFactor = 1.0;
+  let cyclesCompleted = 0;
+
+  // Target Zone (normalized [0, 1])
+  let targetCenter = 0.78;
+  let targetHalfWidth = 0.09;
+  let perfectWindow = 0.03;
+
+  // Visual Polish
+  let particles = [];
+  let hitFeedback = { text: '', time: 0, color: '#fff', scale: 1 };
+  let screenShake = 0;
+
+  function resizeCanvas() {
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.parentElement.getBoundingClientRect();
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function resetGame() {
+    score = 0;
+    combo = 0;
+    lives = 3;
+    pistonY = 0;
+    direction = 1;
+    speedFactor = 1.0;
+    cyclesCompleted = 0;
+    particles = [];
+    hitFeedback.time = 0;
+    randomizeTarget();
+    updateHUD();
+  }
+
+  function randomizeTarget() {
+    // Target resides near the bottom compression base
+    targetCenter = 0.65 + Math.random() * 0.22; // 0.65 to 0.87
+    // Tighter as game speeds up
+    targetHalfWidth = Math.max(0.06, 0.10 - Math.min(score, 4000) * 0.00001);
+    perfectWindow = targetHalfWidth * 0.35;
+  }
+
+  function updateHUD() {
+    scoreDisplay.innerText = score;
+    comboDisplay.innerText = 'x' + Math.max(1, combo);
+    bestDisplay.innerText = bestScore;
+  }
+
+  function addParticles(x, y, color, count = 20, speed = 4) {
+    for (let i = 0; i < count; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const spd = (Math.random() * 0.8 + 0.2) * speed;
+      particles.push({
+        x,
+        y,
+        vx: Math.cos(angle) * spd,
+        vy: Math.sin(angle) * spd,
+        alpha: 1,
+        decay: 0.02 + Math.random() * 0.02,
+        color,
+        size: 3 + Math.random() * 3
+      });
+    }
+  }
+
+  function triggerShake(intensity = 6) {
+    screenShake = intensity;
+  }
+
+  function showFeedback(text, color) {
+    hitFeedback = {
+      text,
+      color,
+      time: 1.0,
+      scale: 1.5
+    };
+  }
+
+  function handleHit() {
+    if (gameState !== 'PLAYING') return;
+
+    const chamberW = Math.min(canvas.parentElement.clientWidth * 0.7, 340);
+    const cx = canvas.parentElement.clientWidth / 2;
+    const cy = canvas.parentElement.clientHeight * (0.16 + pistonY * 0.68);
+
+    const diff = Math.abs(pistonY - targetCenter);
+
+    if (diff <= targetHalfWidth) {
+      // Hit inside target
+      if (diff <= perfectWindow) {
+        // Perfect
+        combo++;
+        const gained = Math.round(300 * (1 + (combo - 1) * 0.2));
+        score += gained;
+        sfxHit(true);
+        showFeedback('PERFECT!', '#10B981');
+        addParticles(cx, cy, '#10B981', 30, 8);
+        addParticles(cx, cy, '#F59E0B', 15, 6);
+        triggerShake(8);
+      } else {
+        // Good
+        combo++;
+        const gained = Math.round(120 * (1 + (combo - 1) * 0.1));
+        score += gained;
+        sfxHit(false);
+        showFeedback('GOOD', '#38BDF8');
+        addParticles(cx, cy, '#38BDF8', 18, 5);
+        triggerShake(4);
+      }
+
+      if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem(STORAGE_KEY, bestScore.toString());
+      }
+
+      // Bounce back upward promptly
+      direction = -1;
+      speedFactor = Math.min(2.7, 1.0 + Math.sqrt(score) * 0.028);
+      randomizeTarget();
+      updateHUD();
+    } else {
+      // Mis-timed press (strike outside target)
+      handleMiss(cx, cy);
+    }
+  }
+
+  function handleMiss(cx, cy) {
+    lives--;
+    combo = 0;
+    sfxMiss();
+    showFeedback('FAULT!', '#EF4444');
+    addParticles(cx, cy, '#EF4444', 25, 7);
+    triggerShake(12);
+    updateHUD();
+
+    if (lives <= 0) {
+      gameOver();
+    } else {
+      // push piston back
+      direction = -1;
+    }
+  }
+
+  function gameOver() {
+    gameState = 'GAMEOVER';
+    finalScoreEl.innerText = score;
+    gameoverOverlay.classList.add('active');
+  }
+
+  // Unified Input Handler
+  function actionTrigger(e) {
+    if (e && e.type === 'keydown') {
+      if (e.code !== 'Space' && e.code !== 'Enter') return;
+      e.preventDefault();
+    }
+    initAudio();
+
+    if (gameState === 'PLAYING') {
+      handleHit();
+    } else if (gameState === 'START' && !helpOverlay.classList.contains('active')) {
+      startOverlay.classList.remove('active');
+      gameState = 'PLAYING';
+      resetGame();
+    } else if (gameState === 'GAMEOVER') {
+      gameoverOverlay.classList.remove('active');
+      gameState = 'PLAYING';
+      resetGame();
+    }
+  }
+
+  window.addEventListener('keydown', actionTrigger);
+  canvas.parentElement.addEventListener('pointerdown', (e) => {
+    if (e.target.tagName !== 'BUTTON') {
+      actionTrigger(e);
+    }
+  });
+
+  // Overlay Buttons
+  startBtn.addEventListener('click', () => {
+    initAudio();
+    startOverlay.classList.remove('active');
+    gameState = 'PLAYING';
+    resetGame();
+  });
+  restartBtn.addEventListener('click', () => {
+    initAudio();
+    gameoverOverlay.classList.remove('active');
+    gameState = 'PLAYING';
+    resetGame();
+  });
+  helpBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    helpOverlay.classList.toggle('active');
+  });
+  closeHelpBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    helpOverlay.classList.remove('active');
+  });
+  soundBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    soundMuted = !soundMuted;
+    soundBtn.innerText = soundMuted ? '🔇' : '🔊';
+  });
+
+  // Game Loop
+  let lastTime = performance.now();
+  function loop(currentTime) {
+    requestAnimationFrame(loop);
+    const dt = Math.min((currentTime - lastTime) / 1000, 0.1);
+    lastTime = currentTime;
+
+    update(dt);
+    render();
+  }
+
+  function update(dt) {
+    if (gameState === 'PLAYING') {
+      const step = pistonVelocity * speedFactor * dt * 1.6;
+      pistonY += direction * step;
+
+      // Reached apex (top)
+      if (pistonY <= 0) {
+        pistonY = 0;
+        direction = 1; // start falling / crushing downward
+      }
+
+      // Reached floor without popping (miss)
+      if (pistonY >= 1.0) {
+        pistonY = 1.0;
+        const cx = canvas.parentElement.clientWidth / 2;
+        const cy = canvas.parentElement.clientHeight * (0.16 + 0.68);
+        handleMiss(cx, cy);
+      }
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.alpha -= p.decay;
+      if (p.alpha <= 0) particles.splice(i, 1);
+    }
+
+    // Screen Shake decay
+    if (screenShake > 0) {
+      screenShake *= 0.9;
+      if (screenShake < 0.2) screenShake = 0;
+    }
+
+    // Feedback decay
+    if (hitFeedback.time > 0) {
+      hitFeedback.time -= dt * 2.2;
+      hitFeedback.scale = 1 + hitFeedback.time * 0.4;
+    }
+  }
+
+  function render() {
+    const w = canvas.parentElement.clientWidth;
+    const h = canvas.parentElement.clientHeight;
+    ctx.clearRect(0, 0, w, h);
+
+    ctx.save();
+    if (screenShake > 0) {
+      const dx = (Math.random() - 0.5) * screenShake * 2;
+      const dy = (Math.random() - 0.5) * screenShake * 2;
+      ctx.translate(dx, dy);
+    }
+
+    // Geometry specs
+    const chamberWidth = Math.min(w * 0.68, 280);
+    const chamberHeight = h * 0.68;
+    const topY = h * 0.16;
+    const bottomY = topY + chamberHeight;
+    const leftX = (w - chamberWidth) / 2;
+    const rightX = leftX + chamberWidth;
+    const centerX = w / 2;
+
+    // --- Background Column / Industrial Rails ---
+    const railWidth = 14;
+    // Left rail
+    ctx.fillStyle = '#1E2538';
+    ctx.fillRect(leftX - railWidth, topY - 10, railWidth, chamberHeight + 30);
+    // Right rail
+    ctx.fillRect(rightX, topY - 10, railWidth, chamberHeight + 30);
+
+    // Internal Track Chamber
+    const chamberGrad = ctx.createLinearGradient(leftX, topY, rightX, topY);
+    chamberGrad.addColorStop(0, '#0F131D');
+    chamberGrad.addColorStop(0.5, '#151A28');
+    chamberGrad.addColorStop(1, '#0F131D');
+    ctx.fillStyle = chamberGrad;
+    ctx.fillRect(leftX, topY, chamberWidth, chamberHeight);
+
+    // Chamber Measurement Ticks
+    ctx.strokeStyle = 'rgba(255, 255, 255, 0.05)';
+    ctx.lineWidth = 1;
+    for (let ty = topY; ty <= bottomY; ty += 28) {
+      ctx.beginPath();
+      ctx.moveTo(leftX + 6, ty);
+      ctx.lineTo(leftX + 20, ty);
+      ctx.moveTo(rightX - 20, ty);
+      ctx.lineTo(rightX - 6, ty);
+      ctx.stroke();
+    }
+
+    // --- Target Zone ---
+    const tzTop = topY + (targetCenter - targetHalfWidth) * chamberHeight;
+    const tzHeight = (targetHalfWidth * 2) * chamberHeight;
+    const perfTop = topY + (targetCenter - perfectWindow) * chamberHeight;
+    const perfHeight = (perfectWindow * 2) * chamberHeight;
+
+    // Outer Target
+    const tzGrad = ctx.createLinearGradient(leftX, tzTop, leftX, tzTop + tzHeight);
+    tzGrad.addColorStop(0, 'rgba(56, 189, 248, 0.12)');
+    tzGrad.addColorStop(0.5, 'rgba(56, 189, 248, 0.25)');
+    tzGrad.addColorStop(1, 'rgba(56, 189, 248, 0.12)');
+    ctx.fillStyle = tzGrad;
+    ctx.fillRect(leftX + 2, tzTop, chamberWidth - 4, tzHeight);
+
+    // Target Borders
+    ctx.strokeStyle = '#38BDF8';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(leftX + 4, tzTop);
+    ctx.lineTo(rightX - 4, tzTop);
+    ctx.moveTo(leftX + 4, tzTop + tzHeight);
+    ctx.lineTo(rightX - 4, tzTop + tzHeight);
+    ctx.stroke();
+
+    // Target Label Indicator
+    ctx.fillStyle = '#38BDF8';
+    ctx.font = '700 10px Outfit';
+    ctx.textAlign = 'right';
+    ctx.fillText('CRUSH ZONE', leftX - 18, tzTop + tzHeight / 2 + 3);
+
+    // Perfect Sweet Spot
+    ctx.fillStyle = 'rgba(16, 185, 129, 0.28)';
+    ctx.fillRect(leftX + 4, perfTop, chamberWidth - 8, perfHeight);
+    ctx.strokeStyle = '#10B981';
+    ctx.lineWidth = 2.5;
+    ctx.strokeRect(leftX + 4, perfTop, chamberWidth - 8, perfHeight);
+
+    // --- The Piston ---
+    const currentPistonY = topY + pistonY * chamberHeight;
+    const pistonHeadH = 34;
+    const rodW = 32;
+
+    // Hydraulic Rod (extending from top frame down to head)
+    const rodGrad = ctx.createLinearGradient(centerX - rodW/2, 0, centerX + rodW/2, 0);
+    rodGrad.addColorStop(0, '#334155');
+    rodGrad.addColorStop(0.5, '#64748B');
+    rodGrad.addColorStop(1, '#1E293B');
+    ctx.fillStyle = rodGrad;
+    ctx.fillRect(centerX - rodW/2, topY, rodW, Math.max(0, currentPistonY - topY));
+
+    // Piston Head (Impact Hammer)
+    const headGrad = ctx.createLinearGradient(leftX, currentPistonY - pistonHeadH, rightX, currentPistonY);
+    headGrad.addColorStop(0, '#EF4444');
+    headGrad.addColorStop(0.5, '#F87171');
+    headGrad.addColorStop(1, '#B91C1C');
+    ctx.fillStyle = headGrad;
+    ctx.beginPath();
+    ctx.roundRect(leftX + 6, currentPistonY - pistonHeadH, chamberWidth - 12, pistonHeadH, [4, 4, 10, 10]);
+    ctx.fill();
+
+    // Glowing Impact Rim
+    ctx.strokeStyle = '#FCA5A5';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(leftX + 12, currentPistonY - 2);
+    ctx.lineTo(rightX - 12, currentPistonY - 2);
+    ctx.stroke();
+
+    // Compression Light Indicator
+    const inTarget = Math.abs(pistonY - targetCenter) <= targetHalfWidth;
+    ctx.fillStyle = inTarget ? '#10B981' : (direction === 1 ? '#EF4444' : '#64748B');
+    ctx.shadowColor = ctx.fillStyle;
+    ctx.shadowBlur = inTarget ? 14 : 4;
+    ctx.beginPath();
+    ctx.arc(centerX, currentPistonY - pistonHeadH / 2, 6, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // Top Anchor Cap
+    ctx.fillStyle = '#0F172A';
+    ctx.fillRect(leftX - 18, topY - 14, chamberWidth + 36, 18);
+    ctx.strokeStyle = 'rgba(255,255,255,0.1)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(leftX - 18, topY - 14, chamberWidth + 36, 18);
+
+    // Bottom Anvil (Heavy Steel Core Base)
+    const anvilH = 38;
+    const anvilGrad = ctx.createLinearGradient(leftX, bottomY, rightX, bottomY + anvilH);
+    anvilGrad.addColorStop(0, '#1E2538');
+    anvilGrad.addColorStop(0.5, '#2D3748');
+    anvilGrad.addColorStop(1, '#1A202C');
+    ctx.fillStyle = anvilGrad;
+    ctx.beginPath();
+    ctx.roundRect(leftX - 14, bottomY, chamberWidth + 28, anvilH, [8, 8, 14, 14]);
+    ctx.fill();
+
+    // Core Crystal resting on Anvil
+    const coreR = 12;
+    ctx.fillStyle = '#F59E0B';
+    ctx.shadowColor = '#F59E0B';
+    ctx.shadowBlur = 10;
+    ctx.beginPath();
+    ctx.arc(centerX, bottomY, coreR, 0, Math.PI, true);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // --- Heart / Health Badges ---
+    const heartSize = 10;
+    const heartStartX = centerX - (maxLives * 24) / 2 + 12;
+    for (let i = 0; i < maxLives; i++) {
+      ctx.fillStyle = i < lives ? '#EF4444' : 'rgba(255,255,255,0.15)';
+      ctx.beginPath();
+      ctx.arc(heartStartX + i * 24, bottomY + anvilH + 20, heartSize / 2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // --- Particles ---
+    for (let p of particles) {
+      ctx.save();
+      ctx.globalAlpha = p.alpha;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // --- Hit Judgement Text Pop ---
+    if (hitFeedback.time > 0) {
+      ctx.save();
+      ctx.font = '900 24px Outfit';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = hitFeedback.color;
+      ctx.shadowColor = hitFeedback.color;
+      ctx.shadowBlur = 12;
+      ctx.translate(centerX, tzTop - 24);
+      ctx.scale(hitFeedback.scale, hitFeedback.scale);
+      ctx.fillText(hitFeedback.text, 0, 0);
+      ctx.restore();
+    }
+
+    ctx.restore();
+  }
+
+  // Run Game
+  requestAnimationFrame(loop);
+</script>
+</body>
+</html>

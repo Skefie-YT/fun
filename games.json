@@ -2030,5 +2030,13 @@
     "category": "Puzzle",
     "accent": "#EC4899",
     "addedAt": "2026-12-06T02:08:10Z"
+  },
+  {
+    "slug": "piston-pop-reflex",
+    "title": "Piston Pop",
+    "description": "Tap or press Space when the rapid piston reaches the target compression zone to forge cores and ignite mega combos!",
+    "category": "Reflex",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-06T03:51:03Z"
   }
 ]
