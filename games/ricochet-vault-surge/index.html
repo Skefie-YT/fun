@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ricochet Vault Surge</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EC4899;
+            --bg: #0f172a;
+            --ui: #1e293b;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; touch-action: none; user-select: none; }
+        body {
+            margin: 0; padding: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex; flex-direction: column;
+        }
+        header {
+            height: 60px;
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0 20px;
+            background: rgba(15, 23, 42, 0.9);
+            border-bottom: 1px solid rgba(236, 72, 153, 0.3);
+            z-index: 100;
+        }
+        .back-btn {
+            text-decoration: none;
+            color: var(--text);
+            font-weight: 700;
+            font-size: 14px;
+            padding: 8px 16px;
+            border: 1px solid var(--accent);
+            border-radius: 8px;
+            transition: 0.2s;
+        }
+        .back-btn:hover { background: var(--accent); }
+        .stats { display: flex; gap: 20px; font-weight: 700; }
+        .help-btn {
+            width: 32px; height: 32px;
+            border-radius: 50%;
+            background: var(--ui);
+            border: 1px solid var(--accent);
+            color: var(--accent);
+            cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 700;
+        }
+        #game-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+        }
+        canvas {
+            width: 100%; height: 100%;
+            display: block;
+        }
+        .overlay {
+            position: absolute; inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex; flex-direction: column;
+            align-items: center; justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 200;
+        }
+        h1 { color: var(--accent); margin-bottom: 10px; font-size: 2.5rem; }
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            border-radius: 30px;
+            font-size: 18px;
+            font-weight: 700;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.2s;
+        }
+        .btn:active { transform: scale(0.95); }
+        #how-to-play {
+            display: none;
+            max-width: 400px;
+        }
+        .hidden { display: none !important; }
+        .controls-hint {
+            position: absolute; bottom: 20px;
+            font-size: 12px; opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <span>LVL: <span id="lvl-val">1</span></span>
+            <span>SHOTS: <span id="shots-val">3</span></span>
+            <span>BEST: <span id="best-val">0</span></span>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </header>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Start Overlay -->
+        <div id="start-screen" class="overlay">
+            <h1>RICOCHET VAULT</h1>
+            <p>Drag and release to sling the spark. Shatter all target nodes to advance. Use walls to your advantage!</p>
+            <button class="btn" onclick="startGame()">INITIALIZE</button>
+            <div class="controls-hint">Mouse Drag or Touch to Aim • Release to Fire</div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div id="game-over" class="overlay hidden">
+            <h1 id="over-title">SYSTEM STALLED</h1>
+            <p id="over-reason">Out of energy charges.</p>
+            <button class="btn" onclick="startGame()">REBOOT</button>
+        </div>
+
+        <!-- How to Play Overlay -->
+        <div id="how-to-play" class="overlay hidden">
+            <h2>How to Play</h2>
+            <p>1. Drag back to aim the spark.<br>2. Release to launch.<br>3. Hit all glowing pink targets.<br>4. Don't run out of shots!</p>
+            <button class="btn" onclick="toggleHelp()">GOT IT</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const storageKey = 'fun_arcade_highscore_ricochet-vault-surge';
+
+        let state = {
+            active: false,
+            level: 1,
+            shots: 5,
+            best: localStorage.getItem(storageKey) || 0,
+            ball: { x: 0, y: 0, vx: 0, vy: 0, radius: 10, flying: false },
+            targets: [],
+            obstacles: [],
+            particles: [],
+            drag: { active: false, startX: 0, startY: 0, currX: 0, currY: 0 }
+        };
+
+        function toggleHelp() {
+            document.getElementById('how-to-play').classList.toggle('hidden');
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = canvas.parentElement.offsetHeight;
+            if (!state.active) resetLevel();
+        }
+
+        function initBall() {
+            state.ball.x = canvas.width / 2;
+            state.ball.y = canvas.height - 80;
+            state.ball.vx = 0;
+            state.ball.vy = 0;
+            state.ball.flying = false;
+        }
+
+        function createLevel() {
+            state.targets = [];
+            state.obstacles = [];
+            const count = Math.min(3 + state.level, 8);
+            
+            // Procedural layout
+            for (let i = 0; i < count; i++) {
+                state.targets.push({
+                    x: 100 + Math.random() * (canvas.width - 200),
+                    y: 100 + Math.random() * (canvas.height / 2),
+                    radius: 15,
+                    active: true
+                });
+            }
+
+            // Rotating obstacles
+            const obsCount = Math.min(Math.floor(state.level / 2), 4);
+            for (let i = 0; i < obsCount; i++) {
+                state.obstacles.push({
+                    x: canvas.width / 2,
+                    y: canvas.height / 2 - 50,
+                    length: 120 + Math.random() * 80,
+                    angle: Math.random() * Math.PI,
+                    speed: (0.01 + Math.random() * 0.02) * (Math.random() > 0.5 ? 1 : -1)
+                });
+            }
+        }
+
+        function startGame() {
+            state.active = true;
+            state.level = 1;
+            state.shots = 5;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over').classList.add('hidden');
+            resetLevel();
+            updateHUD();
+        }
+
+        function resetLevel() {
+            initBall();
+            createLevel();
+        }
+
+        function updateHUD() {
+            document.getElementById('lvl-val').innerText = state.level;
+            document.getElementById('shots-val').innerText = state.shots;
+            document.getElementById('best-val').innerText = state.best;
+        }
+
+        function handleInputStart(e) {
+            if (!state.active || state.ball.flying) return;
+            const pos = getPos(e);
+            const dist = Math.hypot(pos.x - state.ball.x, pos.y - state.ball.y);
+            if (dist < 50) {
+                state.drag.active = true;
+                state.drag.startX = state.ball.x;
+                state.drag.startY = state.ball.y;
+                state.drag.currX = pos.x;
+                state.drag.currY = pos.y;
+            }
+        }
+
+        function handleInputMove(e) {
+            if (!state.drag.active) return;
+            const pos = getPos(e);
+            state.drag.currX = pos.x;
+            state.drag.currY = pos.y;
+        }
+
+        function handleInputEnd() {
+            if (!state.drag.active) return;
+            state.drag.active = false;
+            
+            const dx = state.drag.startX - state.drag.currX;
+            const dy = state.drag.startY - state.drag.currY;
+            const power = Math.min(Math.hypot(dx, dy) * 0.12, 18);
+            const angle = Math.atan2(dy, dx);
+            
+            state.ball.vx = Math.cos(angle) * power;
+            state.ball.vy = Math.sin(angle) * power;
+            state.ball.flying = true;
+            state.shots--;
+            updateHUD();
+        }
+
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const t = e.touches ? e.touches[0] : e;
+            return { x: t.clientX - rect.left, y: t.clientY - rect.top };
+        }
+
+        function spawnParticles(x, y, color) {
+            for (let i = 0; i < 10; i++) {
+                state.particles.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    life: 1,
+                    color: color || '#EC4899'
+                });
+            }
+        }
+
+        function update() {
+            if (!state.active) return;
+
+            // Rotate obstacles
+            state.obstacles.forEach(obs => {
+                obs.angle += obs.speed;
+            });
+
+            if (state.ball.flying) {
+                state.ball.x += state.ball.vx;
+                state.ball.y += state.ball.vy;
+
+                // Wall Bounce
+                if (state.ball.x < state.ball.radius || state.ball.x > canvas.width - state.ball.radius) {
+                    state.ball.vx *= -0.9;
+                    state.ball.x = state.ball.x < state.ball.radius ? state.ball.radius : canvas.width - state.ball.radius;
+                    spawnParticles(state.ball.x, state.ball.y, '#ffffff44');
+                }
+                if (state.ball.y < state.ball.radius || state.ball.y > canvas.height - state.ball.radius) {
+                    state.ball.vy *= -0.9;
+                    state.ball.y = state.ball.y < state.ball.radius ? state.ball.radius : canvas.height - state.ball.radius;
+                    spawnParticles(state.ball.x, state.ball.y, '#ffffff44');
+                }
+
+                // Target collision
+                state.targets.forEach(t => {
+                    if (t.active) {
+                        const d = Math.hypot(t.x - state.ball.x, t.y - state.ball.y);
+                        if (d < t.radius + state.ball.radius) {
+                            t.active = false;
+                            spawnParticles(t.x, t.y, '#EC4899');
+                        }
+                    }
+                });
+
+                // Obstacle collision (simple line segment)
+                state.obstacles.forEach(obs => {
+                    const x2 = obs.x + Math.cos(obs.angle) * obs.length;
+                    const y2 = obs.y + Math.sin(obs.angle) * obs.length;
+                    // Simple proximity check for ricochet feel
+                    const d = distToSegment({x:state.ball.x, y:state.ball.y}, {x:obs.x, y:obs.y}, {x:x2, y:y2});
+                    if (d < state.ball.radius + 5) {
+                        state.ball.vx *= -1;
+                        state.ball.vy *= -1;
+                        spawnParticles(state.ball.x, state.ball.y, '#64748b');
+                    }
+                });
+
+                // Friction
+                state.ball.vx *= 0.992;
+                state.ball.vy *= 0.992;
+
+                if (Math.abs(state.ball.vx) < 0.1 && Math.abs(state.ball.vy) < 0.1) {
+                    state.ball.flying = false;
+                    checkLevelEnd();
+                }
+            }
+
+            // Check for level clear mid-flight
+            if (state.targets.every(t => !t.active)) {
+                state.ball.flying = false;
+                checkLevelEnd();
+            }
+
+            state.particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) state.particles.splice(i, 1);
+            });
+        }
+
+        function distToSegment(p, v, w) {
+            const l2 = (v.x - w.x)**2 + (v.y - w.y)**2;
+            if (l2 == 0) return Math.hypot(p.x - v.x, p.y - v.y);
+            let t = ((p.x - v.x) * (w.x - v.x) + (p.y - v.y) * (w.y - v.y)) / l2;
+            t = Math.max(0, Math.min(1, t));
+            return Math.hypot(p.x - (v.x + t * (w.x - v.x)), p.y - (v.y + t * (w.y - v.y)));
+        }
+
+        function checkLevelEnd() {
+            if (state.targets.every(t => !t.active)) {
+                state.level++;
+                state.shots += 2;
+                if (state.level > state.best) {
+                    state.best = state.level;
+                    localStorage.setItem(storageKey, state.best);
+                }
+                resetLevel();
+                updateHUD();
+            } else if (state.shots <= 0 && !state.ball.flying) {
+                gameOver();
+            }
+        }
+
+        function gameOver() {
+            state.active = false;
+            document.getElementById('game-over').classList.remove('hidden');
+            document.getElementById('over-title').innerText = "LEVEL " + state.level;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Obstacles
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+            state.obstacles.forEach(obs => {
+                ctx.beginPath();
+                ctx.moveTo(obs.x, obs.y);
+                ctx.lineTo(obs.x + Math.cos(obs.angle) * obs.length, obs.y + Math.sin(obs.angle) * obs.length);
+                ctx.stroke();
+            });
+
+            // Targets
+            state.targets.forEach(t => {
+                if (!t.active) return;
+                ctx.fillStyle = '#EC4899';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#EC4899';
+                ctx.beginPath();
+                ctx.arc(t.x, t.y, t.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            });
+
+            // Particles
+            state.particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 2, 2);
+            });
+            ctx.globalAlpha = 1.0;
+
+            // Ball
+            if (state.active) {
+                ctx.fillStyle = '#fff';
+                ctx.beginPath();
+                ctx.arc(state.ball.x, state.ball.y, state.ball.radius, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Drag Line
+                if (state.drag.active) {
+                    ctx.strokeStyle = '#EC4899';
+                    ctx.setLineDash([5, 5]);
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.moveTo(state.ball.x, state.ball.y);
+                    const dx = state.ball.x - state.drag.currX;
+                    const dy = state.ball.y - state.drag.currY;
+                    ctx.lineTo(state.ball.x + dx, state.ball.y + dy);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            }
+
+            requestAnimationFrame(() => {
+                update();
+                draw();
+            });
+        }
+
+        window.addEventListener('resize', resize);
+        canvas.addEventListener('mousedown', handleInputStart);
+        window.addEventListener('mousemove', handleInputMove);
+        window.addEventListener('mouseup', handleInputEnd);
+        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); handleInputStart(e); });
+        window.addEventListener('touchmove', (e) => { e.preventDefault(); handleInputMove(e); });
+        window.addEventListener('touchend', handleInputEnd);
+
+        resize();
+        draw();
+    </script>
+</body>
+</html>

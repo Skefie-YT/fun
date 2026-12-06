@@ -2102,5 +2102,13 @@
     "category": "Puzzle",
     "accent": "#14B8A6",
     "addedAt": "2026-12-06T12:50:09Z"
+  },
+  {
+    "slug": "ricochet-vault-surge",
+    "title": "Ricochet Vault Surge",
+    "description": "Fling your energy spark through rotating obstacles to shatter all target nodes using physics-based ricochets!",
+    "category": "Physics",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-06T13:58:21Z"
   }
 ]
