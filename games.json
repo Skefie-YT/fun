@@ -2182,5 +2182,13 @@
     "category": "Puzzle",
     "accent": "#EC4899",
     "addedAt": "2026-12-06T22:41:03Z"
+  },
+  {
+    "slug": "arc-latch",
+    "title": "Arc Latch",
+    "description": "Tap or press Space to launch your core through the moving emerald gate before your shields run out.",
+    "category": "Reflex",
+    "accent": "#10B981",
+    "addedAt": "2026-12-06T23:36:56Z"
   }
 ]
