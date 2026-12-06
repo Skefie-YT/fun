@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Swing Volt Scramble</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --accent: #E85D04; --bg: #0a0a12; }
+        * { box-sizing: border-box; touch-action: none; }
+        body { margin: 0; background: var(--bg); color: white; font-family: 'Orbitron', sans-serif; overflow: hidden; height: 100dvh; }
+        
+        #game-container { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; }
+        canvas { display: block; width: 100%; height: 100%; background: radial-gradient(circle at center, #1a1a2e 0%, #0a0a12 100%); }
+
+        .ui-top { position: absolute; top: 0; left: 0; right: 0; padding: 15px; display: flex; justify-content: space-between; align-items: center; z-index: 10; pointer-events: none; }
+        .ui-top * { pointer-events: auto; }
+        .back-btn { color: white; text-decoration: none; background: rgba(255,255,255,0.1); padding: 8px 15px; border-radius: 5px; font-size: 14px; }
+        .score-hud { font-size: 18px; text-shadow: 0 0 10px var(--accent); }
+        .help-btn { background: rgba(255,255,255,0.1); border: none; color: white; width: 35px; height: 35px; border-radius: 50%; cursor: pointer; }
+
+        .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; padding: 20px; text-align: center; }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin: 0 0 10px; font-size: 2.5rem; }
+        .btn { background: var(--accent); border: none; color: white; padding: 15px 40px; font-family: 'Orbitron'; font-size: 1.2rem; border-radius: 30px; cursor: pointer; margin-top: 20px; transition: transform 0.2s; }
+        .btn:active { transform: scale(0.95); }
+
+        .controls-hint { position: absolute; bottom: 20px; width: 100%; text-align: center; color: rgba(255,255,255,0.4); font-size: 0.8rem; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="ui-top">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="score-hud">Score: <span id="score-val">0</span> | Best: <span id="best-val">0</span></div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1>SWING VOLT</h1>
+        <p>Hold to grapple nodes, build momentum,<br>and release to launch upward!</p>
+        <p style="font-size: 0.9rem; color: #aaa; margin-top: 10px;">Don't let the rising void catch you.</p>
+        <button class="btn" onclick="startGame()">INITIALIZE</button>
+    </div>
+
+    <div id="help-overlay" class="overlay hidden">
+        <h2>HOW TO PLAY</h2>
+        <ul style="text-align: left; line-height: 1.6;">
+            <li>Tap/Click and Hold to fire a grapple to the nearest node.</li>
+            <li>While grappling, you will swing like a pendulum.</li>
+            <li>Release to launch yourself.</li>
+            <li>Collect Yellow Gems for +50 points.</li>
+            <li>Stay ahead of the rising red wall of death!</li>
+        </ul>
+        <button class="btn" onclick="toggleHelp()">CLOSE</button>
+    </div>
+
+    <div id="game-over" class="overlay hidden">
+        <h1 style="color: #ff4444;">SYSTEM FAILURE</h1>
+        <p>You were consumed by the void.</p>
+        <div style="font-size: 1.5rem; margin: 15px 0;">Score: <span id="final-score">0</span></div>
+        <button class="btn" onclick="startGame()">RETRY</button>
+    </div>
+
+    <div class="controls-hint">Click/Hold to Swing • Release to Launch</div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const slug = 'swing-volt-scramble';
+    
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+    let gameActive = false;
+    let player, nodes, gems, particles, voidY, cameraY;
+    let frame = 0;
+
+    const GRAVITY = 0.25;
+    const FRICTION = 0.985;
+    const SWING_FORCE = 0.08;
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    document.getElementById('best-val').innerText = bestScore;
+
+    class Player {
+        constructor() {
+            this.reset();
+        }
+        reset() {
+            this.x = canvas.width / 2;
+            this.y = canvas.height - 200;
+            this.vx = 0;
+            this.vy = 0;
+            this.radius = 12;
+            this.hookedTo = null;
+            this.angle = 0;
+            this.length = 0;
+            this.trail = [];
+        }
+        update() {
+            if (this.hookedTo) {
+                let dx = this.x - this.hookedTo.x;
+                let dy = this.y - this.hookedTo.y;
+                this.angle = Math.atan2(dy, dx);
+                this.length = Math.sqrt(dx*dx + dy*dy);
+
+                // Pendulum physics approximation
+                let angAcc = -0.01 * Math.cos(this.angle);
+                this.vx += angAcc * Math.sin(this.angle) * 15;
+                this.vy += angAcc * Math.cos(this.angle) * 15;
+
+                // Constrain length
+                this.x = this.hookedTo.x + Math.cos(this.angle) * this.length;
+                this.y = this.hookedTo.y + Math.sin(this.angle) * this.length;
+                
+                // Add centripetal/swing boost based on current speed
+                this.vx *= 0.995;
+                this.vy *= 0.995;
+            } else {
+                this.vy += GRAVITY;
+                this.vx *= FRICTION;
+                this.vy *= FRICTION;
+                this.x += this.vx;
+                this.y += this.vy;
+            }
+
+            // Boundaries
+            if (this.x < this.radius) { this.x = this.radius; this.vx *= -0.5; }
+            if (this.x > canvas.width - this.radius) { this.x = canvas.width - this.radius; this.vx *= -0.5; }
+
+            this.trail.push({x: this.x, y: this.y});
+            if (this.trail.length > 10) this.trail.shift();
+        }
+        draw() {
+            // Trail
+            ctx.beginPath();
+            this.trail.forEach((p, i) => {
+                ctx.lineTo(p.x, p.y - cameraY);
+            });
+            ctx.strokeStyle = `rgba(232, 93, 4, ${0.3})`;
+            ctx.lineWidth = 4;
+            ctx.stroke();
+
+            // Hook Line
+            if (this.hookedTo) {
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y - cameraY);
+                ctx.lineTo(this.hookedTo.x, this.hookedTo.y - cameraY);
+                ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+                ctx.setLineDash([5, 5]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Player Body
+            ctx.beginPath();
+            ctx.arc(this.x, this.y - cameraY, this.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#fff';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#E85D04';
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+    }
+
+    function spawnNode(y) {
+        return {
+            x: 50 + Math.random() * (canvas.width - 100),
+            y: y,
+            r: 8 + Math.random() * 4,
+            active: true
+        };
+    }
+
+    function spawnGem(y) {
+        return {
+            x: 50 + Math.random() * (canvas.width - 100),
+            y: y,
+            size: 10,
+            collected: false
+        };
+    }
+
+    function initLevel() {
+        player = new Player();
+        nodes = [];
+        gems = [];
+        particles = [];
+        cameraY = 0;
+        voidY = canvas.height + 400;
+        score = 0;
+        for(let i=0; i<10; i++) {
+            nodes.push(spawnNode(canvas.height - 300 - (i * 200)));
+        }
+    }
+
+    function toggleHelp() {
+        document.getElementById('help-overlay').classList.toggle('hidden');
+    }
+
+    function startGame() {
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-over').classList.add('hidden');
+        initLevel();
+        gameActive = true;
+        requestAnimationFrame(gameLoop);
+    }
+
+    function gameOver() {
+        gameActive = false;
+        document.getElementById('game-over').classList.remove('hidden');
+        document.getElementById('final-score').innerText = Math.floor(score);
+        if (score > bestScore) {
+            bestScore = Math.floor(score);
+            localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+            document.getElementById('best-val').innerText = bestScore;
+        }
+    }
+
+    function handleInputDown(e) {
+        if (!gameActive) return;
+        let minDist = 300;
+        let target = null;
+        nodes.forEach(n => {
+            let d = Math.sqrt((player.x - n.x)**2 + (player.y - n.y)**2);
+            if (d < minDist) {
+                minDist = d;
+                target = n;
+            }
+        });
+        if (target) player.hookedTo = target;
+    }
+
+    function handleInputUp() {
+        player.hookedTo = null;
+    }
+
+    window.addEventListener('mousedown', handleInputDown);
+    window.addEventListener('mouseup', handleInputUp);
+    window.addEventListener('touchstart', (e) => { e.preventDefault(); handleInputDown(e); });
+    window.addEventListener('touchend', handleInputUp);
+    window.addEventListener('keydown', (e) => { if(e.code === 'Space') handleInputDown(); });
+    window.addEventListener('keyup', (e) => { if(e.code === 'Space') handleInputUp(); });
+
+    function gameLoop() {
+        if (!gameActive) return;
+        frame++;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        player.update();
+
+        // Update Camera
+        let targetCamY = player.y - canvas.height * 0.6;
+        cameraY += (targetCamY - cameraY) * 0.1;
+
+        // The Void
+        voidY -= 1.2 + (score / 5000);
+        if (player.y > voidY) gameOver();
+
+        // Scoring based on height
+        let currentScoreHeight = Math.floor((canvas.height - player.y) / 10);
+        if (currentScoreHeight > score) score = currentScoreHeight;
+        document.getElementById('score-val').innerText = Math.floor(score);
+
+        // Procedural Nodes
+        if (nodes[nodes.length-1].y > player.y - 1000) {
+            nodes.push(spawnNode(nodes[nodes.length-1].y - 200 - Math.random() * 100));
+            if (Math.random() > 0.7) gems.push(spawnGem(nodes[nodes.length-1].y + 100));
+        }
+
+        // Cleanup old nodes
+        if (nodes[0].y > voidY + 200) nodes.shift();
+
+        // Drawing Nodes
+        nodes.forEach(n => {
+            ctx.beginPath();
+            ctx.arc(n.x, n.y - cameraY, n.r, 0, Math.PI * 2);
+            ctx.fillStyle = player.hookedTo === n ? '#fff' : '#444466';
+            ctx.fill();
+            if (player.hookedTo === n) {
+                ctx.strokeStyle = '#E85D04';
+                ctx.lineWidth = 3;
+                ctx.stroke();
+            }
+        });
+
+        // Drawing Gems
+        gems.forEach((g, idx) => {
+            if (g.collected) return;
+            let d = Math.sqrt((player.x - g.x)**2 + (player.y - g.y)**2);
+            if (d < 30) {
+                g.collected = true;
+                score += 50;
+                for(let i=0; i<8; i++) particles.push({x: g.x, y: g.y, vx: (Math.random()-0.5)*10, vy:(Math.random()-0.5)*10, life: 1});
+            }
+            ctx.save();
+            ctx.translate(g.x, g.y - cameraY);
+            ctx.rotate(frame * 0.05);
+            ctx.fillStyle = '#FFD700';
+            ctx.fillRect(-8, -8, 16, 16);
+            ctx.restore();
+        });
+
+        // Particles
+        particles.forEach((p, i) => {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            ctx.fillStyle = `rgba(255, 215, 0, ${p.life})`;
+            ctx.fillRect(p.x, p.y - cameraY, 4, 4);
+            if (p.life <= 0) particles.splice(i, 1);
+        });
+
+        player.draw();
+
+        // Void Visual
+        ctx.fillStyle = 'rgba(232, 93, 4, 0.4)';
+        ctx.fillRect(0, voidY - cameraY, canvas.width, canvas.height);
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = '#ff0000';
+        ctx.strokeStyle = '#ff4444';
+        ctx.lineWidth = 5;
+        ctx.beginPath();
+        ctx.moveTo(0, voidY - cameraY);
+        for(let x=0; x<canvas.width; x+=20) {
+            ctx.lineTo(x, voidY - cameraY + Math.sin((frame+x)*0.1)*10);
+        }
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+
+        requestAnimationFrame(gameLoop);
+    }
+</script>
+</body>
+</html>
