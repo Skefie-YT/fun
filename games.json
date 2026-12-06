@@ -2158,5 +2158,13 @@
     "category": "Puzzle",
     "accent": "#E85D04",
     "addedAt": "2026-12-06T19:46:21Z"
+  },
+  {
+    "slug": "azure-fulcrum",
+    "title": "Azure Fulcrum",
+    "description": "Drop neon blocks onto a pivoting sky-beam, counterbalance the torque, and stack as high as you can without tipping!",
+    "category": "Physics",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-06T20:42:02Z"
   }
 ]
