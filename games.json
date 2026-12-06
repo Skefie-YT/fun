@@ -2070,5 +2070,13 @@
     "category": "Physics",
     "accent": "#E85D04",
     "addedAt": "2026-12-06T08:15:06Z"
+  },
+  {
+    "slug": "logic-gate-flux",
+    "title": "Logic Gate Flux",
+    "description": "Rotate hexagonal tiles to bridge the energy flow from the source to the target terminal before the system overloads!",
+    "category": "Puzzle",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-06T09:48:12Z"
   }
 ]
