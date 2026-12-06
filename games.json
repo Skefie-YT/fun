@@ -2062,5 +2062,13 @@
     "category": "Physics",
     "accent": "#10B981",
     "addedAt": "2026-12-06T06:57:58Z"
+  },
+  {
+    "slug": "grapple-grid-surge",
+    "title": "Grapple Grid Surge",
+    "description": "Fling your energy hook between rotating nodes to escape the rising void and reach the data gateway!",
+    "category": "Physics",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-06T08:15:06Z"
   }
 ]
