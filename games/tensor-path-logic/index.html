@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tensor Path Logic</title>
+    <style>
+        :root {
+            --accent: #0EA5E9;
+            --bg: #0f172a;
+            --tile-bg: #1e293b;
+            --tile-active: #334155;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body { 
+            background: var(--bg); 
+            color: var(--text); 
+            font-family: 'Segoe UI', system-ui, sans-serif; 
+            overflow: hidden; 
+            height: 100dvh; 
+            display: flex; 
+            flex-direction: column; 
+        }
+        header {
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 1rem;
+            background: rgba(0,0,0,0.3);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            z-index: 10;
+        }
+        .back-btn { color: var(--text); text-decoration: none; font-size: 14px; border: 1px solid var(--accent); padding: 4px 12px; border-radius: 4px; }
+        .stats { display: flex; gap: 1rem; font-size: 14px; font-weight: bold; }
+        .how-to-btn { cursor: pointer; width: 28px; height: 28px; border-radius: 50%; border: 1px solid var(--text); display: flex; align-items: center; justify-content: center; }
+
+        #game-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            position: relative;
+            padding: 20px;
+        }
+
+        #grid {
+            display: grid;
+            gap: 8px;
+            background: rgba(0,0,0,0.2);
+            padding: 12px;
+            border-radius: 12px;
+            box-shadow: 0 0 40px rgba(0,0,0,0.5);
+            max-width: 95vw;
+            max-height: 70vh;
+        }
+
+        .tile {
+            width: 60px;
+            height: 60px;
+            background: var(--tile-bg);
+            border-radius: 8px;
+            position: relative;
+            cursor: pointer;
+            transition: transform 0.2s, background 0.3s;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        .tile:active { transform: scale(0.9); }
+        .tile.active { background: var(--tile-active); }
+        
+        /* Connector Visuals */
+        .pipe {
+            position: absolute;
+            background: #475569;
+            transition: background 0.3s, box-shadow 0.3s;
+        }
+        .tile.powered .pipe { 
+            background: var(--accent); 
+            box-shadow: 0 0 15px var(--accent);
+        }
+
+        .pipe-v { width: 8px; height: 100%; }
+        .pipe-h { width: 100%; height: 8px; }
+        .pipe-corner { width: 34px; height: 34px; border: 8px solid #475569; border-radius: 0; position: absolute; box-sizing: border-box; background: transparent !important; }
+        .tile.powered .pipe-corner { border-color: var(--accent); }
+
+        .source-node { width: 24px; height: 24px; background: #fff; border-radius: 50%; box-shadow: 0 0 20px #fff; z-index: 2; }
+        .target-node { width: 24px; height: 24px; border: 4px solid #475569; border-radius: 4px; transition: 0.3s; }
+        .tile.powered .target-node { border-color: var(--accent); background: var(--accent); box-shadow: 0 0 15px var(--accent); transform: rotate(45deg); }
+
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 100;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin-bottom: 1rem; }
+        button { 
+            background: var(--accent); color: white; border: none; 
+            padding: 12px 32px; border-radius: 8px; font-size: 18px; 
+            font-weight: bold; cursor: pointer; margin-top: 20px;
+        }
+        
+        .move-counter { font-size: 24px; margin-bottom: 10px; color: var(--accent); }
+
+        @media (max-width: 400px) {
+            .tile { width: 50px; height: 50px; }
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>LEVEL <span id="level-val">1</span></div>
+            <div>BEST <span id="best-val">0</span></div>
+        </div>
+        <div class="how-to-btn" onclick="toggleAbout()">?</div>
+    </header>
+
+    <div id="game-container">
+        <div class="move-counter">Energy: <span id="moves-val">0</span></div>
+        <div id="grid"></div>
+
+        <!-- Overlays -->
+        <div id="start-overlay" class="overlay">
+            <h1>Tensor Path</h1>
+            <p>Rotate nodes to connect the power source<br>to all terminal points.</p>
+            <p style="font-size: 14px; margin-top: 10px; opacity: 0.8;">Don't let your energy run out.</p>
+            <button onclick="startGame()">INITIALIZE</button>
+        </div>
+
+        <div id="about-overlay" class="overlay hidden">
+            <h1>How to Play</h1>
+            <p>1. Tap nodes to rotate them 90 degrees clockwise.</p>
+            <p>2. Connect the central source (glowing orb) to every square terminal.</p>
+            <p>3. Every rotation consumes 1 unit of Energy.</p>
+            <p>4. Complete levels to restore Energy and advance!</p>
+            <button onclick="toggleAbout()">CLOSE</button>
+        </div>
+
+        <div id="gameover-overlay" class="overlay hidden">
+            <h1 id="over-title">Out of Energy</h1>
+            <p>System collapse imminent.</p>
+            <button onclick="startGame()">REBOOT</button>
+        </div>
+    </div>
+
+    <script>
+        const SLUG = 'tensor-path-logic';
+        const gridEl = document.getElementById('grid');
+        const levelVal = document.getElementById('level-val');
+        const bestVal = document.getElementById('best-val');
+        const movesVal = document.getElementById('moves-val');
+        
+        let state = {
+            level: 1,
+            moves: 0,
+            gridSize: 4,
+            tiles: [],
+            best: localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0
+        };
+
+        bestVal.innerText = state.best;
+
+        // Tile types: 0:Straight, 1:Corner, 2:T-Junction, 3:Cross
+        // Directions: 0, 1, 2, 3 (Multiples of 90 deg)
+        
+        function toggleAbout() {
+            document.getElementById('about-overlay').classList.toggle('hidden');
+        }
+
+        function startGame() {
+            state.level = 1;
+            state.moves = 25;
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('gameover-overlay').classList.add('hidden');
+            loadLevel();
+        }
+
+        function loadLevel() {
+            state.gridSize = Math.min(6, 3 + Math.floor(state.level / 4));
+            levelVal.innerText = state.level;
+            movesVal.innerText = state.moves;
+            
+            gridEl.style.gridTemplateColumns = `repeat(${state.gridSize}, 1fr)`;
+            gridEl.innerHTML = '';
+            state.tiles = [];
+
+            // Generate Grid
+            for (let i = 0; i < state.gridSize * state.gridSize; i++) {
+                const type = Math.floor(Math.random() * 3); // 0, 1, 2 types
+                const rot = Math.floor(Math.random() * 4);
+                const isSource = (i === 0);
+                const isTarget = !isSource && Math.random() < 0.2;
+                
+                const tile = {
+                    id: i,
+                    type: isSource ? 3 : type,
+                    rotation: rot,
+                    isSource: isSource,
+                    isTarget: isTarget,
+                    powered: false
+                };
+                
+                state.tiles.push(tile);
+                const el = createTileEl(tile);
+                gridEl.appendChild(el);
+            }
+            
+            // Ensure at least one target
+            if (!state.tiles.some(t => t.isTarget)) {
+                state.tiles[state.tiles.length-1].isTarget = true;
+                renderTiles();
+            }
+
+            updatePower();
+        }
+
+        function createTileEl(tile) {
+            const div = document.createElement('div');
+            div.className = 'tile';
+            div.id = `tile-${tile.id}`;
+            div.onclick = () => rotateTile(tile.id);
+            
+            const content = document.createElement('div');
+            content.className = 'content';
+            
+            // Visual connectors based on type
+            // 0: Straight (Top-Bottom)
+            // 1: Corner (Top-Right)
+            // 2: T-Shape (Top-Left-Right)
+            // 3: Cross (All)
+
+            if (tile.type === 0) {
+                const p = document.createElement('div');
+                p.className = 'pipe pipe-v';
+                div.appendChild(p);
+            } else if (tile.type === 1) {
+                const p = document.createElement('div');
+                p.className = 'pipe-corner';
+                p.style.top = '0'; p.style.right = '0';
+                p.style.borderLeft = 'none'; p.style.borderBottom = 'none';
+                div.appendChild(p);
+            } else if (tile.type === 2) {
+                const p1 = document.createElement('div'); p1.className = 'pipe pipe-h';
+                const p2 = document.createElement('div'); p2.className = 'pipe pipe-v';
+                p2.style.height = '50%'; p2.style.top = '0';
+                div.appendChild(p1); div.appendChild(p2);
+            } else {
+                const p1 = document.createElement('div'); p1.className = 'pipe pipe-h';
+                const p2 = document.createElement('div'); p2.className = 'pipe pipe-v';
+                div.appendChild(p1); div.appendChild(p2);
+            }
+
+            if (tile.isSource) {
+                const s = document.createElement('div');
+                s.className = 'source-node';
+                div.appendChild(s);
+            }
+            if (tile.isTarget) {
+                const t = document.createElement('div');
+                t.className = 'target-node';
+                div.appendChild(t);
+            }
+
+            return div;
+        }
+
+        function rotateTile(id) {
+            if (state.moves <= 0) return;
+            const tile = state.tiles[id];
+            tile.rotation = (tile.rotation + 1) % 4;
+            state.moves--;
+            movesVal.innerText = state.moves;
+            
+            renderTiles();
+            updatePower();
+            checkGameOver();
+        }
+
+        function renderTiles() {
+            state.tiles.forEach(tile => {
+                const el = document.getElementById(`tile-${tile.id}`);
+                el.style.transform = `rotate(${tile.rotation * 90}deg)`;
+                if (tile.powered) el.classList.add('powered');
+                else el.classList.remove('powered');
+            });
+        }
+
+        function getConnections(tile) {
+            // Returns booleans [Top, Right, Bottom, Left] based on type and rotation
+            let base = [];
+            if (tile.type === 0) base = [true, false, true, false]; // Straight
+            else if (tile.type === 1) base = [true, true, false, false]; // Corner
+            else if (tile.type === 2) base = [true, true, false, true]; // T-Shape
+            else base = [true, true, true, true]; // Cross
+
+            const rot = tile.rotation;
+            const result = [false, false, false, false];
+            for (let i = 0; i < 4; i++) {
+                if (base[i]) result[(i + rot) % 4] = true;
+            }
+            return result;
+        }
+
+        function updatePower() {
+            // Reset power
+            state.tiles.forEach(t => t.powered = false);
+            
+            const stack = [state.tiles[0]];
+            state.tiles[0].powered = true;
+            
+            const visited = new Set();
+
+            while (stack.length > 0) {
+                const current = stack.pop();
+                visited.add(current.id);
+                current.powered = true;
+
+                const connections = getConnections(current);
+                const x = current.id % state.gridSize;
+                const y = Math.floor(current.id / state.gridSize);
+
+                // Neighbors: 0:Top, 1:Right, 2:Bottom, 3:Left
+                const neighbors = [
+                    { idx: current.id - state.gridSize, dir: 2, valid: y > 0 },
+                    { idx: current.id + 1, dir: 3, valid: x < state.gridSize - 1 },
+                    { idx: current.id + state.gridSize, dir: 0, valid: y < state.gridSize - 1 },
+                    { idx: current.id - 1, dir: 1, valid: x > 0 }
+                ];
+
+                neighbors.forEach((n, i) => {
+                    if (n.valid && connections[i] && !visited.has(n.idx)) {
+                        const neighborTile = state.tiles[n.idx];
+                        const nConns = getConnections(neighborTile);
+                        if (nConns[n.dir]) {
+                            stack.push(neighborTile);
+                        }
+                    }
+                });
+            }
+            
+            renderTiles();
+            checkWin();
+        }
+
+        function checkWin() {
+            const targets = state.tiles.filter(t => t.isTarget);
+            const allPowered = targets.every(t => t.powered);
+            
+            if (allPowered && targets.length > 0) {
+                setTimeout(() => {
+                    state.level++;
+                    state.moves += 10 + state.gridSize;
+                    if (state.level > state.best) {
+                        state.best = state.level;
+                        localStorage.setItem('fun_arcade_highscore_' + SLUG, state.best);
+                        bestVal.innerText = state.best;
+                    }
+                    loadLevel();
+                }, 500);
+            }
+        }
+
+        function checkGameOver() {
+            if (state.moves <= 0) {
+                // Final check if that last move won
+                const targets = state.tiles.filter(t => t.isTarget);
+                if (targets.every(t => t.powered)) return;
+
+                document.getElementById('gameover-overlay').classList.remove('hidden');
+                document.getElementById('over-title').innerText = "Out of Energy";
+            }
+        }
+    </script>
+</body>
+</html>

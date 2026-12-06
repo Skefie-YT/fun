@@ -2118,5 +2118,13 @@
     "category": "Physics",
     "accent": "#E85D04",
     "addedAt": "2026-12-06T14:44:51Z"
+  },
+  {
+    "slug": "tensor-path-logic",
+    "title": "Tensor Path Logic",
+    "description": "Rotate nodes to direct the light pulse and illuminate all terminals on the grid before your power runs out!",
+    "category": "Puzzle",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-06T15:39:47Z"
   }
 ]
