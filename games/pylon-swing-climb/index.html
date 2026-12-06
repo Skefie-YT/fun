@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pylon Swing Climb</title>
+    <style>
+        :root {
+            --accent: #10B981;
+            --bg: #0F172A;
+            --text: #F8FAFC;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            touch-action: none;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            background: #020617;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .hud-left, .hud-right {
+            display: flex;
+            gap: 15px;
+            pointer-events: auto;
+        }
+        .back-btn, .icon-btn {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            text-decoration: none;
+            padding: 8px 14px;
+            border-radius: 8px;
+            font-size: 14px;
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            backdrop-filter: blur(4px);
+            cursor: pointer;
+        }
+        .score-display {
+            text-align: center;
+            font-weight: bold;
+            font-size: 20px;
+            color: var(--accent);
+            text-shadow: 0 0 10px rgba(16, 185, 129, 0.5);
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 100;
+        }
+        .overlay h1 {
+            margin: 0 0 10px;
+            font-size: 32px;
+            color: var(--accent);
+        }
+        .btn {
+            background: var(--accent);
+            color: #000;
+            border: none;
+            padding: 12px 30px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.1s;
+        }
+        .btn:active { transform: scale(0.95); }
+        .hidden { display: none !important; }
+        .how-to-box {
+            background: rgba(255, 255, 255, 0.05);
+            padding: 20px;
+            border-radius: 12px;
+            max-width: 300px;
+            font-size: 14px;
+            line-height: 1.5;
+            border: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            left: 0;
+            width: 100%;
+            text-align: center;
+            font-size: 12px;
+            opacity: 0.6;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud">
+        <div class="hud-left">
+            <a href="../../" class="back-btn">Back</a>
+        </div>
+        <div class="score-display">
+            <div id="score">0m</div>
+            <div id="best" style="font-size: 10px; opacity: 0.8;">BEST: 0m</div>
+        </div>
+        <div class="hud-right">
+            <button class="icon-btn" id="mute-btn">🔊</button>
+            <button class="icon-btn" id="help-btn">?</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Start Overlay -->
+    <div id="start-overlay" class="overlay">
+        <h1>Pylon Swing</h1>
+        <p>Swing upward to escape the rising static flood.</p>
+        <div class="how-to-box">
+            Hold <b>Space</b> or <b>Touch</b> to grapple onto the nearest green pylon. Release at the peak of your swing to launch higher!
+        </div>
+        <button class="btn" id="start-btn">START CLIMB</button>
+    </div>
+
+    <!-- Help Overlay -->
+    <div id="help-overlay" class="overlay hidden">
+        <h1>How to Play</h1>
+        <div class="how-to-box">
+            - Grapple to pylons to gain momentum.<br>
+            - Physics-based swinging: length matters!<br>
+            - Stay ahead of the rising red hazard.<br>
+            - Collect yellow nodes for bonus lift.<br>
+            - Tap/Hold/Release to navigate.
+        </div>
+        <button class="btn" id="close-help-btn">GOT IT</button>
+    </div>
+
+    <!-- Game Over Overlay -->
+    <div id="game-over-overlay" class="overlay hidden">
+        <h1 id="over-title">CRASHED!</h1>
+        <p id="final-score">Height reached: 0m</p>
+        <button class="btn" id="restart-btn">TRY AGAIN</button>
+    </div>
+
+    <div class="controls-hint">Hold to Grapple • Release to Fly</div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const startOverlay = document.getElementById('start-overlay');
+    const helpOverlay = document.getElementById('help-overlay');
+    const gameOverOverlay = document.getElementById('game-over-overlay');
+    const muteBtn = document.getElementById('mute-btn');
+
+    let width, height, dpr;
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_pylon-swing-climb') || 0;
+    let gameActive = false;
+    let muted = false;
+
+    // Game Settings
+    const GRAVITY = 0.25;
+    const FRICTION = 0.995;
+    const PYLON_SPACING = 180;
+    const RISING_FLOOR_SPEED = 1.2;
+    const HAZARD_COLOR = '#EF4444';
+    const ACCENT = '#10B981';
+
+    // Game State
+    let player, pylons, particles, cameraY, risingFloorY, isGrappling, targetPylon, grappleLength, grappleAngle;
+
+    function init() {
+        resize();
+        bestEl.innerText = `BEST: ${bestScore}m`;
+        
+        player = {
+            x: width / 2,
+            y: height - 150,
+            vx: 0,
+            vy: 0,
+            radius: 10,
+            angleVel: 0
+        };
+
+        pylons = [];
+        particles = [];
+        cameraY = 0;
+        risingFloorY = height + 100;
+        score = 0;
+        isGrappling = false;
+        targetPylon = null;
+
+        // Initial pylons
+        for (let i = 0; i < 6; i++) {
+            spawnPylon(height - i * PYLON_SPACING);
+        }
+    }
+
+    function spawnPylon(y) {
+        pylons.push({
+            x: 50 + Math.random() * (width - 100),
+            y: y,
+            radius: 8,
+            active: true
+        });
+    }
+
+    function resize() {
+        dpr = window.devicePixelRatio || 1;
+        width = canvas.parentElement.offsetWidth;
+        height = canvas.parentElement.offsetHeight;
+        canvas.width = width * dpr;
+        canvas.height = height * dpr;
+        ctx.scale(dpr, dpr);
+    }
+
+    window.addEventListener('resize', resize);
+
+    // Input handling
+    const startGrapple = () => {
+        if (!gameActive || isGrappling) return;
+        
+        let closest = null;
+        let minDist = Infinity;
+
+        pylons.forEach(p => {
+            const dist = Math.hypot(player.x - p.x, player.y - p.y);
+            if (dist < 250 && p.y < player.y + 50 && dist < minDist) {
+                minDist = dist;
+                closest = p;
+            }
+        });
+
+        if (closest) {
+            isGrappling = true;
+            targetPylon = closest;
+            grappleLength = minDist;
+            grappleAngle = Math.atan2(player.y - targetPylon.y, player.x - targetPylon.x);
+            playSound(440, 0.1);
+        }
+    };
+
+    const endGrapple = () => {
+        if (isGrappling) {
+            isGrappling = false;
+            targetPylon = null;
+            playSound(660, 0.05);
+        }
+    };
+
+    window.addEventListener('mousedown', startGrapple);
+    window.addEventListener('mouseup', endGrapple);
+    window.addEventListener('touchstart', (e) => { e.preventDefault(); startGrapple(); });
+    window.addEventListener('touchend', endGrapple);
+    window.addEventListener('keydown', (e) => { if (e.code === 'Space') startGrapple(); });
+    window.addEventListener('keyup', (e) => { if (e.code === 'Space') endGrapple(); });
+
+    function update() {
+        if (!gameActive) return;
+
+        if (isGrappling && targetPylon) {
+            // Pendulum physics
+            const pylonX = targetPylon.x;
+            const pylonY = targetPylon.y;
+            
+            const angAcc = -GRAVITY * Math.sin(grappleAngle) / (grappleLength / 20);
+            player.angleVel += angAcc;
+            player.angleVel *= 0.998; // Air resistance
+            grappleAngle += player.angleVel;
+
+            const oldX = player.x;
+            const oldY = player.y;
+            player.x = pylonX + Math.cos(grappleAngle) * grappleLength;
+            player.y = pylonY + Math.sin(grappleAngle) * grappleLength;
+            
+            player.vx = player.x - oldX;
+            player.vy = player.y - oldY;
+        } else {
+            player.vy += GRAVITY;
+            player.x += player.vx;
+            player.y += player.vy;
+            player.vx *= FRICTION;
+            player.vy *= FRICTION;
+        }
+
+        // Screen Wrap
+        if (player.x < 0) player.x = width;
+        if (player.x > width) player.x = 0;
+
+        // Camera Follow
+        const targetCamY = player.y - height * 0.6;
+        if (targetCamY < cameraY) cameraY += (targetCamY - cameraY) * 0.1;
+
+        // Score calculation
+        const currentScore = Math.floor(Math.abs(Math.min(0, player.y - (height - 150))) / 10);
+        if (currentScore > score) {
+            score = currentScore;
+            scoreEl.innerText = `${score}m`;
+        }
+
+        // Rising Floor
+        risingFloorY -= RISING_FLOOR_SPEED + (score / 500);
+
+        // Pylon spawning and cleaning
+        if (pylons[pylons.length - 1].y > cameraY - 100) {
+            spawnPylon(pylons[pylons.length - 1].y - PYLON_SPACING);
+        }
+        if (pylons[0].y > cameraY + height + 200) {
+            pylons.shift();
+        }
+
+        // Game Over Conditions
+        if (player.y > risingFloorY || player.y > cameraY + height + 100) {
+            gameOver();
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, width, height);
+
+        // Background detail
+        ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+        ctx.lineWidth = 1;
+        for(let i = 0; i < width; i += 50) {
+            ctx.beginPath();
+            ctx.moveTo(i, 0);
+            ctx.lineTo(i, height);
+            ctx.stroke();
+        }
+
+        ctx.save();
+        ctx.translate(0, -cameraY);
+
+        // Draw Pylons
+        pylons.forEach(p => {
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+            ctx.fillStyle = ACCENT;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = ACCENT;
+            ctx.fill();
+            ctx.shadowBlur = 0;
+            
+            // Pylon pulse ring
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.radius + 5 + Math.sin(Date.now()/200)*2, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(16, 185, 129, 0.3)';
+            ctx.stroke();
+        });
+
+        // Draw Grapple line
+        if (isGrappling && targetPylon) {
+            ctx.beginPath();
+            ctx.moveTo(player.x, player.y);
+            ctx.lineTo(targetPylon.x, targetPylon.y);
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 2;
+            ctx.setLineDash([5, 5]);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // Draw Player
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+        ctx.fillStyle = '#FFF';
+        ctx.shadowBlur = 20;
+        ctx.shadowColor = '#FFF';
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Draw Hazard Floor
+        ctx.fillStyle = HAZARD_COLOR;
+        ctx.shadowBlur = 25;
+        ctx.shadowColor = HAZARD_COLOR;
+        ctx.fillRect(-50, risingFloorY, width + 100, height + 1000);
+        
+        // Static noise on floor
+        ctx.globalAlpha = 0.3;
+        for(let i=0; i<5; i++) {
+            ctx.fillRect(Math.random()*width, risingFloorY + Math.random()*20 - 10, Math.random()*50, 2);
+        }
+        ctx.globalAlpha = 1.0;
+
+        ctx.restore();
+
+        if (gameActive) requestAnimationFrame(() => {
+            update();
+            draw();
+        });
+    }
+
+    function gameOver() {
+        gameActive = false;
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_pylon-swing-climb', bestScore);
+            bestEl.innerText = `BEST: ${bestScore}m`;
+        }
+        document.getElementById('final-score').innerText = `Height reached: ${score}m`;
+        gameOverOverlay.classList.remove('hidden');
+    }
+
+    // Audio engine
+    const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    function playSound(freq, duration) {
+        if (muted) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'square';
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    // Buttons
+    document.getElementById('start-btn').onclick = () => {
+        startOverlay.classList.add('hidden');
+        gameActive = true;
+        init();
+        draw();
+    };
+
+    document.getElementById('restart-btn').onclick = () => {
+        gameOverOverlay.classList.add('hidden');
+        gameActive = true;
+        init();
+        draw();
+    };
+
+    document.getElementById('help-btn').onclick = () => {
+        helpOverlay.classList.remove('hidden');
+    };
+
+    document.getElementById('close-help-btn').onclick = () => {
+        helpOverlay.classList.add('hidden');
+    };
+
+    muteBtn.onclick = () => {
+        muted = !muted;
+        muteBtn.innerText = muted ? '🔇' : '🔊';
+    };
+
+    // Initial setup
+    resize();
+    ctx.fillStyle = '#020617';
+    ctx.fillRect(0,0,width,height);
+    bestEl.innerText = `BEST: ${bestScore}m`;
+</script>
+</body>
+</html>

@@ -2054,5 +2054,13 @@
     "category": "Puzzle",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-06T05:54:56Z"
+  },
+  {
+    "slug": "pylon-swing-climb",
+    "title": "Pylon Swing Climb",
+    "description": "Grapple between electric pylons, build swinging momentum, and launch yourself upward to outrun the rising energy storm!",
+    "category": "Physics",
+    "accent": "#10B981",
+    "addedAt": "2026-12-06T06:57:58Z"
   }
 ]
