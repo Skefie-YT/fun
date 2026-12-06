@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cipher Spark Duel</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EC4899;
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --text: #f8fafc;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            touch-action: manipulation;
+        }
+
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Orbitron', sans-serif;
+            height: 100dvh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        #hud {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            background: rgba(0, 0, 0, 0.4);
+            z-index: 10;
+        }
+
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            border: 1px solid var(--accent);
+            padding: 4px 12px;
+            border-radius: 4px;
+            font-size: 0.8rem;
+        }
+
+        .stat-group {
+            display: flex;
+            gap: 20px;
+            font-size: 0.9rem;
+        }
+
+        .how-to-btn {
+            background: none;
+            border: 1px solid var(--text);
+            color: var(--text);
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        #game-container {
+            flex-grow: 1;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            width: 100%;
+            max-width: 350px;
+            aspect-ratio: 1;
+        }
+
+        .node {
+            background: var(--panel);
+            border: 2px solid #334155;
+            border-radius: 12px;
+            position: relative;
+            cursor: pointer;
+            transition: transform 0.1s, border-color 0.2s;
+            box-shadow: 0 0 10px rgba(0,0,0,0.3);
+        }
+
+        .node:active {
+            transform: scale(0.95);
+        }
+
+        .node.active {
+            border-color: var(--accent);
+            box-shadow: 0 0 25px var(--accent);
+            background: var(--accent);
+        }
+
+        .node.error {
+            border-color: #ef4444;
+            background: #ef4444;
+            box-shadow: 0 0 25px #ef4444;
+        }
+
+        #overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            text-align: center;
+            padding: 40px;
+        }
+
+        .hidden {
+            display: none !important;
+        }
+
+        h1 {
+            color: var(--accent);
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        button.main-btn {
+            background: var(--accent);
+            border: none;
+            color: white;
+            padding: 12px 30px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.1rem;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 4px 15px rgba(236, 72, 153, 0.4);
+        }
+
+        #status-bar {
+            margin-bottom: 20px;
+            font-size: 1.2rem;
+            height: 30px;
+            color: var(--accent);
+        }
+
+        #timer-bar {
+            width: 100%;
+            max-width: 350px;
+            height: 6px;
+            background: #1e293b;
+            margin-top: 20px;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        #timer-fill {
+            height: 100%;
+            width: 100%;
+            background: var(--accent);
+            transition: width 0.1s linear;
+        }
+
+        .footer-hint {
+            position: absolute;
+            bottom: 15px;
+            font-size: 0.7rem;
+            opacity: 0.6;
+        }
+
+        #mute-btn {
+            cursor: pointer;
+            font-size: 1.2rem;
+            margin-left: 10px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stat-group">
+            <span>Score: <span id="score-val">0</span></span>
+            <span>Best: <span id="best-val">0</span></span>
+        </div>
+        <div style="display:flex; align-items:center;">
+            <button class="how-to-btn" onclick="toggleHelp()">?</button>
+            <span id="mute-btn" onclick="toggleMute()">🔊</span>
+        </div>
+    </div>
+
+    <div id="game-container">
+        <div id="status-bar">READY?</div>
+        <div id="grid"></div>
+        <div id="timer-bar"><div id="timer-fill"></div></div>
+        <div class="footer-hint">CIPHER SPARK SYSTEM ONLINE</div>
+
+        <!-- Overlays -->
+        <div id="overlay" class="">
+            <h1 id="overlay-title">Cipher Spark</h1>
+            <p id="overlay-desc">Watch the sequence of sparks and repeat it exactly to breach the system.</p>
+            <button class="main-btn" onclick="startGame()">INITIALIZE</button>
+        </div>
+
+        <div id="help-overlay" class="hidden" style="position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.85); z-index:200; display:flex; flex-direction:column; align-items:center; justify-content:center; padding:30px; text-align:center;">
+            <h2>How to Play</h2>
+            <p>1. The grid will flash a sequence.</p>
+            <p>2. Wait for "YOUR TURN" to appear.</p>
+            <p>3. Tap the nodes in the exact order.</p>
+            <p>4. Be quick! The timer drains while you think.</p>
+            <button class="main-btn" onclick="toggleHelp()">CLOSE</button>
+        </div>
+    </div>
+
+    <script>
+        const slug = 'cipher-spark-duel';
+        const grid = document.getElementById('grid');
+        const scoreVal = document.getElementById('score-val');
+        const bestVal = document.getElementById('best-val');
+        const statusBar = document.getElementById('status-bar');
+        const timerFill = document.getElementById('timer-fill');
+        const overlay = document.getElementById('overlay');
+        const overlayTitle = document.getElementById('overlay-title');
+        const overlayDesc = document.getElementById('overlay-desc');
+
+        let sequence = [];
+        let userSequence = [];
+        let score = 0;
+        let isPlaying = false;
+        let isDisplaying = false;
+        let muted = false;
+        let timeLeft = 100;
+        let timerInterval = null;
+        let currentLevel = 1;
+
+        // Create Grid
+        for (let i = 0; i < 9; i++) {
+            const node = document.createElement('div');
+            node.className = 'node';
+            node.dataset.index = i;
+            node.addEventListener('mousedown', () => handleNodeClick(i));
+            node.addEventListener('touchstart', (e) => { e.preventDefault(); handleNodeClick(i); });
+            grid.appendChild(node);
+        }
+
+        const nodes = document.querySelectorAll('.node');
+
+        // LocalStorage High Score
+        let highscore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        bestVal.innerText = highscore;
+
+        // Audio Setup
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playTone(freq, duration, type = 'sine') {
+            if (muted) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function startGame() {
+            overlay.classList.add('hidden');
+            score = 0;
+            currentLevel = 1;
+            sequence = [];
+            scoreVal.innerText = score;
+            nextRound();
+        }
+
+        function nextRound() {
+            userSequence = [];
+            isDisplaying = true;
+            statusBar.innerText = "WATCHING...";
+            statusBar.style.color = "#64748b";
+            timerFill.style.width = "100%";
+            
+            // Add new step to sequence
+            sequence.push(Math.floor(Math.random() * 9));
+            
+            let i = 0;
+            const interval = setInterval(() => {
+                flashNode(sequence[i]);
+                i++;
+                if (i >= sequence.length) {
+                    clearInterval(interval);
+                    setTimeout(() => {
+                        isDisplaying = false;
+                        statusBar.innerText = "YOUR TURN!";
+                        statusBar.style.color = "#EC4899";
+                        startTimer();
+                    }, 500);
+                }
+            }, 600 - Math.min(score * 15, 300));
+        }
+
+        function flashNode(index) {
+            nodes[index].classList.add('active');
+            playTone(200 + (index * 40), 0.3, 'square');
+            setTimeout(() => nodes[index].classList.remove('active'), 300);
+        }
+
+        function handleNodeClick(index) {
+            if (isDisplaying || !isPlaying) return;
+
+            if (index === sequence[userSequence.length]) {
+                userSequence.push(index);
+                nodes[index].classList.add('active');
+                playTone(300 + (index * 50), 0.2);
+                setTimeout(() => nodes[index].classList.remove('active'), 150);
+
+                if (userSequence.length === sequence.length) {
+                    stopTimer();
+                    score++;
+                    scoreVal.innerText = score;
+                    if (score > highscore) {
+                        highscore = score;
+                        bestVal.innerText = highscore;
+                        localStorage.setItem('fun_arcade_highscore_' + slug, highscore);
+                    }
+                    setTimeout(nextRound, 800);
+                }
+            } else {
+                gameOver("WRONG SEQUENCE");
+            }
+        }
+
+        function startTimer() {
+            isPlaying = true;
+            timeLeft = 100;
+            const speed = 0.2 + (score * 0.05);
+            timerInterval = setInterval(() => {
+                timeLeft -= speed;
+                timerFill.style.width = timeLeft + "%";
+                if (timeLeft <= 0) {
+                    gameOver("TIME EXPIRED");
+                }
+            }, 16);
+        }
+
+        function stopTimer() {
+            clearInterval(timerInterval);
+            isPlaying = false;
+        }
+
+        function gameOver(reason) {
+            stopTimer();
+            isPlaying = false;
+            playTone(100, 0.5, 'sawtooth');
+            nodes.forEach(n => n.classList.add('error'));
+            setTimeout(() => nodes.forEach(n => n.classList.remove('error')), 500);
+            
+            overlayTitle.innerText = "System Failure";
+            overlayDesc.innerText = `${reason}! You reached Level ${score}.`;
+            overlay.classList.remove('hidden');
+        }
+
+        function toggleMute() {
+            muted = !muted;
+            document.getElementById('mute-btn').innerText = muted ? "🔇" : "🔊";
+        }
+
+        function toggleHelp() {
+            const help = document.getElementById('help-overlay');
+            help.classList.toggle('hidden');
+        }
+    </script>
+</body>
+</html>

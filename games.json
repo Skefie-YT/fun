@@ -2174,5 +2174,13 @@
     "category": "Physics",
     "accent": "#F59E0B",
     "addedAt": "2026-12-06T21:40:24Z"
+  },
+  {
+    "slug": "cipher-spark-duel",
+    "title": "Cipher Spark Duel",
+    "description": "Memorize the sequence of glowing sparks and strike them back to overload the enemy firewall!",
+    "category": "Puzzle",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-06T22:41:03Z"
   }
 ]
