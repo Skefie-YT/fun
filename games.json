@@ -2086,5 +2086,13 @@
     "category": "Reflex",
     "accent": "#E85D04",
     "addedAt": "2026-12-06T10:47:12Z"
+  },
+  {
+    "slug": "starlight-garrison",
+    "title": "Starlight Garrison",
+    "description": "Aim your central plasma cannon and deploy orbiting auto-turrets to defend the starlight core against waves of void invaders.",
+    "category": "Action",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-06T11:43:54Z"
   }
 ]
