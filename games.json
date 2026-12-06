@@ -2078,5 +2078,13 @@
     "category": "Puzzle",
     "accent": "#EC4899",
     "addedAt": "2026-12-06T09:48:12Z"
+  },
+  {
+    "slug": "magma-valve",
+    "title": "Magma Valve",
+    "description": "Tap or press Space to vent superheated magma the instant it crosses the golden valve zone!",
+    "category": "Reflex",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-06T10:47:12Z"
   }
 ]
