@@ -2190,5 +2190,13 @@
     "category": "Reflex",
     "accent": "#10B981",
     "addedAt": "2026-12-06T23:36:56Z"
+  },
+  {
+    "slug": "solaris-chain",
+    "title": "Solaris Chain",
+    "description": "Charge tiles to overload and fire 4-way solar beams that convert colors and trigger massive chain reactions!",
+    "category": "Puzzle",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-07T00:50:07Z"
   }
 ]

@@ -1,0 +1,574 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Solaris Chain - Fun Arcade</title>
+<style>
+  :root {
+    --bg: #0b0f19;
+    --panel: #131a2a;
+    --border: #232f4b;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --accent: #F59E0B;
+    --c0: #F59E0B;
+    --c1: #06B6D4;
+    --c2: #F43F5E;
+    --c3: #10B981;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100dvh; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column; user-select: none;
+  }
+  header {
+    height: 54px; padding: 0 12px;
+    display: flex; align-items: center; justify-content: space-between;
+    background: rgba(19, 26, 42, 0.9); border-bottom: 1px solid var(--border);
+    flex-shrink: 0; z-index: 10;
+  }
+  .left-group, .right-group { display: flex; align-items: center; gap: 8px; }
+  .back-btn {
+    text-decoration: none; color: var(--text); font-size: 13px; font-weight: 600;
+    padding: 6px 12px; border-radius: 8px; background: #1e293b; border: 1px solid var(--border);
+    transition: background 0.15s;
+  }
+  .back-btn:hover { background: #2d3b54; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border);
+    background: #1e293b; color: var(--text); font-weight: 700; font-size: 15px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s;
+  }
+  .icon-btn:hover { background: #2d3b54; }
+  .hud {
+    display: flex; align-items: center; gap: 14px;
+  }
+  .stat { text-align: center; line-height: 1.1; }
+  .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--muted); }
+  .stat-val { font-size: 16px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+  .stat-val.accent { color: var(--accent); }
+
+  main {
+    flex: 1; position: relative; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 10px; overflow: hidden;
+  }
+  .status-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; max-width: 440px; margin-bottom: 10px; padding: 8px 14px;
+    background: var(--panel); border: 1px solid var(--border); border-radius: 12px;
+  }
+  .wave-badge {
+    font-size: 13px; font-weight: 700; color: var(--accent);
+    background: rgba(245, 158, 11, 0.12); padding: 4px 10px; border-radius: 20px;
+  }
+  .moves-box { display: flex; align-items: center; gap: 6px; font-size: 14px; font-weight: 700; }
+  .moves-num { font-size: 18px; color: #38bdf8; font-variant-numeric: tabular-nums; }
+  .moves-num.low { color: #f43f5e; animation: pulse 0.8s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }
+
+  .board-wrap {
+    position: relative; width: min(92vw, 440px); height: min(92vw, 440px);
+    max-height: calc(100dvh - 190px); max-width: calc(100dvh - 190px);
+    background: var(--panel); border: 2px solid var(--border); border-radius: 16px;
+    padding: 8px; box-shadow: 0 16px 40px rgba(0,0,0,0.5);
+  }
+  canvas {
+    width: 100%; height: 100%; display: block; border-radius: 10px; cursor: pointer;
+    touch-action: manipulation;
+  }
+
+  .hint-bar {
+    margin-top: 10px; font-size: 12px; color: var(--muted); text-align: center;
+  }
+
+  .overlay {
+    position: absolute; inset: 0; background: rgba(11, 15, 25, 0.88);
+    backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center;
+    z-index: 20; padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border); border-radius: 18px;
+    padding: 24px; max-width: 380px; width: 100%; text-align: center;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+  }
+  .card h1 { font-size: 26px; font-weight: 800; margin-bottom: 8px; color: var(--accent); }
+  .card h2 { font-size: 22px; font-weight: 800; margin-bottom: 10px; }
+  .card p { font-size: 14px; line-height: 1.5; color: var(--muted); margin-bottom: 16px; }
+  .rules-list { text-align: left; font-size: 13px; color: #cbd5e1; margin-bottom: 18px; padding-left: 18px; line-height: 1.6; }
+  .rules-list li { margin-bottom: 6px; }
+  .btn-primary {
+    width: 100%; padding: 12px 20px; border: none; border-radius: 10px;
+    background: var(--accent); color: #0b0f19; font-size: 16px; font-weight: 800;
+    cursor: pointer; transition: transform 0.1s, filter 0.15s;
+  }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .btn-primary:active { transform: scale(0.97); }
+  .final-score { font-size: 36px; font-weight: 900; color: var(--text); margin: 8px 0 4px; }
+</style>
+</head>
+<body>
+<header>
+  <div class="left-group">
+    <a href="../../" class="back-btn">Back</a>
+  </div>
+  <div class="hud">
+    <div class="stat">
+      <div class="stat-label">Score</div>
+      <div class="stat-val" id="scoreEl">0</div>
+    </div>
+    <div class="stat">
+      <div class="stat-label">Best</div>
+      <div class="stat-val accent" id="bestEl">0</div>
+    </div>
+  </div>
+  <div class="right-group">
+    <button class="icon-btn" id="soundBtn" title="Toggle Sound">🔊</button>
+    <button class="icon-btn" id="helpBtn" title="How to Play">?</button>
+  </div>
+</header>
+
+<main>
+  <div class="status-bar">
+    <div class="wave-badge" id="waveEl">Wave 1</div>
+    <div class="moves-box">Charges: <span class="moves-num" id="movesEl">8</span></div>
+  </div>
+
+  <div class="board-wrap" id="boardWrap">
+    <canvas id="gameCanvas"></canvas>
+  </div>
+
+  <div class="hint-bar">Tap or Click a tile (or Arrow Keys + Space) to inject a Solar Charge</div>
+
+  <!-- Start Overlay -->
+  <div class="overlay" id="startOverlay">
+    <div class="card">
+      <h1>Solaris Chain</h1>
+      <p>Inject Solar Charges into tiles to overload them. Detonations fire 4-way beams that convert colors and trigger massive chain reactions!</p>
+      <button class="btn-primary" id="startBtn">Start Game</button>
+    </div>
+  </div>
+
+  <!-- Help Overlay -->
+  <div class="overlay hidden" id="helpOverlay">
+    <div class="card">
+      <h2>How to Play</h2>
+      <ul class="rules-list">
+        <li><strong>Charge:</strong> Click/tap any tile to add <strong>+1 pip</strong>.</li>
+        <li><strong>Overload:</strong> At <strong>4 pips</strong>, a tile detonates and fires 4-way solar beams!</li>
+        <li><strong>Color Match:</strong> Beams convert neighbors to the same color. Hitting a <strong>matching color</strong> adds <strong>+2 pips</strong> instead of +1!</li>
+        <li><strong>Clear Wave:</strong> Detonate all tiles on the board to advance and earn bonus Charges.</li>
+      </ul>
+      <button class="btn-primary" id="closeHelpBtn">Got It</button>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div class="overlay hidden" id="gameOverOverlay">
+    <div class="card">
+      <h2>Out of Charges!</h2>
+      <p>Your solar core ran dry.</p>
+      <div class="final-score" id="finalScoreEl">0</div>
+      <p id="bestMsgEl">Best: 0</p>
+      <button class="btn-primary" id="restartBtn">Play Again</button>
+    </div>
+  </div>
+</main>
+
+<script>
+(() => {
+  const SLUG = 'solaris-chain';
+  const HS_KEY = 'fun_arcade_highscore_' + SLUG;
+  const GRID = 6;
+  const COLORS = ['#F59E0B', '#06B6D4', '#F43F5E', '#10B981'];
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const scoreEl = document.getElementById('scoreEl');
+  const bestEl = document.getElementById('bestEl');
+  const waveEl = document.getElementById('waveEl');
+  const movesEl = document.getElementById('movesEl');
+  const boardWrap = document.getElementById('boardWrap');
+
+  const startOverlay = document.getElementById('startOverlay');
+  const helpOverlay = document.getElementById('helpOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const finalScoreEl = document.getElementById('finalScoreEl');
+  const bestMsgEl = document.getElementById('bestMsgEl');
+
+  let score = 0;
+  let best = parseInt(localStorage.getItem(HS_KEY) || '0', 10);
+  let wave = 1;
+  let moves = 8;
+  let board = [];
+  let beams = [];
+  let particles = [];
+  let floatTexts = [];
+  let isAnimating = false;
+  let combo = 0;
+  let soundOn = true;
+  let cursor = { r: 2, c: 2, active: false };
+  let shakeTime = 0;
+
+  bestEl.textContent = best;
+
+  // Web Audio Synth
+  let audioCtx = null;
+  function playTone(freq, dur = 0.1, type = 'sine', vol = 0.12) {
+    if (!soundOn) return;
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+  }
+
+  function resize() {
+    const rect = boardWrap.getBoundingClientRect();
+    const size = Math.floor(rect.width - 16);
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = size * dpr;
+    canvas.height = size * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function initBoard() {
+    board = [];
+    for (let r = 0; r < GRID; r++) {
+      const row = [];
+      for (let c = 0; c < GRID; c++) {
+        // Higher waves start with slightly more charged tiles
+        const maxStart = Math.min(3, 2 + Math.floor(wave / 3));
+        const pips = Math.floor(Math.random() * maxStart) + 1;
+        const color = Math.floor(Math.random() * COLORS.length);
+        row.push({ color, pips, scale: 1, flash: 0 });
+      }
+      board.push(row);
+    }
+  }
+
+  function startGame() {
+    score = 0;
+    wave = 1;
+    moves = 8;
+    beams = [];
+    particles = [];
+    floatTexts = [];
+    isAnimating = false;
+    initBoard();
+    updateHUD();
+    startOverlay.classList.add('hidden');
+    gameOverOverlay.classList.add('hidden');
+    playTone(440, 0.15, 'triangle');
+  }
+
+  function updateHUD() {
+    scoreEl.textContent = score;
+    if (score > best) {
+      best = score;
+      localStorage.setItem(HS_KEY, best);
+      bestEl.textContent = best;
+    }
+    waveEl.textContent = 'Wave ' + wave;
+    movesEl.textContent = moves;
+    movesEl.classList.toggle('low', moves <= 2);
+  }
+
+  function spawnParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const angle = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const speed = 1.5 + Math.random() * 3.5;
+      particles.push({
+        x, y, vx: Math.cos(angle) * speed, vy: Math.sin(angle) * speed,
+        life: 1, color, size: 2.5 + Math.random() * 3
+      });
+    }
+  }
+
+  function addFloatText(x, y, text, color) {
+    floatTexts.push({ x, y, text, color, life: 1 });
+  }
+
+  function getTileCenter(r, c) {
+    const w = canvas.width / (window.devicePixelRatio || 1);
+    const cell = w / GRID;
+    return { x: c * cell + cell / 2, y: r * cell + cell / 2, cell };
+  }
+
+  function detonate(r, c) {
+    const tile = board[r][c];
+    const colorIdx = tile.color;
+    const colorHex = COLORS[colorIdx];
+    tile.pips = 0; // Cleared!
+    tile.flash = 1;
+
+    combo++;
+    const pts = 25 * combo;
+    score += pts;
+    updateHUD();
+
+    const { x, y } = getTileCenter(r, c);
+    spawnParticles(x, y, colorHex, 14);
+    addFloatText(x, y - 10, '+' + pts + (combo > 1 ? ' x' + combo : ''), colorHex);
+    playTone(280 + Math.min(combo * 45, 600), 0.12, 'sine', 0.14);
+    if (combo >= 3) shakeTime = 8;
+
+    // Fire 4-way beams to nearest active neighbor
+    const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
+    for (const [dr, dc] of dirs) {
+      let nr = r + dr, nc = c + dc;
+      while (nr >= 0 && nr < GRID && nc >= 0 && nc < GRID) {
+        if (board[nr][nc].pips > 0) {
+          const target = getTileCenter(nr, nc);
+          beams.push({
+            x, y, tx: target.x, ty: target.y,
+            tr: nr, tc: nc, colorIdx, progress: 0
+          });
+          break;
+        }
+        nr += dr;
+        nc += dc;
+      }
+    }
+  }
+
+  function injectCharge(r, c) {
+    if (isAnimating || moves <= 0) return;
+    const tile = board[r][c];
+    if (tile.pips === 0) return;
+
+    moves--;
+    combo = 0;
+    tile.pips++;
+    tile.scale = 1.2;
+    updateHUD();
+    playTone(360, 0.08, 'triangle', 0.1);
+
+    if (tile.pips >= 4) {
+      isAnimating = true;
+      detonate(r, c);
+    } else {
+      checkEndTurn();
+    }
+  }
+
+  function checkEndTurn() {
+    if (beams.length > 0) return;
+    isAnimating = false;
+
+    // Check if board is cleared
+    let remaining = 0;
+    for (let r = 0; r < GRID; r++) {
+      for (let c = 0; c < GRID; c++) {
+        if (board[r][c].pips > 0) remaining++;
+      }
+    }
+
+    if (remaining === 0) {
+      wave++;
+      moves += 4;
+      score += 150 * wave;
+      updateHUD();
+      playTone(523.25, 0.15, 'sine');
+      setTimeout(() => playTone(659.25, 0.2, 'sine'), 100);
+      initBoard();
+      return;
+    }
+
+    if (moves <= 0) {
+      finalScoreEl.textContent = score;
+      bestMsgEl.textContent = 'Best: ' + best;
+      gameOverOverlay.classList.remove('hidden');
+      playTone(180, 0.3, 'sawtooth', 0.12);
+    }
+  }
+
+  // Input handling
+  canvas.addEventListener('pointerdown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const c = Math.floor((x / rect.width) * GRID);
+    const r = Math.floor((y / rect.height) * GRID);
+    if (r >= 0 && r < GRID && c >= 0 && c < GRID) {
+      cursor.active = false;
+      injectCharge(r, c);
+    }
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (!startOverlay.classList.contains('hidden') || !gameOverOverlay.classList.contains('hidden')) {
+      if (e.code === 'Space' || e.code === 'Enter') startGame();
+      return;
+    }
+    if (e.code === 'ArrowUp') { cursor.active = true; cursor.r = (cursor.r + GRID - 1) % GRID; }
+    else if (e.code === 'ArrowDown') { cursor.active = true; cursor.r = (cursor.r + 1) % GRID; }
+    else if (e.code === 'ArrowLeft') { cursor.active = true; cursor.c = (cursor.c + GRID - 1) % GRID; }
+    else if (e.code === 'ArrowRight') { cursor.active = true; cursor.c = (cursor.c + 1) % GRID; }
+    else if (e.code === 'Space' || e.code === 'Enter') {
+      e.preventDefault();
+      if (cursor.active) injectCharge(cursor.r, cursor.c);
+    }
+  });
+
+  // Buttons
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('restartBtn').addEventListener('click', startGame);
+  document.getElementById('helpBtn').addEventListener('click', () => helpOverlay.classList.remove('hidden'));
+  document.getElementById('closeHelpBtn').addEventListener('click', () => helpOverlay.classList.add('hidden'));
+  const soundBtn = document.getElementById('soundBtn');
+  soundBtn.addEventListener('click', () => {
+    soundOn = !soundOn;
+    soundBtn.textContent = soundOn ? '🔊' : '🔇';
+  });
+
+  // Main Loop
+  function loop() {
+    const w = canvas.width / (window.devicePixelRatio || 1);
+    const cell = w / GRID;
+
+    ctx.save();
+    if (shakeTime > 0) {
+      shakeTime--;
+      ctx.translate((Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6);
+    }
+
+    ctx.clearRect(0, 0, w, w);
+
+    // Draw Grid & Tiles
+    for (let r = 0; r < GRID; r++) {
+      for (let c = 0; c < GRID; c++) {
+        const tile = board[r][c];
+        if (!tile) continue;
+        tile.scale += (1 - tile.scale) * 0.2;
+        if (tile.flash > 0) tile.flash -= 0.08;
+
+        const cx = c * cell + cell / 2;
+        const cy = r * cell + cell / 2;
+        const pad = 4;
+        const size = (cell - pad * 2) * tile.scale;
+
+        // Empty slot
+        ctx.fillStyle = '#0f1626';
+        ctx.beginPath();
+        ctx.roundRect(c * cell + pad, r * cell + pad, cell - pad * 2, cell - pad * 2, 10);
+        ctx.fill();
+
+        if (tile.pips > 0) {
+          const col = COLORS[tile.color];
+          ctx.fillStyle = col;
+          ctx.globalAlpha = 0.22 + tile.pips * 0.12;
+          ctx.beginPath();
+          ctx.roundRect(cx - size / 2, cy - size / 2, size, size, 10);
+          ctx.fill();
+          ctx.globalAlpha = 1;
+
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2;
+          ctx.stroke();
+
+          // Draw pips
+          ctx.fillStyle = '#ffffff';
+          const pipR = Math.max(3, cell * 0.075);
+          const offsets = [
+            [[0, 0]],
+            [[-pipR * 1.6, 0], [pipR * 1.6, 0]],
+            [[-pipR * 1.6, -pipR * 1.2], [pipR * 1.6, -pipR * 1.2], [0, pipR * 1.4]],
+            [[-pipR * 1.5, -pipR * 1.5], [pipR * 1.5, -pipR * 1.5], [-pipR * 1.5, pipR * 1.5], [pipR * 1.5, pipR * 1.5]]
+          ];
+          const pts = offsets[Math.min(tile.pips, 4) - 1];
+          for (const [ox, oy] of pts) {
+            ctx.beginPath();
+            ctx.arc(cx + ox, cy + oy, pipR, 0, Math.PI * 2);
+            ctx.fill();
+          }
+        }
+
+        if (cursor.active && cursor.r === r && cursor.c === c) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(c * cell + 3, r * cell + 3, cell - 6, cell - 6);
+        }
+      }
+    }
+
+    // Update & Draw Beams
+    for (let i = beams.length - 1; i >= 0; i--) {
+      const b = beams[i];
+      b.progress += 0.14;
+      const bx = b.x + (b.tx - b.x) * Math.min(b.progress, 1);
+      const by = b.y + (b.ty - b.y) * Math.min(b.progress, 1);
+
+      ctx.fillStyle = COLORS[b.colorIdx];
+      ctx.shadowColor = COLORS[b.colorIdx];
+      ctx.shadowBlur = 10;
+      ctx.beginPath();
+      ctx.arc(bx, by, 6, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      if (b.progress >= 1) {
+        beams.splice(i, 1);
+        const target = board[b.tr][b.tc];
+        if (target.pips > 0) {
+          const matchBonus = target.color === b.colorIdx ? 2 : 1;
+          target.color = b.colorIdx;
+          target.pips += matchBonus;
+          target.scale = 1.25;
+          if (target.pips >= 4) {
+            detonate(b.tr, b.tc);
+          }
+        }
+        if (beams.length === 0) checkEndTurn();
+      }
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.life -= 0.04;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Float Texts
+    ctx.font = 'bold 14px sans-serif';
+    ctx.textAlign = 'center';
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      const ft = floatTexts[i];
+      ft.y -= 0.8; ft.life -= 0.025;
+      if (ft.life <= 0) { floatTexts.splice(i, 1); continue; }
+      ctx.globalAlpha = ft.life;
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+    requestAnimationFrame(loop);
+  }
+
+  initBoard();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
