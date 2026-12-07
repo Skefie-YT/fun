@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rhythm Relay Strike</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #10B981;
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            -webkit-tap-highlight-color: transparent;
+            user-select: none;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Orbitron', sans-serif;
+            height: 100dvh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        #game-container {
+            flex: 1;
+            position: relative;
+            width: 100%;
+            max-width: 500px;
+            margin: 0 auto;
+            overflow: hidden;
+            background: linear-gradient(180deg, #0f172a 0%, #020617 100%);
+        }
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            background: rgba(0,0,0,0.4);
+            z-index: 100;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-size: 0.8rem;
+            border: 1px solid var(--accent);
+            padding: 4px 10px;
+            border-radius: 4px;
+            transition: all 0.2s;
+        }
+        .back-btn:hover { background: var(--accent); }
+        .stats {
+            text-align: center;
+            font-size: 1rem;
+        }
+        .help-btn {
+            background: none;
+            border: 1px solid var(--text);
+            color: var(--text);
+            width: 24px;
+            height: 24px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+            padding: 20px;
+            text-align: center;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin-bottom: 10px; font-size: 2rem; }
+        .btn {
+            background: var(--accent);
+            color: #000;
+            border: none;
+            padding: 15px 40px;
+            font-family: 'Orbitron', sans-serif;
+            font-weight: bold;
+            font-size: 1.2rem;
+            border-radius: 30px;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 0 20px rgba(16, 185, 129, 0.4);
+        }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            font-size: 0.7rem;
+            opacity: 0.6;
+        }
+        .combo-meter {
+            position: absolute;
+            top: 60px;
+            left: 50%;
+            transform: translateX(-50%);
+            font-size: 1.5rem;
+            color: var(--accent);
+            text-shadow: 0 0 10px var(--accent);
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="top-bar">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>SCORE: <span id="score-val">0</span></div>
+            <div style="font-size: 0.6rem; opacity: 0.8;">BEST: <span id="best-val">0</span></div>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <div id="game-container">
+        <div id="combo-display" class="combo-meter hidden">x0</div>
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="start-screen" class="overlay">
+            <h1>RHYTHM RELAY</h1>
+            <p>Tap the pads at the bottom when nodes fall into the strike rings. Don't miss a beat!</p>
+            <button class="btn" onclick="startGame()">START MISSION</button>
+            <div class="controls-hint">PC: Keys [D] [F] [J] [K] | MOBILE: Tap Lanes</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 id="over-title">SYSTEM SYNC LOST</h1>
+            <p>Final Score: <span id="final-score">0</span></p>
+            <button class="btn" onclick="startGame()">REBOOT</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+            <h1>HOW TO PLAY</h1>
+            <p>1. Four lanes of rhythm nodes flow downward.<br>2. Hit the corresponding key or tap the lane when a node overlaps the bottom strike zone.<br>3. Accuracy builds your combo multiplier.<br>4. Missing too many nodes or mistiming will end the session!</p>
+            <p style="margin-top:20px; font-size: 0.8rem; color: var(--accent);">Tap anywhere to close</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreVal = document.getElementById('score-val');
+        const bestVal = document.getElementById('best-val');
+        const finalScore = document.getElementById('final-score');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over');
+        const helpOverlay = document.getElementById('help-overlay');
+        const comboDisplay = document.getElementById('combo-display');
+
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_rhythm-relay-strike') || 0;
+        let combo = 0;
+        let health = 100;
+        let active = false;
+        let speed = 4;
+        let nodes = [];
+        let particles = [];
+        let lastTime = 0;
+        let spawnTimer = 0;
+
+        const lanes = 4;
+        const laneKeys = ['d', 'f', 'j', 'k'];
+        const laneColors = ['#F43F5E', '#10B981', '#3B82F6', '#EAB308'];
+        const strikeY = 0.85; // % of height
+        const strikeRadius = 35;
+
+        bestVal.innerText = best;
+
+        function resize() {
+            const rect = canvas.parentElement.getBoundingClientRect();
+            canvas.width = rect.width;
+            canvas.height = rect.height;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Controls
+        window.addEventListener('keydown', (e) => {
+            const idx = laneKeys.indexOf(e.key.toLowerCase());
+            if (idx !== -1) handleHit(idx);
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            for (let i = 0; i < e.changedTouches.length; i++) {
+                const touch = e.changedTouches[i];
+                const x = touch.clientX - rect.left;
+                const idx = Math.floor((x / canvas.width) * lanes);
+                handleHit(idx);
+            }
+        }, {passive: false});
+
+        canvas.addEventListener('mousedown', (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const x = e.clientX - rect.left;
+            const idx = Math.floor((x / canvas.width) * lanes);
+            handleHit(idx);
+        });
+
+        function handleHit(laneIdx) {
+            if (!active) return;
+            
+            let hit = false;
+            const targetY = canvas.height * strikeY;
+            
+            for (let i = 0; i < nodes.length; i++) {
+                const n = nodes[i];
+                if (n.lane === laneIdx) {
+                    const dist = Math.abs(n.y - targetY);
+                    if (dist < 60) {
+                        // Score based on accuracy
+                        const quality = dist < 20 ? 100 : 50;
+                        score += quality * (1 + Math.floor(combo/10));
+                        combo++;
+                        health = Math.min(100, health + 2);
+                        createParticles(n.x, n.y, laneColors[laneIdx]);
+                        nodes.splice(i, 1);
+                        hit = true;
+                        break;
+                    }
+                }
+            }
+
+            if (!hit) {
+                combo = 0;
+                health -= 5;
+            }
+            updateHUD();
+        }
+
+        function createParticles(x, y, color) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x, y, color,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1,
+                    size: Math.random() * 4 + 2
+                });
+            }
+        }
+
+        function updateHUD() {
+            scoreVal.innerText = score;
+            if (combo > 2) {
+                comboDisplay.innerText = `x${combo}`;
+                comboDisplay.classList.remove('hidden');
+            } else {
+                comboDisplay.classList.add('hidden');
+            }
+            if (health <= 0) endGame();
+        }
+
+        function startGame() {
+            score = 0;
+            combo = 0;
+            health = 100;
+            nodes = [];
+            particles = [];
+            speed = 4;
+            active = true;
+            spawnTimer = 0;
+            lastTime = performance.now();
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            updateHUD();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function endGame() {
+            active = false;
+            gameOverScreen.classList.remove('hidden');
+            finalScore.innerText = score;
+            if (score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_rhythm-relay-strike', best);
+                bestVal.innerText = best;
+                document.getElementById('over-title').innerText = "NEW RECORD!";
+            } else {
+                document.getElementById('over-title').innerText = "SYSTEM SYNC LOST";
+            }
+        }
+
+        function toggleHelp() {
+            helpOverlay.classList.toggle('hidden');
+        }
+
+        function spawnNode() {
+            const lane = Math.floor(Math.random() * lanes);
+            const w = canvas.width / lanes;
+            nodes.push({
+                lane: lane,
+                x: (lane * w) + (w / 2),
+                y: -50
+            });
+        }
+
+        function gameLoop(time) {
+            if (!active) return;
+            const dt = (time - lastTime) / 16.66;
+            lastTime = time;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Lanes and Strike Zones
+            const w = canvas.width / lanes;
+            const targetY = canvas.height * strikeY;
+
+            for (let i = 0; i < lanes; i++) {
+                ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+                ctx.beginPath();
+                ctx.moveTo(i * w, 0);
+                ctx.lineTo(i * w, canvas.height);
+                ctx.stroke();
+
+                // Strike circle
+                ctx.lineWidth = 3;
+                ctx.strokeStyle = laneColors[i];
+                ctx.globalAlpha = 0.3;
+                ctx.beginPath();
+                ctx.arc(i * w + w/2, targetY, strikeRadius, 0, Math.PI * 2);
+                ctx.stroke();
+                ctx.globalAlpha = 1.0;
+            }
+
+            // Spawn logic
+            spawnTimer += dt;
+            const threshold = Math.max(15, 40 - (score / 1000));
+            if (spawnTimer > threshold) {
+                spawnNode();
+                spawnTimer = 0;
+                speed += 0.005;
+            }
+
+            // Update & Draw Nodes
+            for (let i = nodes.length - 1; i >= 0; i--) {
+                const n = nodes[i];
+                n.y += speed * dt;
+                
+                ctx.fillStyle = laneColors[n.lane];
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = laneColors[n.lane];
+                ctx.beginPath();
+                ctx.arc(n.x, n.y, 25, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+
+                if (n.y > canvas.height + 50) {
+                    nodes.splice(i, 1);
+                    combo = 0;
+                    health -= 10;
+                    updateHUD();
+                }
+            }
+
+            // Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, p.size, p.size);
+            }
+            ctx.globalAlpha = 1.0;
+
+            // Health Bar
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(10, 10, canvas.width - 20, 4);
+            ctx.fillStyle = health > 30 ? var(--accent) : '#ef4444';
+            ctx.fillRect(10, 10, (canvas.width - 20) * (health / 100), 4);
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function getStyleVar(name) {
+            return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+        }
+    </script>
+</body>
+</html>

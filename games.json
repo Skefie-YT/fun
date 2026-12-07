@@ -2254,5 +2254,13 @@
     "category": "Physics",
     "accent": "#F59E0B",
     "addedAt": "2026-12-07T12:59:55Z"
+  },
+  {
+    "slug": "rhythm-relay-strike",
+    "title": "Rhythm Relay Strike",
+    "description": "Tap the four rhythm pads as the colored orbs reach the target zone to maintain the flow and build a high-score combo!",
+    "category": "Reflex",
+    "accent": "#10B981",
+    "addedAt": "2026-12-07T14:29:38Z"
   }
 ]
