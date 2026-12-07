@@ -2230,5 +2230,13 @@
     "category": "Physics",
     "accent": "#F59E0B",
     "addedAt": "2026-12-07T07:20:10Z"
+  },
+  {
+    "slug": "spectral-pulse-chain",
+    "title": "Spectral Pulse Chain",
+    "description": "Click or tap tiles to expand them; when they reach critical mass, they trigger a chain reaction to clear the board!",
+    "category": "Puzzle",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-07T09:22:51Z"
   }
 ]
