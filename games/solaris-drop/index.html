@@ -1,0 +1,845 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Solaris Drop - Fun Arcade</title>
+<style>
+  :root {
+    --bg: #090d16;
+    --surface: #111827;
+    --border: rgba(245, 158, 11, 0.25);
+    --accent: #F59E0B;
+    --accent-glow: rgba(245, 158, 11, 0.45);
+    --text: #F9FAFB;
+    --muted: #9CA3AF;
+    --danger: #EF4444;
+    --success: #10B981;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+  html, body {
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: var(--bg);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+  .topbar {
+    height: 54px;
+    min-height: 54px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(17, 24, 39, 0.85);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    z-index: 20;
+  }
+  .topbar-left {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--text);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .back-btn:hover {
+    background: rgba(245, 158, 11, 0.15);
+    border-color: var(--accent);
+  }
+  .hud {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.1;
+  }
+  .stat-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .stat-val {
+    font-size: 16px;
+    font-weight: 700;
+    color: var(--text);
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-val.accent {
+    color: var(--accent);
+  }
+  .topbar-right {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .icon-btn:hover {
+    background: rgba(245, 158, 11, 0.15);
+    border-color: var(--accent);
+  }
+  .game-wrap {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    overflow: hidden;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: none;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(9, 13, 22, 0.82);
+    backdrop-filter: blur(6px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 30;
+    transition: opacity 0.2s;
+  }
+  .overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .card {
+    width: 100%;
+    max-width: 380px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 26px 22px;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 30px rgba(245, 158, 11, 0.1);
+  }
+  .badge {
+    display: inline-block;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(245, 158, 11, 0.15);
+    border: 1px solid rgba(245, 158, 11, 0.35);
+    color: var(--accent);
+    font-size: 11px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    margin-bottom: 10px;
+  }
+  .card h1 {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+    color: var(--text);
+  }
+  .card p {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--muted);
+    margin-bottom: 20px;
+  }
+  .primary-btn {
+    width: 100%;
+    padding: 14px 20px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, #F59E0B, #D97706);
+    color: #090d16;
+    font-size: 16px;
+    font-weight: 800;
+    letter-spacing: 0.02em;
+    cursor: pointer;
+    box-shadow: 0 6px 20px rgba(245, 158, 11, 0.35);
+    transition: transform 0.1s, box-shadow 0.15s;
+  }
+  .primary-btn:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 25px rgba(245, 158, 11, 0.5);
+  }
+  .primary-btn:active {
+    transform: translateY(1px);
+  }
+  .score-summary {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 18px;
+  }
+  .summary-box {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 10px;
+    padding: 10px;
+  }
+  .summary-box .label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .summary-box .val {
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--text);
+    margin-top: 2px;
+  }
+  .summary-box .val.accent {
+    color: var(--accent);
+  }
+  .controls-hint {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    color: rgba(249, 250, 251, 0.45);
+    pointer-events: none;
+    white-space: nowrap;
+    z-index: 10;
+  }
+  .help-list {
+    text-align: left;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.55;
+    margin-bottom: 18px;
+  }
+  .help-list li {
+    margin-bottom: 6px;
+    margin-left: 16px;
+  }
+  .help-list strong {
+    color: var(--text);
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-left">
+      <a href="../../" class="back-btn">&#8592; Back</a>
+    </div>
+    <div class="hud">
+      <div class="stat">
+        <span class="stat-label">Score</span>
+        <span class="stat-val accent" id="scoreVal">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Best</span>
+        <span class="stat-val" id="bestVal">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Shields</span>
+        <span class="stat-val" id="shieldsVal">3</span>
+      </div>
+    </div>
+    <div class="topbar-right">
+      <button class="icon-btn" id="muteBtn" title="Toggle Sound" aria-label="Toggle Sound">&#128266;</button>
+      <button class="icon-btn" id="helpBtn" title="How to Play" aria-label="How to Play">?</button>
+    </div>
+  </header>
+
+  <main class="game-wrap">
+    <canvas id="gameCanvas"></canvas>
+    <div class="controls-hint" id="controlsHint">Tap, Click, or Press SPACE to drop</div>
+
+    <div class="overlay" id="startOverlay">
+      <div class="card">
+        <div class="badge">One-Button Reflex</div>
+        <h1>Solaris Drop</h1>
+        <p>Release the swinging solar orb at the exact moment so gravity carries it cleanly into the portal below.</p>
+        <button class="primary-btn" id="startBtn">Play Now</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="gameOverOverlay">
+      <div class="card">
+        <div class="badge" id="overBadge">Run Complete</div>
+        <h1>Solaris Drop</h1>
+        <div class="score-summary">
+          <div class="summary-box">
+            <div class="label">Score</div>
+            <div class="val accent" id="finalScore">0</div>
+          </div>
+          <div class="summary-box">
+            <div class="label">Best</div>
+            <div class="val" id="finalBest">0</div>
+          </div>
+        </div>
+        <button class="primary-btn" id="restartBtn">Play Again</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="helpOverlay">
+      <div class="card">
+        <div class="badge">How to Play</div>
+        <h1>Solaris Drop</h1>
+        <ul class="help-list">
+          <li><strong>One-Button Control:</strong> Tap, Click, or press <strong>SPACE</strong> to release the swinging orb.</li>
+          <li><strong>Score &amp; Combos:</strong> Land inside the amber portal to score. Hit the glowing center for a <strong>PERFECT</strong> combo bonus!</li>
+          <li><strong>Escalating Challenge:</strong> The pendulum speeds up, the portal narrows and moves, and solar winds appear at higher levels.</li>
+          <li><strong>Shields:</strong> You have 3 shields. Missing the portal costs 1 shield.</li>
+        </ul>
+        <button class="primary-btn" id="closeHelpBtn">Got It</button>
+      </div>
+    </div>
+  </main>
+
+<script>
+(() => {
+  const SLUG = 'solaris-drop';
+  const STORAGE_KEY = 'fun_arcade_highscore_' + SLUG;
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const scoreVal = document.getElementById('scoreVal');
+  const bestVal = document.getElementById('bestVal');
+  const shieldsVal = document.getElementById('shieldsVal');
+  const startOverlay = document.getElementById('startOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const helpOverlay = document.getElementById('helpOverlay');
+  const finalScoreEl = document.getElementById('finalScore');
+  const finalBestEl = document.getElementById('finalBest');
+  const overBadge = document.getElementById('overBadge');
+  const muteBtn = document.getElementById('muteBtn');
+  const helpBtn = document.getElementById('helpBtn');
+  const closeHelpBtn = document.getElementById('closeHelpBtn');
+  const startBtn = document.getElementById('startBtn');
+  const restartBtn = document.getElementById('restartBtn');
+
+  let width = 0;
+  let height = 0;
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+  let bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10) || 0;
+  bestVal.textContent = bestScore;
+
+  // Audio
+  let audioCtx = null;
+  let muted = false;
+  function initAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+  }
+  function playTone(freq, type, duration, vol = 0.14, slide = 0) {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    if (slide !== 0) {
+      osc.frequency.exponentialRampToValueAtTime(Math.max(40, freq + slide), now + duration);
+    }
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + duration);
+  }
+
+  muteBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    muted = !muted;
+    muteBtn.innerHTML = muted ? '&#128263;' : '&#128266;';
+  });
+
+  helpBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    helpOverlay.classList.remove('hidden');
+  });
+  closeHelpBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    helpOverlay.classList.add('hidden');
+  });
+
+  // Game State
+  let state = 'START'; // START, SWING, FALL, GAMEOVER
+  let score = 0;
+  let level = 1;
+  let combo = 1;
+  let shields = 3;
+  let shakeTime = 0;
+  let shakeMag = 0;
+
+  // Pendulum
+  let pivotX = 0;
+  let pivotY = 0;
+  let ropeLen = 120;
+  let angle = 0;
+  let maxAngle = 1.05;
+  let swingTime = 0;
+  let swingSpeed = 2.4;
+
+  // Orb
+  const ORB_RADIUS = 13;
+  let orbX = 0;
+  let orbY = 0;
+  let orbVX = 0;
+  let orbVY = 0;
+  let gravity = 1150;
+  let wind = 0;
+  let trail = [];
+
+  // Portal
+  let portalX = 0;
+  let portalY = 0;
+  let portalW = 110;
+  let portalDir = 1;
+  let portalSpeed = 0;
+
+  // Particles & Floating Text
+  let particles = [];
+  let floatTexts = [];
+  let stars = [];
+
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    width = rect.width;
+    height = rect.height;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+
+    pivotX = width / 2;
+    pivotY = Math.max(46, height * 0.1);
+    ropeLen = Math.min(145, Math.max(85, height * 0.22));
+    portalY = height - Math.max(64, height * 0.12);
+    if (state === 'START') {
+      portalX = width / 2;
+    } else {
+      portalX = Math.max(portalW / 2 + 16, Math.min(width - portalW / 2 - 16, portalX));
+    }
+    initStars();
+  }
+
+  function initStars() {
+    stars = [];
+    const count = Math.floor((width * height) / 9000);
+    for (let i = 0; i < count; i++) {
+      stars.push({
+        x: Math.random() * width,
+        y: Math.random() * height,
+        r: Math.random() * 1.4 + 0.4,
+        a: Math.random() * 0.5 + 0.15
+      });
+    }
+  }
+
+  function spawnParticles(x, y, color, count = 20, speed = 220) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = (Math.random() * 0.7 + 0.3) * speed;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        r: Math.random() * 3.5 + 1.5,
+        life: 1,
+        decay: Math.random() * 1.2 + 0.8,
+        color
+      });
+    }
+  }
+
+  function addFloatText(x, y, text, color) {
+    floatTexts.push({ x, y, text, color, life: 1 });
+  }
+
+  function setupRound() {
+    state = 'SWING';
+    trail = [];
+    swingTime = Math.random() * Math.PI * 2;
+    swingSpeed = Math.min(4.8, 2.3 + (level - 1) * 0.16);
+    portalW = Math.max(58, 114 - (level - 1) * 4);
+    portalX = width / 2 + (level >= 3 ? (Math.random() - 0.5) * (width * 0.35) : 0);
+    portalX = Math.max(portalW / 2 + 24, Math.min(width - portalW / 2 - 24, portalX));
+    portalSpeed = level >= 4 ? Math.min(150, 35 + (level - 4) * 14) : 0;
+    portalDir = Math.random() < 0.5 ? 1 : -1;
+    wind = level >= 7 ? (Math.random() < 0.5 ? 1 : -1) * Math.min(220, 60 + (level - 7) * 20) : 0;
+  }
+
+  function startGame() {
+    initAudio();
+    score = 0;
+    level = 1;
+    combo = 1;
+    shields = 3;
+    particles = [];
+    floatTexts = [];
+    updateHUD();
+    startOverlay.classList.add('hidden');
+    gameOverOverlay.classList.add('hidden');
+    setupRound();
+    playTone(440, 'sine', 0.12, 0.12, 220);
+  }
+
+  function updateHUD() {
+    scoreVal.textContent = score;
+    bestVal.textContent = bestScore;
+    shieldsVal.textContent = shields;
+  }
+
+  function releaseOrb() {
+    if (state !== 'SWING') return;
+    initAudio();
+    state = 'FALL';
+    // Angular velocity d(angle)/dt = maxAngle * swingSpeed * cos(swingTime * swingSpeed)
+    const omega = maxAngle * swingSpeed * Math.cos(swingTime * swingSpeed);
+    orbVX = ropeLen * omega * Math.cos(angle);
+    orbVY = -ropeLen * omega * Math.sin(angle);
+    playTone(520, 'triangle', 0.1, 0.12, -160);
+  }
+
+  function triggerGameOver() {
+    state = 'GAMEOVER';
+    let isNewBest = false;
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(STORAGE_KEY, String(bestScore));
+      isNewBest = true;
+    }
+    updateHUD();
+    finalScoreEl.textContent = score;
+    finalBestEl.textContent = bestScore;
+    overBadge.textContent = isNewBest ? 'New High Score!' : 'Run Complete';
+    gameOverOverlay.classList.remove('hidden');
+    playTone(220, 'sawtooth', 0.35, 0.14, -120);
+  }
+
+  // Input
+  function handleAction(e) {
+    if (!helpOverlay.classList.contains('hidden')) return;
+    if (state === 'SWING') {
+      releaseOrb();
+    }
+  }
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space') {
+      e.preventDefault();
+      if (state === 'SWING') handleAction(e);
+      else if (!startOverlay.classList.contains('hidden')) startGame();
+      else if (!gameOverOverlay.classList.contains('hidden')) startGame();
+    }
+  });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    handleAction(e);
+  });
+
+  startBtn.addEventListener('click', startGame);
+  restartBtn.addEventListener('click', startGame);
+
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.033, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function update(dt) {
+    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+    // Portal movement
+    if (portalSpeed > 0 && (state === 'SWING' || state === 'FALL')) {
+      portalX += portalDir * portalSpeed * dt;
+      const minX = portalW / 2 + 20;
+      const maxX = width - portalW / 2 - 20;
+      if (portalX <= minX) { portalX = minX; portalDir = 1; }
+      if (portalX >= maxX) { portalX = maxX; portalDir = -1; }
+    }
+
+    if (state === 'SWING') {
+      swingTime += dt;
+      angle = maxAngle * Math.sin(swingTime * swingSpeed);
+      orbX = pivotX + Math.sin(angle) * ropeLen;
+      orbY = pivotY + Math.cos(angle) * ropeLen;
+    } else if (state === 'FALL') {
+      orbVX += wind * dt;
+      orbVY += gravity * dt;
+      orbX += orbVX * dt;
+      orbY += orbVY * dt;
+
+      trail.push({ x: orbX, y: orbY, a: 1 });
+      if (trail.length > 16) trail.shift();
+
+      // Bounce off side walls lightly
+      if (orbX < ORB_RADIUS) { orbX = ORB_RADIUS; orbVX = Math.abs(orbVX) * 0.7; }
+      if (orbX > width - ORB_RADIUS) { orbX = width - ORB_RADIUS; orbVX = -Math.abs(orbVX) * 0.7; }
+
+      // Check portal plane
+      if (orbY + ORB_RADIUS >= portalY - 6 && orbY - ORB_RADIUS <= portalY + 14 && orbVY > 0) {
+        const dist = Math.abs(orbX - portalX);
+        if (dist <= portalW / 2 + ORB_RADIUS * 0.45) {
+          // Hit!
+          const isPerfect = dist <= portalW * 0.2;
+          const pts = (isPerfect ? 25 : 10) * combo;
+          score += pts;
+          if (isPerfect) {
+            combo = Math.min(8, combo + 1);
+            addFloatText(portalX, portalY - 26, `PERFECT! +${pts}`, '#FDE047');
+            spawnParticles(orbX, portalY, '#FDE047', 28, 280);
+            playTone(660 + combo * 45, 'sine', 0.18, 0.15, 220);
+          } else {
+            combo = 1;
+            addFloatText(portalX, portalY - 26, `+${pts}`, '#F59E0B');
+            spawnParticles(orbX, portalY, '#F59E0B', 18, 200);
+            playTone(520, 'sine', 0.14, 0.13, 120);
+          }
+          level++;
+          shakeTime = 0.12;
+          shakeMag = isPerfect ? 6 : 3;
+          updateHUD();
+          setupRound();
+        }
+      }
+
+      // Missed bottom
+      if (orbY - ORB_RADIUS > height + 20) {
+        shields--;
+        combo = 1;
+        shakeTime = 0.22;
+        shakeMag = 8;
+        updateHUD();
+        addFloatText(Math.max(60, Math.min(width - 60, orbX)), height - 40, 'MISS!', '#EF4444');
+        playTone(170, 'sawtooth', 0.2, 0.14, -70);
+        if (shields <= 0) {
+          triggerGameOver();
+        } else {
+          setupRound();
+        }
+      }
+    }
+
+    // Trail decay
+    for (let i = trail.length - 1; i >= 0; i--) {
+      trail[i].a -= dt * 3.5;
+      if (trail[i].a <= 0) trail.splice(i, 1);
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vy += 300 * dt;
+      p.life -= p.decay * dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+
+    // Floating text
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      const f = floatTexts[i];
+      f.y -= 42 * dt;
+      f.life -= dt * 1.15;
+      if (f.life <= 0) floatTexts.splice(i, 1);
+    }
+  }
+
+  function draw() {
+    ctx.save();
+    if (shakeTime > 0) {
+      const sx = (Math.random() - 0.5) * shakeMag * 2;
+      const sy = (Math.random() - 0.5) * shakeMag * 2;
+      ctx.translate(sx, sy);
+    }
+
+    // Background
+    ctx.fillStyle = '#090d16';
+    ctx.fillRect(0, 0, width, height);
+
+    // Stars
+    for (const s of stars) {
+      ctx.fillStyle = `rgba(255, 255, 255, ${s.a})`;
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Wind indicator
+    if (wind !== 0 && (state === 'SWING' || state === 'FALL')) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(245, 158, 11, 0.75)';
+      ctx.font = '600 12px sans-serif';
+      ctx.textAlign = 'center';
+      const arrow = wind > 0 ? 'SOLAR WIND →' : '← SOLAR WIND';
+      ctx.fillText(arrow, width / 2, pivotY + ropeLen + 36);
+      ctx.restore();
+    }
+
+    // Portal
+    const pLeft = portalX - portalW / 2;
+    const pRight = portalX + portalW / 2;
+
+    // Portal glow
+    const grad = ctx.createRadialGradient(portalX, portalY, 4, portalX, portalY, portalW * 0.75);
+    grad.addColorStop(0, 'rgba(245, 158, 11, 0.35)');
+    grad.addColorStop(1, 'rgba(245, 158, 11, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.ellipse(portalX, portalY, portalW * 0.75, 24, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Portal base bar
+    ctx.strokeStyle = '#F59E0B';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(pLeft, portalY);
+    ctx.lineTo(pRight, portalY);
+    ctx.stroke();
+
+    // Perfect center zone
+    const centerW = portalW * 0.32;
+    ctx.strokeStyle = '#FDE047';
+    ctx.lineWidth = 6;
+    ctx.beginPath();
+    ctx.moveTo(portalX - centerW / 2, portalY);
+    ctx.lineTo(portalX + centerW / 2, portalY);
+    ctx.stroke();
+
+    // Pendulum rope & pivot
+    if (state === 'SWING') {
+      ctx.strokeStyle = 'rgba(245, 158, 11, 0.45)';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(pivotX, pivotY);
+      ctx.lineTo(orbX, orbY);
+      ctx.stroke();
+
+      // Subtle aim preview for early levels
+      if (level <= 2) {
+        const omega = maxAngle * swingSpeed * Math.cos(swingTime * swingSpeed);
+        let px = orbX, py = orbY;
+        let pvx = ropeLen * omega * Math.cos(angle);
+        let pvy = -ropeLen * omega * Math.sin(angle);
+        ctx.fillStyle = 'rgba(245, 158, 11, 0.25)';
+        for (let i = 0; i < 10; i++) {
+          const step = 0.045;
+          pvy += gravity * step;
+          px += pvx * step;
+          py += pvy * step;
+          ctx.beginPath();
+          ctx.arc(px, py, 2.2, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+    }
+
+    // Pivot node
+    ctx.fillStyle = '#F59E0B';
+    ctx.beginPath();
+    ctx.arc(pivotX, pivotY, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Orb trail
+    for (const t of trail) {
+      ctx.fillStyle = `rgba(245, 158, 11, ${t.a * 0.4})`;
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, ORB_RADIUS * t.a * 0.85, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Orb
+    if (state === 'SWING' || state === 'FALL') {
+      ctx.shadowColor = '#F59E0B';
+      ctx.shadowBlur = 18;
+      ctx.fillStyle = '#FDE047';
+      ctx.beginPath();
+      ctx.arc(orbX, orbY, ORB_RADIUS, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(orbX - 3, orbY - 3, ORB_RADIUS * 0.35, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating texts
+    for (const f of floatTexts) {
+      ctx.globalAlpha = Math.max(0, f.life);
+      ctx.fillStyle = f.color;
+      ctx.font = '800 16px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  window.addEventListener('resize', resize);
+  resize();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
