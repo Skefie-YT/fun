@@ -2286,5 +2286,13 @@
     "category": "Puzzle",
     "accent": "#F59E0B",
     "addedAt": "2026-12-07T22:54:49Z"
+  },
+  {
+    "slug": "warp-sync-reflex",
+    "title": "Warp Sync",
+    "description": "Tap to expand your pulse at the perfect moment to capture orbiting cores and sync the cosmic rift!",
+    "category": "Reflex",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-07T23:52:48Z"
   }
 ]
