@@ -2238,5 +2238,13 @@
     "category": "Puzzle",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-07T09:22:51Z"
+  },
+  {
+    "slug": "neural-node-clash",
+    "title": "Neural Node Clash",
+    "description": "Memorize the sequence of pulses on the neural grid and repeat them perfectly as the patterns grow longer and faster!",
+    "category": "Puzzle",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-07T11:05:47Z"
   }
 ]

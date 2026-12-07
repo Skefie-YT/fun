@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neural Node Clash</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Rajdhani:wght@500;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #14B8A6;
+            --bg: #0f172a;
+            --node-off: #1e293b;
+            --node-on: #2dd4bf;
+            --node-fail: #ef4444;
+            --node-glow: rgba(20, 184, 166, 0.4);
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg);
+            color: white;
+            font-family: 'Rajdhani', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #ui-top {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            background: rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 14px;
+            border: 1px solid var(--accent);
+            padding: 4px 12px;
+            border-radius: 4px;
+        }
+        .stats {
+            text-align: center;
+        }
+        .stats h1 {
+            margin: 0;
+            font-size: 18px;
+            font-family: 'Orbitron';
+            color: var(--accent);
+        }
+        .stats p {
+            margin: 0;
+            font-size: 14px;
+            opacity: 0.8;
+        }
+        #btn-help {
+            background: none;
+            border: 1px solid white;
+            color: white;
+            border-radius: 50%;
+            width: 24px;
+            height: 24px;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        #game-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            width: 100%;
+            max-width: 350px;
+            aspect-ratio: 1/1;
+        }
+
+        .node {
+            background: var(--node-off);
+            border: 2px solid rgba(255,255,255,0.1);
+            border-radius: 12px;
+            cursor: pointer;
+            transition: background 0.1s, transform 0.1s, box-shadow 0.1s;
+            position: relative;
+            box-shadow: 0 4px 0 rgba(0,0,0,0.3);
+        }
+
+        .node.active {
+            background: var(--node-on);
+            box-shadow: 0 0 20px var(--node-glow);
+            transform: scale(0.95);
+        }
+
+        .node.fail {
+            background: var(--node-fail) !important;
+            box-shadow: 0 0 20px rgba(239, 68, 68, 0.6) !important;
+        }
+
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            text-align: center;
+            padding: 20px;
+        }
+
+        .hidden { display: none !important; }
+
+        h2 {
+            font-family: 'Orbitron', sans-serif;
+            color: var(--accent);
+            margin-bottom: 10px;
+        }
+
+        .btn-main {
+            background: var(--accent);
+            border: none;
+            color: white;
+            padding: 12px 30px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 18px;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+
+        .status-msg {
+            font-family: 'Orbitron';
+            font-size: 24px;
+            margin-top: 20px;
+            height: 30px;
+            color: var(--accent);
+            text-shadow: 0 0 10px var(--node-glow);
+        }
+
+        #controls-hint {
+            padding: 10px;
+            text-align: center;
+            font-size: 12px;
+            opacity: 0.5;
+            background: rgba(0,0,0,0.2);
+        }
+
+        .mute-btn {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            background: none;
+            border: none;
+            color: white;
+            font-size: 20px;
+            cursor: pointer;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="ui-top">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <h1 id="score-display">SCORE: 0</h1>
+            <p id="best-display">BEST: 0</p>
+        </div>
+        <button id="btn-help">?</button>
+    </div>
+
+    <div id="game-container">
+        <div id="status" class="status-msg">WATCH</div>
+        <div id="grid"></div>
+
+        <!-- Overlays -->
+        <div id="overlay-start" class="overlay">
+            <h2>NEURAL NODE CLASH</h2>
+            <p>A pattern-recognition duel against the system core.</p>
+            <p>Memorize the glowing sequence and repeat it.</p>
+            <button class="btn-main" onclick="game.start()">SYNC LINK</button>
+        </div>
+
+        <div id="overlay-gameover" class="overlay hidden">
+            <h2 style="color: var(--node-fail)">LINK SEVERED</h2>
+            <p id="final-score">Score: 0</p>
+            <button class="btn-main" onclick="game.start()">RE-SYNC</button>
+        </div>
+
+        <div id="overlay-help" class="overlay hidden">
+            <h2>HOW TO PLAY</h2>
+            <ul style="text-align: left; line-height: 1.6;">
+                <li>1. The system will flash a sequence of nodes.</li>
+                <li>2. Wait for the "YOUR TURN" prompt.</li>
+                <li>3. Tap nodes in the exact same order.</li>
+                <li>4. Each round adds one more node to the chain.</li>
+            </ul>
+            <button class="btn-main" onclick="game.toggleHelp()">CLOSE</button>
+        </div>
+    </div>
+
+    <div id="controls-hint">MOUSE OR TOUCH TO INTERACT • MEMORIZE THE PATTERN</div>
+    <button class="mute-btn" id="btn-mute">🔊</button>
+
+    <script>
+        const SLUG = 'neural-node-clash';
+        const grid = document.getElementById('grid');
+        const statusText = document.getElementById('status');
+        const scoreDisplay = document.getElementById('score-display');
+        const bestDisplay = document.getElementById('best-display');
+        
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        let muted = false;
+
+        const game = {
+            sequence: [],
+            playerIndex: 0,
+            score: 0,
+            isAcceptingInput: false,
+            bestScore: localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0,
+
+            init() {
+                for (let i = 0; i < 9; i++) {
+                    const node = document.createElement('div');
+                    node.className = 'node';
+                    node.dataset.index = i;
+                    node.addEventListener('mousedown', () => this.handleInput(i));
+                    node.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        this.handleInput(i);
+                    });
+                    grid.appendChild(node);
+                }
+                bestDisplay.innerText = `BEST: ${this.bestScore}`;
+                
+                document.getElementById('btn-help').onclick = () => this.toggleHelp();
+                document.getElementById('btn-mute').onclick = () => {
+                    muted = !muted;
+                    document.getElementById('btn-mute').innerText = muted ? '🔇' : '🔊';
+                };
+            },
+
+            toggleHelp() {
+                document.getElementById('overlay-help').classList.toggle('hidden');
+            },
+
+            start() {
+                document.getElementById('overlay-start').classList.add('hidden');
+                document.getElementById('overlay-gameover').classList.add('hidden');
+                this.sequence = [];
+                this.score = 0;
+                this.updateScore();
+                this.nextRound();
+            },
+
+            updateScore() {
+                scoreDisplay.innerText = `SCORE: ${this.score}`;
+                if (this.score > this.bestScore) {
+                    this.bestScore = this.score;
+                    bestDisplay.innerText = `BEST: ${this.bestScore}`;
+                    localStorage.setItem('fun_arcade_highscore_' + SLUG, this.bestScore);
+                }
+            },
+
+            nextRound() {
+                this.isAcceptingInput = false;
+                this.playerIndex = 0;
+                this.sequence.push(Math.floor(Math.random() * 9));
+                this.playSequence();
+            },
+
+            async playSequence() {
+                statusText.innerText = "WATCH";
+                statusText.style.color = "#94a3b8";
+                await new Promise(r => setTimeout(r, 600));
+
+                for (let i = 0; i < this.sequence.length; i++) {
+                    await this.flashNode(this.sequence[i]);
+                    await new Promise(r => setTimeout(r, 150));
+                }
+
+                statusText.innerText = "YOUR TURN";
+                statusText.style.color = "#2dd4bf";
+                this.isAcceptingInput = true;
+            },
+
+            async flashNode(index, isFail = false) {
+                const node = grid.children[index];
+                node.classList.add(isFail ? 'fail' : 'active');
+                this.playSound(200 + (index * 50) + (isFail ? -100 : 0), isFail ? 'sawtooth' : 'sine');
+                await new Promise(r => setTimeout(r, 300));
+                node.classList.remove('active', 'fail');
+            },
+
+            handleInput(index) {
+                if (!this.isAcceptingInput) return;
+
+                if (index === this.sequence[this.playerIndex]) {
+                    this.flashNode(index);
+                    this.playerIndex++;
+                    
+                    if (this.playerIndex === this.sequence.length) {
+                        this.isAcceptingInput = false;
+                        this.score++;
+                        this.updateScore();
+                        setTimeout(() => this.nextRound(), 800);
+                    }
+                } else {
+                    this.gameOver(index);
+                }
+            },
+
+            gameOver(wrongIndex) {
+                this.isAcceptingInput = false;
+                this.flashNode(wrongIndex, true);
+                statusText.innerText = "FAILED";
+                statusText.style.color = "#ef4444";
+                
+                setTimeout(() => {
+                    document.getElementById('final-score').innerText = `Score: ${this.score}`;
+                    document.getElementById('overlay-gameover').classList.remove('hidden');
+                }, 1000);
+            },
+
+            playSound(freq, type) {
+                if (muted) return;
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.3);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.3);
+            }
+        };
+
+        game.init();
+    </script>
+</body>
+</html>
