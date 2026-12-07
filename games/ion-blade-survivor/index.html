@@ -1,0 +1,368 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ion Blade Survivor</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #8B5CF6;
+            --bg: #0a0a0c;
+            --text: #ffffff;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            touch-action: none;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            height: 60px;
+            padding: 0 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(0, 0, 0, 0.5);
+            z-index: 10;
+        }
+        .back-btn {
+            color: var(--accent);
+            text-decoration: none;
+            font-size: 14px;
+            border: 1px solid var(--accent);
+            padding: 5px 12px;
+            border-radius: 4px;
+            transition: 0.2s;
+        }
+        .back-btn:hover { background: var(--accent); color: white; }
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-size: 14px;
+        }
+        .btn-help {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 1px solid white;
+            background: none;
+            color: white;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        canvas {
+            flex-grow: 1;
+            background: #000;
+            display: block;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            text-align: center;
+            padding: 20px;
+        }
+        h1 { font-size: 2.5rem; margin-bottom: 1rem; color: var(--accent); text-shadow: 0 0 10px var(--accent); }
+        .btn-start {
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            background: var(--accent);
+            color: white;
+            border: none;
+            border-radius: 30px;
+            cursor: pointer;
+            font-family: inherit;
+            box-shadow: 0 0 20px rgba(139, 92, 246, 0.4);
+            margin-top: 20px;
+        }
+        .hidden { display: none !important; }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 12px;
+            opacity: 0.6;
+        }
+        #about-overlay {
+            z-index: 110;
+            background: rgba(10, 10, 12, 0.95);
+        }
+        #about-overlay p {
+            max-width: 400px;
+            line-height: 1.6;
+            margin-bottom: 20px;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                <span>Score: <span id="score-val">0</span></span>
+                <span>Best: <span id="best-val">0</span></span>
+            </div>
+            <button class="btn-help" id="help-toggle">?</button>
+        </header>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="overlay">
+            <h1>ION BLADE</h1>
+            <p>Slice through the shards to survive. Avoid the crimson beams.</p>
+            <button class="btn-start" id="play-btn">INITIALIZE</button>
+            <div class="controls-hint">DRAG or MOVE MOUSE to control</div>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over-screen" class="overlay hidden">
+            <h1 id="over-title">SYSTEM COLLAPSE</h1>
+            <p>Score: <span id="final-score">0</span></p>
+            <button class="btn-start" id="restart-btn">REBOOT</button>
+        </div>
+
+        <!-- About Overlay -->
+        <div id="about-overlay" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>
+                1. Move your Ion Core with the mouse or touch.<br>
+                2. Touch Shards (White) to collect them for points.<br>
+                3. Avoid Crimson Lasers that sweep across the screen.<br>
+                4. If you hit a laser, the core collapses.<br>
+                5. Collect Shards rapidly to build up your combo multi-plier!
+            </p>
+            <button class="btn-start" id="close-help">GOT IT</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreVal = document.getElementById('score-val');
+        const bestVal = document.getElementById('best-val');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const aboutOverlay = document.getElementById('about-overlay');
+
+        let score = 0;
+        let highscore = localStorage.getItem('fun_arcade_highscore_ion-blade-survivor') || 0;
+        let isPlaying = false;
+        let mouse = { x: 0, y: 0 };
+        let player = { x: 0, y: 0, radius: 10, targetX: 0, targetY: 0 };
+        let particles = [];
+        let shards = [];
+        let hazards = [];
+        let frame = 0;
+        let nextHazard = 60;
+        let difficulty = 1;
+
+        bestVal.textContent = highscore;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = canvas.offsetHeight;
+            player.x = canvas.width / 2;
+            player.y = canvas.height / 2;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        function handleMove(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            player.targetX = clientX - rect.left;
+            player.targetY = clientY - rect.top - 60; // Offset for header
+        }
+
+        canvas.addEventListener('mousemove', handleMove);
+        canvas.addEventListener('touchmove', handleMove);
+
+        document.getElementById('play-btn').onclick = startGame;
+        document.getElementById('restart-btn').onclick = startGame;
+        document.getElementById('help-toggle').onclick = () => aboutOverlay.classList.toggle('hidden');
+        document.getElementById('close-help').onclick = () => aboutOverlay.classList.add('hidden');
+
+        function createParticle(x, y, color, count = 5) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    life: 1.0,
+                    color
+                });
+            }
+        }
+
+        function spawnShard() {
+            shards.push({
+                x: Math.random() * canvas.width,
+                y: Math.random() * canvas.height,
+                size: 6,
+                pulse: 0
+            });
+        }
+
+        function spawnHazard() {
+            const isVertical = Math.random() > 0.5;
+            hazards.push({
+                isVertical,
+                pos: -50,
+                targetPos: isVertical ? Math.random() * canvas.width : Math.random() * canvas.height,
+                warning: 60,
+                active: false,
+                thickness: 2 + Math.random() * 4,
+                speed: 0.1 + (difficulty * 0.05)
+            });
+        }
+
+        function startGame() {
+            score = 0;
+            difficulty = 1;
+            shards = [];
+            hazards = [];
+            particles = [];
+            isPlaying = true;
+            scoreVal.textContent = "0";
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            for(let i=0; i<5; i++) spawnShard();
+            requestAnimationFrame(update);
+        }
+
+        function gameOver() {
+            isPlaying = false;
+            gameOverScreen.classList.remove('hidden');
+            document.getElementById('final-score').textContent = Math.floor(score);
+            if (score > highscore) {
+                highscore = Math.floor(score);
+                localStorage.setItem('fun_arcade_highscore_ion-blade-survivor', highscore);
+                bestVal.textContent = highscore;
+            }
+        }
+
+        function update() {
+            if (!isPlaying) return;
+            frame++;
+            difficulty += 0.0005;
+
+            ctx.fillStyle = 'rgba(0, 0, 0, 0.2)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Player Smooth Movement
+            player.x += (player.targetX - player.x) * 0.15;
+            player.y += (player.targetY - player.y) * 0.15;
+
+            // Draw Player Core
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+            ctx.fillStyle = '#fff';
+            ctx.fill();
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#8B5CF6';
+            ctx.strokeStyle = '#8B5CF6';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            // Handle Shards
+            shards.forEach((s, idx) => {
+                s.pulse += 0.1;
+                const pulseSize = s.size + Math.sin(s.pulse) * 2;
+                ctx.fillStyle = '#fff';
+                ctx.fillRect(s.x - pulseSize/2, s.y - pulseSize/2, pulseSize, pulseSize);
+
+                const dist = Math.hypot(player.x - s.x, player.y - s.y);
+                if (dist < player.radius + s.size) {
+                    score += 10 * difficulty;
+                    scoreVal.textContent = Math.floor(score);
+                    createParticle(s.x, s.y, '#fff');
+                    shards.splice(idx, 1);
+                    spawnShard();
+                }
+            });
+
+            // Handle Hazards (Lasers)
+            if (frame > nextHazard) {
+                spawnHazard();
+                nextHazard = frame + Math.max(20, 80 - (difficulty * 10));
+            }
+
+            hazards.forEach((h, idx) => {
+                if (h.warning > 0) {
+                    h.warning--;
+                    ctx.setLineDash([5, 5]);
+                    ctx.strokeStyle = `rgba(255, 0, 0, ${0.2 + Math.sin(frame*0.2)*0.2})`;
+                    ctx.lineWidth = 1;
+                    ctx.beginPath();
+                    if (h.isVertical) {
+                        ctx.moveTo(h.targetPos, 0); ctx.lineTo(h.targetPos, canvas.height);
+                    } else {
+                        ctx.moveTo(0, h.targetPos); ctx.lineTo(canvas.width, h.targetPos);
+                    }
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                } else {
+                    ctx.shadowBlur = 10;
+                    ctx.shadowColor = 'red';
+                    ctx.strokeStyle = 'red';
+                    ctx.lineWidth = h.thickness;
+                    ctx.beginPath();
+                    if (h.isVertical) {
+                        ctx.moveTo(h.targetPos, 0); ctx.lineTo(h.targetPos, canvas.height);
+                        if (Math.abs(player.x - h.targetPos) < h.thickness + 5) gameOver();
+                    } else {
+                        ctx.moveTo(0, h.targetPos); ctx.lineTo(canvas.width, h.targetPos);
+                        if (Math.abs(player.y - h.targetPos) < h.thickness + 5) gameOver();
+                    }
+                    ctx.stroke();
+                    ctx.shadowBlur = 0;
+
+                    h.targetPos += Math.sin(frame * 0.01) * difficulty * 2;
+                    if (frame % 200 === 0) h.isVertical = !h.isVertical; // Slight shift for chaos
+                }
+                if (frame > h.startTime + 300) hazards.splice(idx, 1);
+            });
+
+            // Particles
+            particles.forEach((p, idx) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(idx, 1);
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 2, 2);
+                ctx.globalAlpha = 1;
+            });
+
+            if (hazards.length > 5) hazards.shift();
+
+            requestAnimationFrame(update);
+        }
+    </script>
+</body>
+</html>

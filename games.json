@@ -2198,5 +2198,13 @@
     "category": "Puzzle",
     "accent": "#F59E0B",
     "addedAt": "2026-12-07T00:50:07Z"
+  },
+  {
+    "slug": "ion-blade-survivor",
+    "title": "Ion Blade Survivor",
+    "description": "Slice through data-shards and dash past lethal laser sweeps to survive the neon void as long as you can!",
+    "category": "Action",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-07T02:14:22Z"
   }
 ]
