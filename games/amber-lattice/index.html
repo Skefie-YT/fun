@@ -1,0 +1,495 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Amber Lattice</title>
+<style>
+  :root {
+    --bg: #0b0e14;
+    --panel: #131822;
+    --border: #1e2636;
+    --text: #f3f4f6;
+    --muted: #8b95a8;
+    --accent: #F59E0B;
+    --accent-glow: rgba(245, 158, 11, 0.35);
+    --danger: #ef4444;
+    --success: #10b981;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    width: 100%; height: 100dvh; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  .topbar {
+    height: 52px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px; background: var(--panel); border-bottom: 1px solid var(--border);
+    z-index: 10;
+  }
+  .back-btn {
+    text-decoration: none; color: var(--text); font-size: 13px; font-weight: 600;
+    padding: 6px 12px; border-radius: 8px; background: #1c2333; border: 1px solid var(--border);
+    transition: background 0.15s;
+  }
+  .back-btn:hover { background: #263044; }
+  .hud {
+    display: flex; align-items: center; gap: 14px; font-size: 13px; font-weight: 600;
+  }
+  .hud-item { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+  .hud-label { font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.5px; }
+  .hud-val { color: var(--accent); font-variant-numeric: tabular-nums; }
+  .top-actions { display: flex; gap: 8px; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 8px; border: 1px solid var(--border);
+    background: #1c2333; color: var(--text); font-weight: 700; font-size: 14px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+  }
+  .icon-btn:hover { background: #263044; }
+
+  .stage {
+    flex: 1; position: relative; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 12px; overflow: hidden;
+  }
+  .level-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; max-width: 420px; margin-bottom: 10px; font-size: 13px;
+  }
+  .level-badge {
+    background: rgba(245, 158, 11, 0.14); color: var(--accent);
+    border: 1px solid rgba(245, 158, 11, 0.35); padding: 4px 10px;
+    border-radius: 999px; font-weight: 700;
+  }
+  .progress-text { color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; }
+
+  .grid-wrap {
+    position: relative; width: 100%; max-width: 420px; aspect-ratio: 1 / 1;
+    background: var(--panel); border: 2px solid var(--border); border-radius: 14px;
+    padding: 8px; box-shadow: 0 12px 36px rgba(0,0,0,0.45);
+    transition: transform 0.1s;
+  }
+  .grid-wrap.shake { animation: shake 0.28s ease; }
+  @keyframes shake {
+    0%,100% { transform: translate(0,0); }
+    25% { transform: translate(-5px, 3px); }
+    50% { transform: translate(5px, -3px); }
+    75% { transform: translate(-3px, -2px); }
+  }
+  .grid {
+    width: 100%; height: 100%; display: grid; gap: 5px;
+  }
+  .cell {
+    position: relative; border-radius: 8px; background: #171d2b;
+    border: 1px solid #232c40; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s, border-color 0.15s, box-shadow 0.15s, transform 0.08s;
+    font-weight: 800; font-size: 18px;
+  }
+  .cell:active { transform: scale(0.95); }
+  .cell.lit {
+    background: rgba(245, 158, 11, 0.18);
+    border-color: rgba(245, 158, 11, 0.45);
+    box-shadow: inset 0 0 12px rgba(245, 158, 11, 0.18);
+  }
+  .cell.relay {
+    background: radial-gradient(circle, #fbbf24 0%, #d97706 75%);
+    border-color: #fde68a;
+    box-shadow: 0 0 16px var(--accent-glow), inset 0 0 8px #fff;
+  }
+  .cell.relay::after {
+    content: ''; width: 38%; height: 38%; border-radius: 50%;
+    background: #fffbeb; box-shadow: 0 0 8px #fff;
+  }
+  .cell.conflict {
+    background: radial-gradient(circle, #f87171 0%, #b91c1c 80%) !important;
+    border-color: #fecaca !important;
+    box-shadow: 0 0 16px rgba(239, 68, 68, 0.6) !important;
+  }
+  .cell.pillar {
+    background: #0d1119; border-color: #2a344a; cursor: default;
+    color: var(--muted); box-shadow: inset 0 2px 6px rgba(0,0,0,0.7);
+  }
+  .cell.pillar.ok { color: var(--success); border-color: rgba(16, 185, 129, 0.5); }
+  .cell.pillar.bad { color: var(--danger); border-color: rgba(239, 68, 68, 0.6); }
+  .cell.marked::before {
+    content: '×'; color: var(--muted); font-size: 18px; font-weight: 700; opacity: 0.7;
+  }
+
+  .controls-bar {
+    display: flex; gap: 10px; margin-top: 12px; width: 100%; max-width: 420px;
+  }
+  .ctrl-btn {
+    flex: 1; padding: 10px; border-radius: 10px; border: 1px solid var(--border);
+    background: var(--panel); color: var(--text); font-weight: 600; font-size: 13px;
+    cursor: pointer; transition: background 0.15s, border-color 0.15s;
+  }
+  .ctrl-btn:hover { background: #1c2333; }
+  .ctrl-btn.active { border-color: var(--accent); color: var(--accent); background: rgba(245, 158, 11, 0.12); }
+
+  .hint-footer {
+    margin-top: 8px; font-size: 11px; color: var(--muted); text-align: center;
+  }
+
+  .overlay {
+    position: fixed; inset: 0; background: rgba(8, 11, 16, 0.88);
+    backdrop-filter: blur(6px); display: flex; align-items: center; justify-content: center;
+    z-index: 50; padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    width: 100%; max-width: 360px; background: var(--panel);
+    border: 1px solid var(--border); border-radius: 16px; padding: 24px;
+    text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+  }
+  .card h1 { font-size: 24px; color: var(--accent); margin-bottom: 8px; }
+  .card h2 { font-size: 20px; color: var(--text); margin-bottom: 10px; }
+  .card p { font-size: 14px; color: var(--muted); line-height: 1.5; margin-bottom: 16px; }
+  .card ul { text-align: left; font-size: 13px; color: var(--muted); margin: 0 0 18px 18px; line-height: 1.6; }
+  .primary-btn {
+    width: 100%; padding: 12px; border-radius: 10px; border: none;
+    background: var(--accent); color: #111827; font-weight: 800; font-size: 15px;
+    cursor: pointer; transition: transform 0.1s, filter 0.15s;
+  }
+  .primary-btn:hover { filter: brightness(1.08); }
+  .primary-btn:active { transform: scale(0.98); }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <a href="../../" class="back-btn">Back</a>
+    <div class="hud">
+      <div class="hud-item"><span class="hud-label">Score</span><span class="hud-val" id="scoreVal">0</span></div>
+      <div class="hud-item"><span class="hud-label">Best</span><span class="hud-val" id="bestVal">0</span></div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="muteBtn" title="Toggle Sound">🔊</button>
+      <button class="icon-btn" id="helpBtn" title="How to Play">?</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div class="level-bar">
+      <span class="level-badge" id="levelBadge">Sector 1</span>
+      <span class="progress-text" id="litText">0 / 0 Lit</span>
+    </div>
+    <div class="grid-wrap" id="gridWrap">
+      <div class="grid" id="grid"></div>
+    </div>
+    <div class="controls-bar">
+      <button class="ctrl-btn active" id="modeRelayBtn">⚡ Place Relay</button>
+      <button class="ctrl-btn" id="modeMarkBtn">× Mark Empty</button>
+      <button class="ctrl-btn" id="clearBtn">↺ Clear</button>
+    </div>
+    <div class="hint-footer">Click/Tap to place Relay • Right-click or use Mark Empty to flag safe tiles</div>
+  </div>
+
+  <div class="overlay" id="startOverlay">
+    <div class="card">
+      <h1>Amber Lattice</h1>
+      <p>Place amber relays to illuminate every tile without relays shining on each other, while matching numbered pillars.</p>
+      <button class="primary-btn" id="startBtn">Start Puzzle</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="helpOverlay">
+    <div class="card">
+      <h2>How to Play</h2>
+      <ul>
+        <li><strong>Goal:</strong> Illuminate every empty tile on the grid.</li>
+        <li><strong>Relays:</strong> Shine amber beams horizontally and vertically until blocked by an obsidian pillar.</li>
+        <li><strong>No Crossing:</strong> Two relays cannot shine on each other.</li>
+        <li><strong>Numbered Pillars:</strong> Must have that exact number of relays orthogonally adjacent.</li>
+      </ul>
+      <button class="primary-btn" id="closeHelpBtn">Got It</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="winOverlay">
+    <div class="card">
+      <h2>Sector Illuminated!</h2>
+      <p id="winStats">+150 pts</p>
+      <button class="primary-btn" id="nextBtn">Next Sector</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const SLUG = 'amber-lattice';
+  const HS_KEY = 'fun_arcade_highscore_' + SLUG;
+
+  let score = 0;
+  let best = parseInt(localStorage.getItem(HS_KEY) || '0', 10);
+  let level = 1;
+  let size = 5;
+  let board = []; // 0: empty, 1: pillar, 2: relay, 3: marked
+  let pillarNums = {}; // "r,c": number or null
+  let mode = 'relay'; // 'relay' | 'mark'
+  let muted = false;
+  let levelStartTime = 0;
+
+  const AudioCtx = window.AudioContext || window.webkitAudioContext;
+  let ctx = null;
+  function playTone(freq, dur = 0.08, type = 'sine', vol = 0.12) {
+    if (muted) return;
+    if (!ctx) ctx = new AudioCtx();
+    if (ctx.state === 'suspended') ctx.resume();
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, ctx.currentTime);
+    gain.gain.setValueAtTime(vol, ctx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + dur);
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + dur);
+  }
+
+  const gridEl = document.getElementById('grid');
+  const gridWrap = document.getElementById('gridWrap');
+  const scoreVal = document.getElementById('scoreVal');
+  const bestVal = document.getElementById('bestVal');
+  const levelBadge = document.getElementById('levelBadge');
+  const litText = document.getElementById('litText');
+
+  bestVal.textContent = best;
+
+  function generateLevel(lvl) {
+    size = lvl <= 2 ? 5 : (lvl <= 5 ? 6 : 7);
+    board = Array.from({ length: size }, () => Array(size).fill(0));
+    pillarNums = {};
+
+    // Place pillars (~22% of grid)
+    const pillarCount = Math.floor(size * size * 0.22);
+    let placed = 0;
+    while (placed < pillarCount) {
+      const r = Math.floor(Math.random() * size);
+      const c = Math.floor(Math.random() * size);
+      if (board[r][c] === 0) {
+        board[r][c] = 1;
+        placed++;
+      }
+    }
+
+    // Solve greedily to guarantee 100% solvability
+    const cells = [];
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (board[r][c] === 0) cells.push([r, c]);
+      }
+    }
+    for (let i = cells.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [cells[i], cells[j]] = [cells[j], cells[i]];
+    }
+
+    const lit = Array.from({ length: size }, () => Array(size).fill(false));
+    const solRelays = [];
+    for (const [r, c] of cells) {
+      if (!lit[r][c]) {
+        solRelays.push([r, c]);
+        lit[r][c] = true;
+        for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+          let nr = r + dr, nc = c + dc;
+          while (nr >= 0 && nr < size && nc >= 0 && nc < size && board[nr][nc] !== 1) {
+            lit[nr][nc] = true;
+            nr += dr; nc += dc;
+          }
+        }
+      }
+    }
+
+    // Compute pillar numbers
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (board[r][c] === 1) {
+          let count = 0;
+          for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+            const nr = r + dr, nc = c + dc;
+            if (solRelays.some(([sr, sc]) => sr === nr && sc === nc)) count++;
+          }
+          pillarNums[`${r},${c}`] = Math.random() < 0.72 ? count : null;
+        }
+      }
+    }
+
+    levelBadge.textContent = `Sector ${lvl}`;
+    levelStartTime = Date.now();
+    render();
+  }
+
+  function evaluate() {
+    const lit = Array.from({ length: size }, () => Array(size).fill(false));
+    const conflicts = Array.from({ length: size }, () => Array(size).fill(false));
+    let hasConflict = false;
+
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (board[r][c] === 2) {
+          lit[r][c] = true;
+          for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+            let nr = r + dr, nc = c + dc;
+            while (nr >= 0 && nr < size && nc >= 0 && nc < size && board[nr][nc] !== 1) {
+              lit[nr][nc] = true;
+              if (board[nr][nc] === 2) {
+                conflicts[r][c] = true;
+                conflicts[nr][nc] = true;
+                hasConflict = true;
+              }
+              nr += dr; nc += dc;
+            }
+          }
+        }
+      }
+    }
+
+    let totalEmpty = 0, totalLit = 0;
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (board[r][c] !== 1) {
+          totalEmpty++;
+          if (lit[r][c]) totalLit++;
+        }
+      }
+    }
+
+    let pillarsOk = true;
+    const pillarState = {};
+    for (const key in pillarNums) {
+      const target = pillarNums[key];
+      if (target === null) continue;
+      const [r, c] = key.split(',').map(Number);
+      let adj = 0;
+      for (const [dr, dc] of [[-1,0],[1,0],[0,-1],[0,1]]) {
+        const nr = r + dr, nc = c + dc;
+        if (nr >= 0 && nr < size && nc >= 0 && nc < size && board[nr][nc] === 2) adj++;
+      }
+      if (adj === target) pillarState[key] = 'ok';
+      else if (adj > target) { pillarState[key] = 'bad'; pillarsOk = false; }
+      else { pillarState[key] = 'pending'; pillarsOk = false; }
+    }
+
+    return { lit, conflicts, hasConflict, totalEmpty, totalLit, pillarsOk, pillarState };
+  }
+
+  function render() {
+    const { lit, conflicts, hasConflict, totalEmpty, totalLit, pillarsOk, pillarState } = evaluate();
+    gridEl.style.gridTemplateColumns = `repeat(${size}, 1fr)`;
+    gridEl.style.gridTemplateRows = `repeat(${size}, 1fr)`;
+    gridEl.innerHTML = '';
+
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        const val = board[r][c];
+        if (val === 1) {
+          cell.classList.add('pillar');
+          const num = pillarNums[`${r},${c}`];
+          if (num !== null) {
+            cell.textContent = num;
+            const st = pillarState[`${r},${c}`];
+            if (st === 'ok') cell.classList.add('ok');
+            if (st === 'bad') cell.classList.add('bad');
+          }
+        } else {
+          if (lit[r][c]) cell.classList.add('lit');
+          if (val === 2) cell.classList.add('relay');
+          if (val === 3) cell.classList.add('marked');
+          if (conflicts[r][c]) cell.classList.add('conflict');
+          cell.addEventListener('click', () => handleCellClick(r, c, false));
+          cell.addEventListener('contextmenu', (e) => { e.preventDefault(); handleCellClick(r, c, true); });
+        }
+        gridEl.appendChild(cell);
+      }
+    }
+
+    litText.textContent = `${totalLit} / ${totalEmpty} Lit`;
+
+    if (totalLit === totalEmpty && !hasConflict && pillarsOk) {
+      onWin();
+    }
+  }
+
+  function handleCellClick(r, c, rightClick) {
+    if (board[r][c] === 1) return;
+    const useMark = rightClick || mode === 'mark';
+    if (useMark) {
+      board[r][c] = board[r][c] === 3 ? 0 : 3;
+      playTone(320, 0.05, 'triangle', 0.08);
+    } else {
+      board[r][c] = board[r][c] === 2 ? 0 : 2;
+      const { hasConflict } = evaluate();
+      if (hasConflict) {
+        playTone(150, 0.14, 'sawtooth', 0.12);
+        gridWrap.classList.remove('shake');
+        void gridWrap.offsetWidth;
+        gridWrap.classList.add('shake');
+      } else {
+        playTone(board[r][c] === 2 ? 540 : 380, 0.08, 'sine', 0.1);
+      }
+    }
+    render();
+  }
+
+  function onWin() {
+    const elapsed = Math.floor((Date.now() - levelStartTime) / 1000);
+    const bonus = Math.max(20, 120 - elapsed * 2);
+    const pts = level * 100 + bonus;
+    score += pts;
+    scoreVal.textContent = score;
+    if (score > best) {
+      best = score;
+      bestVal.textContent = best;
+      localStorage.setItem(HS_KEY, String(best));
+    }
+    playTone(523, 0.1, 'sine', 0.12);
+    setTimeout(() => playTone(659, 0.1, 'sine', 0.12), 90);
+    setTimeout(() => playTone(784, 0.2, 'sine', 0.14), 180);
+    document.getElementById('winStats').textContent = `Sector ${level} cleared in ${elapsed}s! (+${pts} pts)`;
+    document.getElementById('winOverlay').classList.remove('hidden');
+  }
+
+  document.getElementById('modeRelayBtn').addEventListener('click', () => {
+    mode = 'relay';
+    document.getElementById('modeRelayBtn').classList.add('active');
+    document.getElementById('modeMarkBtn').classList.remove('active');
+  });
+  document.getElementById('modeMarkBtn').addEventListener('click', () => {
+    mode = 'mark';
+    document.getElementById('modeMarkBtn').classList.add('active');
+    document.getElementById('modeRelayBtn').classList.remove('active');
+  });
+  document.getElementById('clearBtn').addEventListener('click', () => {
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (board[r][c] !== 1) board[r][c] = 0;
+      }
+    }
+    playTone(260, 0.08, 'triangle', 0.08);
+    render();
+  });
+
+  document.getElementById('startBtn').addEventListener('click', () => {
+    document.getElementById('startOverlay').classList.add('hidden');
+    generateLevel(level);
+  });
+  document.getElementById('nextBtn').addEventListener('click', () => {
+    document.getElementById('winOverlay').classList.add('hidden');
+    level++;
+    generateLevel(level);
+  });
+  document.getElementById('helpBtn').addEventListener('click', () => {
+    document.getElementById('helpOverlay').classList.remove('hidden');
+  });
+  document.getElementById('closeHelpBtn').addEventListener('click', () => {
+    document.getElementById('helpOverlay').classList.add('hidden');
+  });
+  document.getElementById('muteBtn').addEventListener('click', (e) => {
+    muted = !muted;
+    e.target.textContent = muted ? '🔇' : '🔊';
+  });
+})();
+</script>
+</body>
+</html>

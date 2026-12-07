@@ -2278,5 +2278,13 @@
     "category": "Reflex",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-07T21:50:18Z"
+  },
+  {
+    "slug": "amber-lattice",
+    "title": "Amber Lattice",
+    "description": "Place amber relays to illuminate every tile without crossing beams, while matching numbered pillars.",
+    "category": "Puzzle",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-07T22:54:49Z"
   }
 ]
