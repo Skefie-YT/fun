@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ricochet Ring Strikers</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #F59E0B;
+            --bg: #0f172a;
+            --accent-glow: rgba(245, 158, 11, 0.3);
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-touch-callout: none; }
+        body {
+            font-family: 'Outfit', sans-serif;
+            background-color: var(--bg);
+            color: white;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #game-header {
+            height: 60px;
+            padding: 0 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            font-weight: bold;
+            padding: 8px 16px;
+            background: rgba(255,255,255,0.1);
+            border-radius: 8px;
+            font-size: 14px;
+        }
+        .stats { display: flex; gap: 20px; font-weight: 700; }
+        .score-val { color: var(--primary); }
+        #game-container {
+            flex: 1;
+            position: relative;
+            width: 100%;
+            overflow: hidden;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+        canvas {
+            background: #1e293b;
+            display: block;
+            max-width: 100%;
+            max-height: 100%;
+            box-shadow: 0 0 50px rgba(0,0,0,0.5);
+            cursor: crosshair;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 20;
+        }
+        .overlay h1 { font-size: 3rem; color: var(--primary); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 2px; }
+        .overlay p { margin-bottom: 25px; max-width: 400px; line-height: 1.5; color: #94a3b8; }
+        .btn {
+            padding: 15px 40px;
+            background: var(--primary);
+            color: #000;
+            border: none;
+            border-radius: 50px;
+            font-weight: 700;
+            font-size: 1.2rem;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .btn:hover { transform: scale(1.05); }
+        .help-btn {
+            background: rgba(255,255,255,0.1);
+            width: 35px; height: 35px;
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        #ui-layer { position: absolute; pointer-events: none; width: 100%; height: 100%; top: 0; left: 0; }
+        .hidden { display: none !important; }
+    </style>
+</head>
+<body>
+
+<header id="game-header">
+    <a href="../../" class="back-btn">Back</a>
+    <div class="stats">
+        <div>SCORE: <span id="score" class="score-val">0</span></div>
+        <div>BEST: <span id="best" class="score-val">0</span></div>
+    </div>
+    <div class="help-btn" onclick="toggleHelp()">?</div>
+</header>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Screens -->
+    <div id="start-screen" class="overlay">
+        <h1>RING STRIKERS</h1>
+        <p>Pull back and release to launch your striker. Shatter all target rings to progress. Wall bounces multiply your score!</p>
+        <button class="btn" onclick="startGame()">LAUNCH MISSION</button>
+    </div>
+
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 id="over-title">SYSTEM STABLE</h1>
+        <p id="over-reason">Out of strikes! Final Score: <span id="final-score">0</span></p>
+        <button class="btn" onclick="startGame()">TRY AGAIN</button>
+    </div>
+
+    <div id="help-screen" class="overlay hidden" onclick="toggleHelp()">
+        <h1>HOW TO PLAY</h1>
+        <p>1. Click/Touch and drag away from the striker to aim.<br>
+           2. Release to fire. Bouncing off walls grants bonus points.<br>
+           3. Hit the target rings to clear the level.<br>
+           4. Don't run out of shots!</p>
+        <p style="font-size: 0.8rem; opacity: 0.7;">(Click anywhere to close)</p>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const finalScoreEl = document.getElementById('final-score');
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over-screen');
+    const helpScreen = document.getElementById('help-screen');
+
+    const SLUG = 'ricochet-ring-strikers';
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+    bestEl.innerText = bestScore;
+
+    let gameState = 'START';
+    let striker = { x: 0, y: 0, radius: 12, vx: 0, vy: 0, active: false };
+    let targets = [];
+    let particles = [];
+    let dragStart = null;
+    let currentDrag = null;
+    let shotsRemaining = 3;
+    let level = 1;
+    let bounces = 0;
+
+    const CONFIG = {
+        width: 400,
+        height: 600,
+        maxPower: 15,
+        friction: 0.985,
+        gravity: 0
+    };
+
+    canvas.width = CONFIG.width;
+    canvas.height = CONFIG.height;
+
+    function initLevel() {
+        targets = [];
+        striker.active = false;
+        striker.x = CONFIG.width / 2;
+        striker.y = CONFIG.height - 80;
+        striker.vx = 0;
+        striker.vy = 0;
+        
+        const count = Math.min(2 + Math.floor(level/2), 6);
+        for(let i=0; i<count; i++) {
+            targets.push({
+                x: 50 + Math.random() * (CONFIG.width - 100),
+                y: 100 + Math.random() * (CONFIG.height / 2),
+                radius: 20 + Math.random() * 15,
+                hue: Math.random() * 360,
+                rot: 0,
+                rotSpeed: (Math.random() - 0.5) * 0.05
+            });
+        }
+    }
+
+    function startGame() {
+        score = 0;
+        level = 1;
+        shotsRemaining = 5;
+        scoreEl.innerText = score;
+        gameState = 'PLAY';
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        initLevel();
+        requestAnimationFrame(update);
+    }
+
+    function toggleHelp() {
+        helpScreen.classList.toggle('hidden');
+    }
+
+    function spawnParticles(x, y, color, count=10) {
+        for(let i=0; i<count; i++) {
+            particles.push({
+                x, y, 
+                vx: (Math.random() - 0.5) * 8,
+                vy: (Math.random() - 0.5) * 8,
+                life: 1,
+                color: color
+            });
+        }
+    }
+
+    function update() {
+        if(gameState !== 'PLAY') return;
+
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Update Striker
+        if(striker.active) {
+            striker.x += striker.vx;
+            striker.y += striker.vy;
+            striker.vx *= CONFIG.friction;
+            striker.vy *= CONFIG.friction;
+
+            // Wall Collisions
+            if(striker.x - striker.radius < 0 || striker.x + striker.radius > CONFIG.width) {
+                striker.vx *= -1;
+                striker.x = striker.x < striker.radius ? striker.radius : CONFIG.width - striker.radius;
+                bounces++;
+                spawnParticles(striker.x, striker.y, '#fff', 3);
+            }
+            if(striker.y - striker.radius < 0 || striker.y + striker.radius > CONFIG.height) {
+                striker.vy *= -1;
+                striker.y = striker.y < striker.radius ? striker.radius : CONFIG.height - striker.radius;
+                bounces++;
+                spawnParticles(striker.x, striker.y, '#fff', 3);
+            }
+
+            // Target Collisions
+            targets.forEach((t, index) => {
+                const dx = striker.x - t.x;
+                const dy = striker.y - t.y;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                if(dist < striker.radius + t.radius) {
+                    // Hit!
+                    const points = 100 * (bounces + 1);
+                    score += points;
+                    scoreEl.innerText = score;
+                    spawnParticles(t.x, t.y, `hsl(${t.hue}, 100%, 60%)`, 20);
+                    targets.splice(index, 1);
+                    
+                    // Bounce off
+                    const angle = Math.atan2(dy, dx);
+                    const speed = Math.sqrt(striker.vx**2 + striker.vy**2);
+                    striker.vx = Math.cos(angle) * speed;
+                    striker.vy = Math.sin(angle) * speed;
+                }
+            });
+
+            if(Math.abs(striker.vx) < 0.2 && Math.abs(striker.vy) < 0.2) {
+                striker.active = false;
+                if(targets.length > 0) {
+                    shotsRemaining--;
+                    if(shotsRemaining <= 0) endGame();
+                }
+            }
+        }
+
+        if(targets.length === 0) {
+            level++;
+            shotsRemaining += 2;
+            initLevel();
+        }
+
+        draw();
+        requestAnimationFrame(update);
+    }
+
+    function draw() {
+        // Draw targets
+        targets.forEach(t => {
+            t.rot += t.rotSpeed;
+            ctx.save();
+            ctx.translate(t.x, t.y);
+            ctx.rotate(t.rot);
+            ctx.strokeStyle = `hsl(${t.hue}, 100%, 60%)`;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(0, 0, t.radius, 0, Math.PI * 1.5);
+            ctx.stroke();
+            ctx.restore();
+        });
+
+        // Draw Drag Line
+        if(dragStart && currentDrag && !striker.active) {
+            const dx = dragStart.x - currentDrag.x;
+            const dy = dragStart.y - currentDrag.y;
+            ctx.setLineDash([5, 5]);
+            ctx.strokeStyle = '#F59E0B';
+            ctx.beginPath();
+            ctx.moveTo(striker.x, striker.y);
+            ctx.lineTo(striker.x + dx, striker.y + dy);
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // Draw Striker
+        ctx.fillStyle = striker.active ? '#fff' : '#F59E0B';
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = '#F59E0B';
+        ctx.beginPath();
+        ctx.arc(striker.x, striker.y, striker.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Draw Particles
+        particles.forEach((p, i) => {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            if(p.life <= 0) particles.splice(i, 1);
+            ctx.fillStyle = p.color;
+            ctx.globalAlpha = p.life;
+            ctx.fillRect(p.x, p.y, 3, 3);
+        });
+        ctx.globalAlpha = 1;
+
+        // HUD in canvas
+        ctx.fillStyle = "rgba(255,255,255,0.7)";
+        ctx.font = "14px Outfit";
+        ctx.fillText(`STRIKES: ${shotsRemaining}`, 20, CONFIG.height - 20);
+        ctx.fillText(`LEVEL: ${level}`, CONFIG.width - 80, CONFIG.height - 20);
+    }
+
+    function endGame() {
+        gameState = 'OVER';
+        gameOverScreen.classList.remove('hidden');
+        finalScoreEl.innerText = score;
+        if(score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, bestScore);
+            bestEl.innerText = bestScore;
+        }
+    }
+
+    function getMousePos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const scaleX = canvas.width / rect.width;
+        const scaleY = canvas.height / rect.height;
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return { x: (clientX - rect.left) * scaleX, y: (clientY - rect.top) * scaleY };
+    }
+
+    canvas.addEventListener('mousedown', (e) => {
+        if(striker.active || gameState !== 'PLAY') return;
+        dragStart = getMousePos(e);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+        if(!dragStart) return;
+        currentDrag = getMousePos(e);
+    });
+
+    window.addEventListener('mouseup', (e) => {
+        if(!dragStart || !currentDrag) { dragStart = null; return; }
+        
+        const dx = dragStart.x - currentDrag.x;
+        const dy = dragStart.y - currentDrag.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        const power = Math.min(dist * 0.1, CONFIG.maxPower);
+        const angle = Math.atan2(dy, dx);
+
+        if(power > 1) {
+            striker.vx = Math.cos(angle) * power;
+            striker.vy = Math.sin(angle) * power;
+            striker.active = true;
+            bounces = 0;
+        }
+
+        dragStart = null;
+        currentDrag = null;
+    });
+
+    // Touch Support
+    canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if(striker.active || gameState !== 'PLAY') return;
+        dragStart = getMousePos(e);
+    }, {passive: false});
+
+    canvas.addEventListener('touchmove', (e) => {
+        e.preventDefault();
+        if(!dragStart) return;
+        currentDrag = getMousePos(e);
+    }, {passive: false});
+
+    canvas.addEventListener('touchend', (e) => {
+        e.preventDefault();
+        // Logic handled by mouseup global listener usually, but mobile needs specific dispatch
+        if(!dragStart || !currentDrag) { dragStart = null; return; }
+        
+        const dx = dragStart.x - currentDrag.x;
+        const dy = dragStart.y - currentDrag.y;
+        const dist = Math.sqrt(dx*dx + dy*dy);
+        const power = Math.min(dist * 0.1, CONFIG.maxPower);
+        const angle = Math.atan2(dy, dx);
+
+        if(power > 1) {
+            striker.vx = Math.cos(angle) * power;
+            striker.vy = Math.sin(angle) * power;
+            striker.active = true;
+            bounces = 0;
+        }
+
+        dragStart = null;
+        currentDrag = null;
+    }, {passive: false});
+
+</script>
+</body>
+</html>

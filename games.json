@@ -2222,5 +2222,13 @@
     "category": "Reflex",
     "accent": "#EF4444",
     "addedAt": "2026-12-07T05:18:17Z"
+  },
+  {
+    "slug": "ricochet-ring-strikers",
+    "title": "Ricochet Ring Strikers",
+    "description": "Slingshot your kinetic striker to shatter spinning rings. Use wall bounces to build massive multipliers and clear every level!",
+    "category": "Physics",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-07T07:20:10Z"
   }
 ]
