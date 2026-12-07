@@ -2270,5 +2270,13 @@
     "category": "Physics",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-07T20:28:05Z"
+  },
+  {
+    "slug": "phase-lock",
+    "title": "Phase Lock",
+    "description": "Tap or press Space the instant the orbiting core passes through the glowing target arc to lock the phase and build combos!",
+    "category": "Reflex",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-07T21:50:18Z"
   }
 ]

@@ -1,0 +1,794 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Phase Lock - Fun Arcade</title>
+<style>
+  :root {
+    --bg: #080510;
+    --surface: rgba(20, 14, 36, 0.85);
+    --accent: #8B5CF6;
+    --accent-glow: rgba(139, 92, 246, 0.55);
+    --cyan: #22D3EE;
+    --pink: #EC4899;
+    --gold: #FBBF24;
+    --text: #F8FAFC;
+    --muted: #94A3B8;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 45%, #170e2e 0%, var(--bg) 75%);
+    color: var(--text);
+    font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    position: relative;
+    z-index: 20;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 12px 16px;
+    background: rgba(8, 5, 16, 0.7);
+    backdrop-filter: blur(10px);
+    border-bottom: 1px solid rgba(139, 92, 246, 0.2);
+  }
+  .back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 14px;
+    border-radius: 999px;
+    background: rgba(139, 92, 246, 0.15);
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    color: var(--text);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background 0.15s, transform 0.15s;
+  }
+  .back-btn:hover {
+    background: rgba(139, 92, 246, 0.3);
+    transform: translateY(-1px);
+  }
+  .hud {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.15;
+  }
+  .stat-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+    font-weight: 700;
+  }
+  .stat-val {
+    font-size: 18px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .stat-val.accent {
+    color: var(--accent);
+    text-shadow: 0 0 12px var(--accent-glow);
+  }
+  .controls-top {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 50%;
+    border: 1px solid rgba(139, 92, 246, 0.35);
+    background: rgba(139, 92, 246, 0.12);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: background 0.15s, transform 0.15s;
+  }
+  .icon-btn:hover {
+    background: rgba(139, 92, 246, 0.28);
+    transform: scale(1.05);
+  }
+  main {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+    touch-action: manipulation;
+    cursor: pointer;
+  }
+  .shields-bar {
+    position: absolute;
+    top: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    gap: 8px;
+    z-index: 10;
+    pointer-events: none;
+  }
+  .shield-pip {
+    width: 26px;
+    height: 8px;
+    border-radius: 999px;
+    background: var(--cyan);
+    box-shadow: 0 0 10px rgba(34, 211, 238, 0.65);
+    transition: all 0.25s ease;
+  }
+  .shield-pip.lost {
+    background: rgba(148, 163, 184, 0.2);
+    box-shadow: none;
+    transform: scaleX(0.8);
+  }
+  .hint-bar {
+    position: absolute;
+    bottom: 14px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    color: var(--muted);
+    letter-spacing: 0.04em;
+    pointer-events: none;
+    text-align: center;
+    white-space: nowrap;
+    z-index: 10;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    z-index: 30;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(8, 5, 16, 0.78);
+    backdrop-filter: blur(8px);
+    transition: opacity 0.22s ease;
+  }
+  .overlay.hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+  .card {
+    width: 100%;
+    max-width: 380px;
+    background: var(--surface);
+    border: 1px solid rgba(139, 92, 246, 0.4);
+    border-radius: 20px;
+    padding: 28px 24px;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 30px rgba(139, 92, 246, 0.15);
+  }
+  .card h1 {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 10px;
+    background: linear-gradient(135deg, #fff 0%, #c4b5fd 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .card h2 {
+    font-size: 22px;
+    font-weight: 800;
+    margin-bottom: 10px;
+    color: var(--text);
+  }
+  .card p {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--muted);
+    margin-bottom: 20px;
+  }
+  .primary-btn {
+    width: 100%;
+    padding: 13px 20px;
+    border: none;
+    border-radius: 12px;
+    background: linear-gradient(135deg, var(--accent) 0%, #6D28D9 100%);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    cursor: pointer;
+    box-shadow: 0 8px 24px rgba(139, 92, 246, 0.4);
+    transition: transform 0.15s, box-shadow 0.15s;
+  }
+  .primary-btn:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 12px 28px rgba(139, 92, 246, 0.55);
+  }
+  .primary-btn:active {
+    transform: translateY(0);
+  }
+  .rules-list {
+    text-align: left;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.6;
+    margin-bottom: 20px;
+    padding-left: 18px;
+  }
+  .rules-list li {
+    margin-bottom: 6px;
+  }
+  .rules-list strong {
+    color: var(--text);
+  }
+  .score-summary {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .summary-box {
+    background: rgba(139, 92, 246, 0.1);
+    border: 1px solid rgba(139, 92, 246, 0.25);
+    border-radius: 12px;
+    padding: 10px;
+  }
+  .summary-box .label {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+  }
+  .summary-box .val {
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--text);
+    margin-top: 2px;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <a href="../../" class="back-btn">&#8592; Back</a>
+    <div class="hud">
+      <div class="stat">
+        <span class="stat-label">Score</span>
+        <span class="stat-val accent" id="scoreVal">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Best</span>
+        <span class="stat-val" id="bestVal">0</span>
+      </div>
+    </div>
+    <div class="controls-top">
+      <button class="icon-btn" id="muteBtn" title="Toggle Sound" aria-label="Toggle Sound">&#128266;</button>
+      <button class="icon-btn" id="helpBtn" title="How to Play" aria-label="How to Play">?</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="shields-bar" id="shieldsBar">
+      <div class="shield-pip"></div>
+      <div class="shield-pip"></div>
+      <div class="shield-pip"></div>
+    </div>
+    <canvas id="gameCanvas"></canvas>
+    <div class="hint-bar">Tap anywhere or press Space to lock phase</div>
+
+    <div class="overlay" id="startOverlay">
+      <div class="card">
+        <h1>Phase Lock</h1>
+        <p>Tap or press Space the exact instant the orbiting core passes through the glowing target arc. Hit the center for Perfect combos!</p>
+        <button class="primary-btn" id="startBtn">Start Game</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="helpOverlay">
+      <div class="card">
+        <h2>How to Play</h2>
+        <ul class="rules-list">
+          <li><strong>Goal:</strong> Lock as many phases as possible before losing all 3 shields.</li>
+          <li><strong>Controls:</strong> Tap, click, or press <strong>Space / Enter</strong> when the orbiting core is inside the glowing arc.</li>
+          <li><strong>Perfect Lock:</strong> Hitting near the center of the arc awards bonus points and builds your <strong>Combo Multiplier</strong> (up to 5x).</li>
+          <li><strong>Direction Flip:</strong> Every successful lock reverses the orbit direction and speeds up the core.</li>
+        </ul>
+        <button class="primary-btn" id="closeHelpBtn">Got It</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="gameOverOverlay">
+      <div class="card">
+        <h2>Phase Collapsed</h2>
+        <p id="gameOverMsg">Your shields depleted. Ready for another run?</p>
+        <div class="score-summary">
+          <div class="summary-box">
+            <div class="label">Score</div>
+            <div class="val" id="finalScore">0</div>
+          </div>
+          <div class="summary-box">
+            <div class="label">Best</div>
+            <div class="val" id="finalBest">0</div>
+          </div>
+        </div>
+        <button class="primary-btn" id="restartBtn">Play Again</button>
+      </div>
+    </div>
+  </main>
+
+<script>
+(() => {
+  const SLUG = 'phase-lock';
+  const STORAGE_KEY = 'fun_arcade_highscore_' + SLUG;
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const scoreValEl = document.getElementById('scoreVal');
+  const bestValEl = document.getElementById('bestVal');
+  const shieldsBar = document.getElementById('shieldsBar');
+  const startOverlay = document.getElementById('startOverlay');
+  const helpOverlay = document.getElementById('helpOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const finalScoreEl = document.getElementById('finalScore');
+  const finalBestEl = document.getElementById('finalBest');
+  const gameOverMsg = document.getElementById('gameOverMsg');
+  const muteBtn = document.getElementById('muteBtn');
+
+  let width = 0, height = 0, dpr = 1;
+  let cx = 0, cy = 0, ringRadius = 120;
+
+  let state = 'start'; // 'start' | 'playing' | 'paused' | 'gameover'
+  let prevState = 'start';
+  let score = 0;
+  let bestScore = parseInt(localStorage.getItem(STORAGE_KEY) || '0', 10) || 0;
+  let shields = 3;
+  let combo = 0;
+  let level = 1;
+  let muted = false;
+
+  // Orbiting core state
+  let angle = 0;
+  let dir = 1;
+  let speed = 2.1; // radians per second
+  let targetAngle = Math.PI * 0.5;
+  let targetArc = 0.65; // radians
+
+  // Visual effects
+  let particles = [];
+  let shockwaves = [];
+  let floatingTexts = [];
+  let trail = [];
+  let shakeTime = 0;
+  let shakeIntensity = 0;
+  let lastTime = 0;
+
+  // Web Audio API
+  let audioCtx = null;
+  function initAudio() {
+    if (!audioCtx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (AudioContext) audioCtx = new AudioContext();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+  }
+
+  function playTone(freq, type, duration, vol = 0.15) {
+    if (muted || !audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  }
+
+  function playLockSound(isPerfect, currentCombo) {
+    const base = 360 + Math.min(currentCombo, 8) * 45;
+    playTone(base, 'sine', 0.16, 0.18);
+    if (isPerfect) {
+      setTimeout(() => playTone(base * 1.5, 'triangle', 0.2, 0.14), 45);
+    }
+  }
+
+  function playMissSound() {
+    playTone(150, 'sawtooth', 0.25, 0.16);
+    setTimeout(() => playTone(110, 'sawtooth', 0.25, 0.14), 80);
+  }
+
+  bestValEl.textContent = bestScore;
+
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = rect.width;
+    height = rect.height;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx = width / 2;
+    cy = height / 2;
+    ringRadius = Math.max(80, Math.min(width, height) * 0.31);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function updateShieldsUI() {
+    const pips = shieldsBar.querySelectorAll('.shield-pip');
+    pips.forEach((pip, idx) => {
+      pip.classList.toggle('lost', idx >= shields);
+    });
+  }
+
+  function spawnParticles(x, y, color, count = 18) {
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const sp = 70 + Math.random() * 200;
+      particles.push({
+        x, y,
+        vx: Math.cos(a) * sp,
+        vy: Math.sin(a) * sp,
+        life: 1,
+        decay: 1.6 + Math.random() * 1.2,
+        size: 2 + Math.random() * 3.5,
+        color
+      });
+    }
+  }
+
+  function spawnFloatingText(x, y, text, color) {
+    floatingTexts.push({
+      x, y,
+      text,
+      color,
+      life: 1,
+      vy: -45
+    });
+  }
+
+  function normalizeAngle(a) {
+    let res = a % (Math.PI * 2);
+    if (res < 0) res += Math.PI * 2;
+    return res;
+  }
+
+  function angleDiff(a, b) {
+    let d = normalizeAngle(a) - normalizeAngle(b);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return Math.abs(d);
+  }
+
+  function nextTarget() {
+    // Place new target at least 1.1 radians away from current angle
+    const offset = 1.2 + Math.random() * (Math.PI * 2 - 2.4);
+    targetAngle = normalizeAngle(angle + offset);
+    dir *= -1;
+    level++;
+    speed = Math.min(5.2, 2.1 + level * 0.085);
+    targetArc = Math.max(0.30, 0.66 - level * 0.011);
+  }
+
+  function startGame() {
+    initAudio();
+    score = 0;
+    shields = 3;
+    combo = 0;
+    level = 1;
+    speed = 2.1;
+    targetArc = 0.66;
+    angle = -Math.PI / 2;
+    targetAngle = Math.PI / 2;
+    dir = 1;
+    particles = [];
+    shockwaves = [];
+    floatingTexts = [];
+    trail = [];
+    scoreValEl.textContent = '0';
+    updateShieldsUI();
+    startOverlay.classList.add('hidden');
+    gameOverOverlay.classList.add('hidden');
+    state = 'playing';
+  }
+
+  function triggerGameOver() {
+    state = 'gameover';
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(STORAGE_KEY, String(bestScore));
+      bestValEl.textContent = bestScore;
+      gameOverMsg.textContent = 'New High Score! Your reflexes are razor sharp.';
+    } else {
+      gameOverMsg.textContent = 'Your shields depleted. Ready for another run?';
+    }
+    finalScoreEl.textContent = score;
+    finalBestEl.textContent = bestScore;
+    gameOverOverlay.classList.remove('hidden');
+  }
+
+  function handleAction() {
+    if (state !== 'playing') return;
+    initAudio();
+
+    const diff = angleDiff(angle, targetAngle);
+    const halfArc = targetArc / 2;
+    const coreX = cx + Math.cos(angle) * ringRadius;
+    const coreY = cy + Math.sin(angle) * ringRadius;
+
+    if (diff <= halfArc + 0.05) {
+      const isPerfect = diff <= halfArc * 0.38;
+      combo++;
+      const mult = Math.min(5, 1 + Math.floor(combo / 3));
+      const pts = (isPerfect ? 25 : 10) * mult;
+      score += pts;
+      scoreValEl.textContent = score;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestValEl.textContent = bestScore;
+        localStorage.setItem(STORAGE_KEY, String(bestScore));
+      }
+
+      const color = isPerfect ? '#FBBF24' : '#22D3EE';
+      spawnParticles(coreX, coreY, color, isPerfect ? 26 : 16);
+      shockwaves.push({ x: cx, y: cy, r: ringRadius, maxR: ringRadius + 55, life: 1, color });
+      spawnFloatingText(coreX, coreY - 16, isPerfect ? `PERFECT +${pts}` : `LOCK +${pts}`, color);
+      shakeTime = 0.12;
+      shakeIntensity = isPerfect ? 5 : 2.5;
+
+      playLockSound(isPerfect, combo);
+      nextTarget();
+    } else {
+      shields--;
+      combo = 0;
+      updateShieldsUI();
+      spawnParticles(coreX, coreY, '#EC4899', 20);
+      spawnFloatingText(coreX, coreY - 16, 'MISS!', '#EC4899');
+      shakeTime = 0.22;
+      shakeIntensity = 8;
+      playMissSound();
+
+      if (shields <= 0) {
+        triggerGameOver();
+      }
+    }
+  }
+
+  // Input listeners
+  canvas.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    handleAction();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' || e.code === 'Enter') {
+      if (state === 'playing') {
+        e.preventDefault();
+        handleAction();
+      } else if (state === 'start' && !startOverlay.classList.contains('hidden')) {
+        e.preventDefault();
+        startGame();
+      } else if (state === 'gameover' && !gameOverOverlay.classList.contains('hidden')) {
+        e.preventDefault();
+        startGame();
+      }
+    }
+  });
+
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('restartBtn').addEventListener('click', startGame);
+
+  document.getElementById('helpBtn').addEventListener('click', () => {
+    if (state === 'paused') return;
+    prevState = state;
+    state = 'paused';
+    helpOverlay.classList.remove('hidden');
+  });
+
+  document.getElementById('closeHelpBtn').addEventListener('click', () => {
+    helpOverlay.classList.add('hidden');
+    state = prevState;
+  });
+
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.innerHTML = muted ? '&#128263;' : '&#128266;';
+  });
+
+  function loop(timestamp) {
+    if (!lastTime) lastTime = timestamp;
+    const dt = Math.min(0.05, (timestamp - lastTime) / 1000);
+    lastTime = timestamp;
+
+    if (state === 'playing') {
+      angle = normalizeAngle(angle + dir * speed * dt);
+      trail.push({ x: cx + Math.cos(angle) * ringRadius, y: cy + Math.sin(angle) * ringRadius, life: 1 });
+      if (trail.length > 18) trail.shift();
+    }
+
+    // Update effects
+    for (let i = trail.length - 1; i >= 0; i--) {
+      trail[i].life -= dt * 3.5;
+      if (trail[i].life <= 0) trail.splice(i, 1);
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= 0.94;
+      p.vy *= 0.94;
+      p.life -= p.decay * dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = shockwaves.length - 1; i >= 0; i--) {
+      const s = shockwaves[i];
+      s.r += (s.maxR - s.r) * 8 * dt;
+      s.life -= dt * 2.4;
+      if (s.life <= 0) shockwaves.splice(i, 1);
+    }
+    for (let i = floatingTexts.length - 1; i >= 0; i--) {
+      const f = floatingTexts[i];
+      f.y += f.vy * dt;
+      f.life -= dt * 1.4;
+      if (f.life <= 0) floatingTexts.splice(i, 1);
+    }
+    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+    ctx.save();
+
+    if (shakeTime > 0) {
+      const sx = (Math.random() - 0.5) * shakeIntensity * 2;
+      const sy = (Math.random() - 0.5) * shakeIntensity * 2;
+      ctx.translate(sx, sy);
+    }
+
+    // Subtle center hub
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringRadius * 0.28, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(139, 92, 246, 0.08)';
+    ctx.fill();
+    ctx.lineWidth = 1.5;
+    ctx.strokeStyle = 'rgba(139, 92, 246, 0.25)';
+    ctx.stroke();
+
+    // Combo display in center
+    if (combo > 1 && state === 'playing') {
+      const mult = Math.min(5, 1 + Math.floor(combo / 3));
+      ctx.fillStyle = '#FBBF24';
+      ctx.font = '800 18px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${mult}x`, cx, cy - 6);
+      ctx.fillStyle = '#94A3B8';
+      ctx.font = '600 10px system-ui, sans-serif';
+      ctx.fillText('COMBO', cx, cy + 12);
+    }
+
+    // Main orbit track
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = 'rgba(148, 163, 184, 0.14)';
+    ctx.stroke();
+
+    // Target arc
+    const startA = targetAngle - targetArc / 2;
+    const endA = targetAngle + targetArc / 2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringRadius, startA, endA);
+    ctx.lineWidth = 12;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#8B5CF6';
+    ctx.shadowColor = '#8B5CF6';
+    ctx.shadowBlur = 18;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Perfect center marker on target arc
+    ctx.beginPath();
+    ctx.arc(cx, cy, ringRadius, targetAngle - 0.06, targetAngle + 0.06);
+    ctx.lineWidth = 12;
+    ctx.lineCap = 'round';
+    ctx.strokeStyle = '#FBBF24';
+    ctx.stroke();
+
+    // Shockwaves
+    for (const s of shockwaves) {
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.lineWidth = 3 * s.life;
+      ctx.strokeStyle = s.color;
+      ctx.globalAlpha = Math.max(0, s.life * 0.7);
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+
+    // Core trail
+    for (const t of trail) {
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, 7 * t.life, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(34, 211, 238, ${t.life * 0.45})`;
+      ctx.fill();
+    }
+
+    // Orbiting core
+    const coreX = cx + Math.cos(angle) * ringRadius;
+    const coreY = cy + Math.sin(angle) * ringRadius;
+    ctx.beginPath();
+    ctx.arc(coreX, coreY, 10, 0, Math.PI * 2);
+    ctx.fillStyle = '#22D3EE';
+    ctx.shadowColor = '#22D3EE';
+    ctx.shadowBlur = 16;
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    ctx.beginPath();
+    ctx.arc(coreX, coreY, 4.5, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF';
+    ctx.fill();
+
+    // Particles
+    for (const p of particles) {
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.size * p.life, 0, Math.PI * 2);
+      ctx.fillStyle = p.color;
+      ctx.globalAlpha = Math.max(0, p.life);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+
+    // Floating texts
+    for (const f of floatingTexts) {
+      ctx.font = '800 14px system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillStyle = f.color;
+      ctx.globalAlpha = Math.max(0, f.life);
+      ctx.fillText(f.text, f.x, f.y);
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+  }
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
