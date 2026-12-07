@@ -2262,5 +2262,13 @@
     "category": "Reflex",
     "accent": "#10B981",
     "addedAt": "2026-12-07T14:29:38Z"
+  },
+  {
+    "slug": "azure-carom",
+    "title": "Azure Carom",
+    "description": "Pull back to slingshot your orb, bank off walls for multipliers, and shatter every crystal before your shots run out.",
+    "category": "Physics",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-07T20:28:05Z"
   }
 ]
