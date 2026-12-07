@@ -2246,5 +2246,13 @@
     "category": "Puzzle",
     "accent": "#14B8A6",
     "addedAt": "2026-12-07T11:05:47Z"
+  },
+  {
+    "slug": "kinetic-pivot-stack",
+    "title": "Kinetic Pivot Stack",
+    "description": "Drop dynamic blocks onto a rotating fulcrum. Use centrifugal force to balance and stack your tower into the neon sky!",
+    "category": "Physics",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-07T12:59:55Z"
   }
 ]
