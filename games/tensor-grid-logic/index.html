@@ -1,0 +1,459 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tensor Grid Logic</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Exo+2:wght@300;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0a0a0f;
+            --panel: #1a1a24;
+            --text: #e0e0e0;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Exo 2', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            height: 60px;
+            padding: 0 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(0,0,0,0.5);
+            border-bottom: 2px solid var(--accent);
+            z-index: 10;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: bold;
+            border: 1px solid var(--text);
+            padding: 5px 12px;
+            border-radius: 4px;
+            font-size: 0.9rem;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 0.9rem;
+        }
+        .accent-text { color: var(--accent); }
+        #game-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        canvas {
+            max-width: 100%;
+            max-height: 100%;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5);
+            background: #0d0d14;
+            cursor: pointer;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(10, 10, 15, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden { display: none !important; }
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            color: var(--accent);
+            margin: 0 0 10px 0;
+            font-size: 2.5rem;
+        }
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-family: 'Orbitron', sans-serif;
+            border-radius: 4px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.1s;
+        }
+        .btn:active { transform: scale(0.95); }
+        .help-btn {
+            background: none;
+            border: 1px solid var(--text);
+            color: var(--text);
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        .modal {
+            background: var(--panel);
+            padding: 30px;
+            border-radius: 12px;
+            border: 1px solid var(--accent);
+            max-width: 400px;
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>LEVEL: <span id="lvl-val" class="accent-text">1</span></div>
+            <div>SCORE: <span id="score-val" class="accent-text">0</span></div>
+            <div>BEST: <span id="best-val" class="accent-text">0</span></div>
+        </div>
+        <button class="help-btn" id="help-toggle">?</button>
+    </header>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Start Screen -->
+        <div id="start-screen" class="overlay">
+            <h1>TENSOR GRID</h1>
+            <p>Rotate the neural nodes to connect the Source (orange pulse) to the Sink (blue terminal).</p>
+            <p style="font-size: 0.8rem; opacity: 0.7;">Controls: Click or Tap nodes to rotate them.</p>
+            <button class="btn" onclick="startGame()">INITIALIZE</button>
+        </div>
+
+        <!-- Game Over Screen -->
+        <div id="game-over" class="overlay hidden">
+            <h1 id="over-title">CONNECTION LOST</h1>
+            <p id="over-reason">The grid collapsed before the circuit was complete.</p>
+            <div style="margin: 20px 0;">
+                <div>Final Score: <span id="final-score" class="accent-text">0</span></div>
+            </div>
+            <button class="btn" onclick="resetGame()">REBOOT</button>
+        </div>
+
+        <!-- Help Modal -->
+        <div id="help-modal" class="overlay hidden">
+            <div class="modal">
+                <h2>How to Play</h2>
+                <ul style="text-align: left; line-height: 1.6;">
+                    <li>Click/Tap nodes to rotate them 90 degrees.</li>
+                    <li>Connect the pulsating <span style="color:#E85D04">Source</span> to the glowing <span style="color:#00e5ff">Sink</span>.</li>
+                    <li>Energy drains slowly! Solve fast to earn more points.</li>
+                    <li>Higher levels increase grid size and complexity.</li>
+                </ul>
+                <button class="btn" onclick="toggleHelp()">GOT IT</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'tensor-grid-logic';
+        
+        let score = 0;
+        let level = 1;
+        let bestScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        let energy = 100;
+        let gameState = 'START';
+        let grid = [];
+        let gridSize = 3;
+        let cellSize = 0;
+        let source = { x: 0, y: 0 };
+        let sink = { x: 2, y: 2 };
+        let lastTime = 0;
+        let particles = [];
+
+        // Node Types: 
+        // 0: straight (I)
+        // 1: corner (L)
+        // 2: T-junction (T)
+        // 3: cross (+)
+        
+        const CONNECTIONS = [
+            [[0, 1, 0, 1], [1, 0, 1, 0]], // I (top, right, bottom, left)
+            [[0, 1, 1, 0], [0, 0, 1, 1], [1, 0, 0, 1], [1, 1, 0, 0]], // L
+            [[0, 1, 1, 1], [1, 0, 1, 1], [1, 1, 0, 1], [1, 1, 1, 0]], // T
+            [[1, 1, 1, 1]] // +
+        ];
+
+        function initGrid() {
+            gridSize = Math.min(3 + Math.floor(level / 3), 7);
+            grid = [];
+            for (let y = 0; y < gridSize; y++) {
+                grid[y] = [];
+                for (let x = 0; x < gridSize; x++) {
+                    const type = Math.floor(Math.random() * 3); // Avoid crosses early on
+                    const rotation = Math.floor(Math.random() * 4);
+                    grid[y][x] = { type, rotation, powered: false };
+                }
+            }
+            source = { x: 0, y: 0 };
+            sink = { x: gridSize - 1, y: gridSize - 1 };
+            energy = 100;
+            updatePower();
+        }
+
+        function updatePower() {
+            // Reset power
+            for (let y = 0; y < gridSize; y++) {
+                for (let x = 0; x < gridSize; x++) grid[y][x].powered = false;
+            }
+
+            let queue = [{ x: source.x, y: source.y }];
+            let visited = new Set();
+            
+            while (queue.length > 0) {
+                let curr = queue.shift();
+                let key = `${curr.x},${curr.y}`;
+                if (visited.has(key)) continue;
+                visited.add(key);
+
+                grid[curr.y][curr.x].powered = true;
+                let node = grid[curr.y][curr.x];
+                let conn = CONNECTIONS[node.type][node.rotation % CONNECTIONS[node.type].length];
+
+                // Check neighbors
+                const dirs = [{x:0, y:-1}, {x:1, y:0}, {x:0, y:1}, {x:-1, y:0}];
+                for (let i = 0; i < 4; i++) {
+                    if (conn[i] === 1) {
+                        let nx = curr.x + dirs[i].x;
+                        let ny = curr.y + dirs[i].y;
+
+                        if (nx >= 0 && nx < gridSize && ny >= 0 && ny < gridSize) {
+                            let neighbor = grid[ny][nx];
+                            let nConn = CONNECTIONS[neighbor.type][neighbor.rotation % CONNECTIONS[neighbor.type].length];
+                            let oppositeDir = (i + 2) % 4;
+                            if (nConn[oppositeDir] === 1) {
+                                queue.push({ x: nx, y: ny });
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (grid[sink.y][sink.x].powered) {
+                levelComplete();
+            }
+        }
+
+        function levelComplete() {
+            score += Math.ceil(energy * level);
+            level++;
+            document.getElementById('lvl-val').innerText = level;
+            document.getElementById('score-val').innerText = score;
+            createSuccessParticles();
+            setTimeout(initGrid, 500);
+        }
+
+        function createSuccessParticles() {
+            for(let i=0; i<30; i++) {
+                particles.push({
+                    x: canvas.width/2, y: canvas.height/2,
+                    vx: (Math.random()-0.5)*15, vy: (Math.random()-0.5)*15,
+                    life: 1.0, color: '#E85D04'
+                });
+            }
+        }
+
+        function resize() {
+            const size = Math.min(window.innerWidth - 40, window.innerHeight - 120);
+            canvas.width = size;
+            canvas.height = size;
+            cellSize = size / gridSize;
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            cellSize = canvas.width / gridSize;
+
+            // Draw Grid Lines
+            ctx.strokeStyle = 'rgba(232, 93, 4, 0.1)';
+            ctx.lineWidth = 1;
+            for (let i = 1; i < gridSize; i++) {
+                ctx.beginPath(); ctx.moveTo(i * cellSize, 0); ctx.lineTo(i * cellSize, canvas.height); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, i * cellSize); ctx.lineTo(canvas.width, i * cellSize); ctx.stroke();
+            }
+
+            // Draw Nodes
+            for (let y = 0; y < gridSize; y++) {
+                for (let x = 0; x < gridSize; x++) {
+                    const node = grid[y][x];
+                    const cx = x * cellSize + cellSize / 2;
+                    const cy = y * cellSize + cellSize / 2;
+                    const isSource = (x === source.x && y === source.y);
+                    const isSink = (x === sink.x && y === sink.y);
+
+                    ctx.save();
+                    ctx.translate(cx, cy);
+                    
+                    // Draw Background Plate
+                    ctx.fillStyle = '#151520';
+                    ctx.beginPath();
+                    ctx.roundRect(-cellSize/2.5, -cellSize/2.5, cellSize/1.25, cellSize/1.25, 8);
+                    ctx.fill();
+                    if (node.powered) {
+                        ctx.strokeStyle = isSource ? '#E85D04' : (isSink ? '#00e5ff' : '#ff9e00');
+                        ctx.lineWidth = 2;
+                        ctx.stroke();
+                    }
+
+                    // Connections
+                    const conn = CONNECTIONS[node.type][node.rotation % CONNECTIONS[node.type].length];
+                    ctx.strokeStyle = node.powered ? (isSink ? '#00e5ff' : '#E85D04') : '#333';
+                    ctx.lineWidth = cellSize * 0.12;
+                    ctx.lineCap = 'round';
+
+                    for (let i = 0; i < 4; i++) {
+                        if (conn[i] === 1) {
+                            ctx.beginPath();
+                            ctx.moveTo(0, 0);
+                            const rot = i * (Math.PI / 2) - Math.PI / 2;
+                            ctx.lineTo(Math.cos(rot) * cellSize / 2.2, Math.sin(rot) * cellSize / 2.2);
+                            ctx.stroke();
+                        }
+                    }
+
+                    // Center Dot
+                    ctx.fillStyle = node.powered ? (isSink ? '#00e5ff' : '#fff') : '#555';
+                    ctx.beginPath();
+                    ctx.arc(0, 0, cellSize * 0.08, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    if (isSource) {
+                        ctx.strokeStyle = '#E85D04';
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.arc(0, 0, cellSize * 0.15 + Math.sin(Date.now()/200)*5, 0, Math.PI * 2);
+                        ctx.stroke();
+                    }
+                    
+                    if (isSink) {
+                        ctx.shadowBlur = 15;
+                        ctx.shadowColor = '#00e5ff';
+                        ctx.fillStyle = '#00e5ff';
+                        ctx.beginPath();
+                        ctx.rect(-cellSize*0.1, -cellSize*0.1, cellSize*0.2, cellSize*0.2);
+                        ctx.fill();
+                        ctx.shadowBlur = 0;
+                    }
+
+                    ctx.restore();
+                }
+            }
+
+            // Particles
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            });
+            ctx.globalAlpha = 1;
+
+            // Energy Bar
+            ctx.fillStyle = 'rgba(255,255,255,0.1)';
+            ctx.fillRect(10, canvas.height - 20, canvas.width - 20, 10);
+            ctx.fillStyle = energy > 25 ? '#E85D04' : '#ff0000';
+            ctx.fillRect(10, canvas.height - 20, (canvas.width - 20) * (energy / 100), 10);
+        }
+
+        function gameLoop(timestamp) {
+            if (gameState === 'PLAYING') {
+                const dt = timestamp - lastTime;
+                lastTime = timestamp;
+                energy -= (0.01 + (level * 0.002)) * (dt / 16);
+
+                if (energy <= 0) gameOver();
+                draw();
+                requestAnimationFrame(gameLoop);
+            }
+        }
+
+        function handleClick(e) {
+            if (gameState !== 'PLAYING') return;
+            const rect = canvas.getBoundingClientRect();
+            const x = (e.clientX || e.touches[0].clientX) - rect.left;
+            const y = (e.clientY || e.touches[0].clientY) - rect.top;
+            
+            const gx = Math.floor(x / cellSize);
+            const gy = Math.floor(y / cellSize);
+
+            if (gx >= 0 && gx < gridSize && gy >= 0 && gy < gridSize) {
+                grid[gy][gx].rotation = (grid[gy][gx].rotation + 1) % 4;
+                updatePower();
+            }
+        }
+
+        function startGame() {
+            gameState = 'PLAYING';
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over').classList.add('hidden');
+            level = 1;
+            score = 0;
+            document.getElementById('lvl-val').innerText = level;
+            document.getElementById('score-val').innerText = score;
+            document.getElementById('best-val').innerText = bestScore;
+            initGrid();
+            lastTime = performance.now();
+            requestAnimationFrame(gameLoop);
+        }
+
+        function gameOver() {
+            gameState = 'OVER';
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+                document.getElementById('over-title').innerText = "NEW RECORD!";
+            } else {
+                document.getElementById('over-title').innerText = "CONNECTION LOST";
+            }
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('game-over').classList.remove('hidden');
+        }
+
+        function resetGame() {
+            startGame();
+        }
+
+        function toggleHelp() {
+            document.getElementById('help-modal').classList.toggle('hidden');
+        }
+
+        canvas.addEventListener('mousedown', handleClick);
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleClick(e);
+        }, {passive: false});
+        
+        document.getElementById('help-toggle').addEventListener('click', toggleHelp);
+        window.addEventListener('resize', resize);
+        
+        resize();
+        document.getElementById('best-val').innerText = bestScore;
+    </script>
+</body>
+</html>

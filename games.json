@@ -2406,5 +2406,13 @@
     "category": "Puzzle",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-08T20:00:03Z"
+  },
+  {
+    "slug": "tensor-grid-logic",
+    "title": "Tensor Grid Logic",
+    "description": "Rotate nodes to create a continuous glowing circuit from source to sync before the energy leaks away!",
+    "category": "Puzzle",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-08T20:56:33Z"
   }
 ]
