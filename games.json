@@ -2326,5 +2326,13 @@
     "category": "Reflex",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-08T04:58:37Z"
+  },
+  {
+    "slug": "volt-shifter-reflex",
+    "title": "Volt Shifter",
+    "description": "Shift polarities to match oncoming energy bars and survive a high-speed electrical storm!",
+    "category": "Reflex",
+    "accent": "#10B981",
+    "addedAt": "2026-12-08T05:59:54Z"
   }
 ]
