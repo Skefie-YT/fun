@@ -2342,5 +2342,13 @@
     "category": "Physics",
     "accent": "#EF4444",
     "addedAt": "2026-12-08T07:15:08Z"
+  },
+  {
+    "slug": "flux-snap-pro",
+    "title": "Flux Snap Pro",
+    "description": "Tap to lock the oscillating beam exactly when it aligns with the target nodes to bridge the circuit and climb the neon levels!",
+    "category": "Reflex",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-08T08:58:09Z"
   }
 ]
