@@ -2414,5 +2414,13 @@
     "category": "Puzzle",
     "accent": "#E85D04",
     "addedAt": "2026-12-08T20:56:33Z"
+  },
+  {
+    "slug": "sonar-beat",
+    "title": "Sonar Beat",
+    "description": "Tap or press Space the instant the rotating sonar sweep crosses each glowing beat ping to build your combo!",
+    "category": "Arcade",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-08T21:48:21Z"
   }
 ]

@@ -1,0 +1,926 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Sonar Beat — Fun Arcade</title>
+<style>
+  :root {
+    --accent: #14B8A6;
+    --accent-glow: rgba(20, 184, 166, 0.45);
+    --gold: #F59E0B;
+    --danger: #EF4444;
+    --bg: #070B12;
+    --panel: rgba(13, 20, 32, 0.88);
+    --border: rgba(20, 184, 166, 0.25);
+    --text: #F1F5F9;
+    --muted: #94A3B8;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  html, body {
+    width: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background: radial-gradient(circle at 50% 55%, #0D1B2A 0%, var(--bg) 75%);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    display: flex;
+    flex-direction: column;
+  }
+  .topbar {
+    height: 56px;
+    padding: 0 14px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(7, 11, 18, 0.85);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    z-index: 20;
+    flex-shrink: 0;
+  }
+  .back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 7px 13px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--text);
+    text-decoration: none;
+    font-size: 13px;
+    font-weight: 600;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .back-btn:hover {
+    background: rgba(20, 184, 166, 0.15);
+    border-color: var(--accent);
+  }
+  .hud {
+    display: flex;
+    align-items: center;
+    gap: 16px;
+  }
+  .hud-item {
+    text-align: center;
+    line-height: 1.15;
+  }
+  .hud-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--muted);
+  }
+  .hud-val {
+    font-size: 17px;
+    font-weight: 800;
+    font-variant-numeric: tabular-nums;
+    color: var(--text);
+  }
+  .hud-val.accent {
+    color: var(--accent);
+  }
+  .top-actions {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .icon-btn {
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    border: 1px solid rgba(255, 255, 255, 0.14);
+    background: rgba(255, 255, 255, 0.06);
+    color: var(--text);
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.15s;
+  }
+  .icon-btn:hover {
+    background: rgba(20, 184, 166, 0.18);
+    border-color: var(--accent);
+  }
+  .stage {
+    position: relative;
+    flex: 1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+    touch-action: manipulation;
+  }
+  canvas {
+    display: block;
+    width: 100%;
+    height: 100%;
+  }
+  .status-strip {
+    position: absolute;
+    top: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 6px 14px;
+    border-radius: 999px;
+    background: rgba(7, 11, 18, 0.72);
+    border: 1px solid var(--border);
+    pointer-events: none;
+    z-index: 5;
+  }
+  .shields {
+    display: flex;
+    gap: 5px;
+  }
+  .shield-pip {
+    width: 16px;
+    height: 8px;
+    border-radius: 4px;
+    background: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow);
+    transition: all 0.2s;
+  }
+  .shield-pip.lost {
+    background: rgba(255, 255, 255, 0.12);
+    box-shadow: none;
+  }
+  .bpm-tag {
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--muted);
+    font-variant-numeric: tabular-nums;
+  }
+  .bpm-tag span {
+    color: var(--text);
+  }
+  .overdrive-bar-wrap {
+    width: 76px;
+    height: 8px;
+    border-radius: 4px;
+    background: rgba(255, 255, 255, 0.1);
+    overflow: hidden;
+  }
+  .overdrive-bar {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, var(--accent), #38BDF8, var(--gold));
+    transition: width 0.12s;
+  }
+  .hint-bar {
+    position: absolute;
+    bottom: 12px;
+    left: 50%;
+    transform: translateX(-50%);
+    font-size: 12px;
+    color: var(--muted);
+    background: rgba(7, 11, 18, 0.7);
+    padding: 5px 12px;
+    border-radius: 999px;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    pointer-events: none;
+    white-space: nowrap;
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(5, 9, 15, 0.82);
+    backdrop-filter: blur(7px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 30;
+  }
+  .overlay.hidden {
+    display: none;
+  }
+  .card {
+    width: 100%;
+    max-width: 380px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 26px 24px;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), 0 0 35px rgba(20, 184, 166, 0.12);
+  }
+  .card h1 {
+    font-size: 28px;
+    font-weight: 800;
+    letter-spacing: -0.02em;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, #fff 30%, var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .card h2 {
+    font-size: 22px;
+    font-weight: 800;
+    margin-bottom: 10px;
+    color: #fff;
+  }
+  .card p {
+    font-size: 14px;
+    line-height: 1.55;
+    color: var(--muted);
+    margin-bottom: 18px;
+  }
+  .stats-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    margin-bottom: 20px;
+  }
+  .stat-box {
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    border-radius: 12px;
+    padding: 10px;
+  }
+  .stat-box .lbl {
+    font-size: 11px;
+    color: var(--muted);
+    text-transform: uppercase;
+  }
+  .stat-box .val {
+    font-size: 22px;
+    font-weight: 800;
+    color: var(--accent);
+    margin-top: 2px;
+  }
+  .primary-btn {
+    width: 100%;
+    padding: 13px 20px;
+    border-radius: 12px;
+    border: none;
+    background: linear-gradient(135deg, var(--accent), #0D9488);
+    color: #041210;
+    font-size: 16px;
+    font-weight: 800;
+    cursor: pointer;
+    box-shadow: 0 6px 20px var(--accent-glow);
+    transition: transform 0.12s, filter 0.12s;
+  }
+  .primary-btn:hover {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+  }
+  .primary-btn:active {
+    transform: translateY(1px);
+  }
+  .rules-list {
+    text-align: left;
+    font-size: 13px;
+    color: var(--muted);
+    line-height: 1.6;
+    margin-bottom: 18px;
+    padding-left: 18px;
+  }
+  .rules-list li {
+    margin-bottom: 6px;
+  }
+  .rules-list strong {
+    color: var(--text);
+  }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="../../" class="back-btn">&#8592; Back</a>
+    <div class="hud">
+      <div class="hud-item">
+        <div class="hud-label">Score</div>
+        <div class="hud-val accent" id="scoreEl">0</div>
+      </div>
+      <div class="hud-item">
+        <div class="hud-label">Combo</div>
+        <div class="hud-val" id="comboEl">0x</div>
+      </div>
+      <div class="hud-item">
+        <div class="hud-label">Best</div>
+        <div class="hud-val" id="bestEl">0</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="muteBtn" title="Toggle Sound" aria-label="Toggle Sound">&#128266;</button>
+      <button class="icon-btn" id="helpBtn" title="How to Play" aria-label="How to Play">?</button>
+    </div>
+  </header>
+
+  <main class="stage" id="stage">
+    <div class="status-strip">
+      <div class="shields" id="shieldsEl">
+        <div class="shield-pip"></div>
+        <div class="shield-pip"></div>
+        <div class="shield-pip"></div>
+      </div>
+      <div class="bpm-tag">BPM <span id="bpmEl">96</span></div>
+      <div class="overdrive-bar-wrap" title="Overdrive Meter">
+        <div class="overdrive-bar" id="overdriveBar"></div>
+      </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="hint-bar">Tap anywhere, Click, or Press Space / Enter on the beat</div>
+
+    <div class="overlay" id="startOverlay">
+      <div class="card">
+        <h1>Sonar Beat</h1>
+        <p>Lock onto the rhythm! Tap or press Space the exact instant the rotating sonar sweep crosses each glowing beat ping.</p>
+        <button class="primary-btn" id="startBtn">Start Sonar</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="gameOverOverlay">
+      <div class="card">
+        <h2>Signal Lost</h2>
+        <p id="goSubtitle">The sonar array lost sync with the beat.</p>
+        <div class="stats-grid">
+          <div class="stat-box">
+            <div class="lbl">Score</div>
+            <div class="val" id="finalScore">0</div>
+          </div>
+          <div class="stat-box">
+            <div class="lbl">Best</div>
+            <div class="val" id="finalBest">0</div>
+          </div>
+        </div>
+        <button class="primary-btn" id="retryBtn">Play Again</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="helpOverlay">
+      <div class="card">
+        <h2>How to Play</h2>
+        <ul class="rules-list">
+          <li><strong>Goal:</strong> Hit glowing beat pings as the rotating sonar arm sweeps over them.</li>
+          <li><strong>Controls:</strong> Tap anywhere, Click, or press <strong>Space / Enter</strong>.</li>
+          <li><strong>Timing:</strong> Closer hits earn <strong>PERFECT</strong> (+100) and charge your <strong>Overdrive</strong> meter for 2x points!</li>
+          <li><strong>Shields:</strong> Missing a ping or tapping empty space costs 1 shield. Survive as the BPM accelerates!</li>
+        </ul>
+        <button class="primary-btn" id="closeHelpBtn">Got It</button>
+      </div>
+    </div>
+  </main>
+
+<script>
+(() => {
+  const SLUG = 'sonar-beat';
+  const BEST_KEY = 'fun_arcade_highscore_' + SLUG;
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const stage = document.getElementById('stage');
+
+  const scoreEl = document.getElementById('scoreEl');
+  const comboEl = document.getElementById('comboEl');
+  const bestEl = document.getElementById('bestEl');
+  const bpmEl = document.getElementById('bpmEl');
+  const shieldsEl = document.getElementById('shieldsEl');
+  const overdriveBar = document.getElementById('overdriveBar');
+
+  const startOverlay = document.getElementById('startOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const helpOverlay = document.getElementById('helpOverlay');
+  const finalScoreEl = document.getElementById('finalScore');
+  const finalBestEl = document.getElementById('finalBest');
+
+  const startBtn = document.getElementById('startBtn');
+  const retryBtn = document.getElementById('retryBtn');
+  const helpBtn = document.getElementById('helpBtn');
+  const closeHelpBtn = document.getElementById('closeHelpBtn');
+  const muteBtn = document.getElementById('muteBtn');
+
+  let bestScore = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
+  bestEl.textContent = bestScore;
+
+  // Audio Engine (Web Audio API)
+  let audioCtx = null;
+  let muted = false;
+  const scaleNotes = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25];
+
+  function initAudio() {
+    if (!audioCtx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      if (AudioContext) audioCtx = new AudioContext();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume();  
+    }
+  }
+
+  function playPingSound(combo, isPerfect, isGold) {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    const note = scaleNotes[combo % scaleNotes.length] * (isGold ? 1.5 : 1);
+    osc.type = isPerfect ? 'sine' : 'triangle';
+    osc.frequency.setValueAtTime(note, now);
+    osc.frequency.exponentialRampToValueAtTime(note * 1.02, now + 0.14);
+    gain.gain.setValueAtTime(0.18, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.25);
+  }
+
+  function playTickSound() {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(110, now);
+    osc.frequency.exponentialRampToValueAtTime(45, now + 0.05);
+    gain.gain.setValueAtTime(0.06, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.06);
+  }
+
+  function playMissSound() {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(140, now);
+    osc.frequency.linearRampToValueAtTime(70, now + 0.18);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(now);
+    osc.stop(now + 0.21);
+  }
+
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.innerHTML = muted ? '&#128263;' : '&#128266;';
+  });
+
+  // Game State
+  let width = 0, height = 0, cx = 0, cy = 0, radius = 140;
+  let state = 'start'; // 'start' | 'playing' | 'paused' | 'gameover'
+  let score = 0;
+  let combo = 0;
+  let shields = 3;
+  let bpm = 96;
+  let overdrive = 0; // 0..100
+  let overdriveTimer = 0;
+  let sweepAngle = -Math.PI / 2;
+  let lastQuarter = 0;
+  let shakeTime = 0;
+  let lastTime = 0;
+
+  let pings = [];
+  let ripples = [];
+  let particles = [];
+  let floatTexts = [];
+
+  function resize() {
+    const rect = stage.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = rect.width;
+    height = rect.height;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cx = width / 2;
+    cy = height / 2;
+    radius = Math.min(width, height) * 0.34;
+    radius = Math.max(105, Math.min(radius, 210));
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function normAngle(a) {
+    const twoPi = Math.PI * 2;
+    return ((a % twoPi) + twoPi) % twoPi;
+  }
+
+  function angleDiff(a, b) {
+    let d = normAngle(a) - normAngle(b);
+    if (d > Math.PI) d -= Math.PI * 2;
+    if (d < -Math.PI) d += Math.PI * 2;
+    return d;
+  }
+
+  function updateHUD() {
+    scoreEl.textContent = score;
+    comboEl.textContent = combo + 'x';
+    bestEl.textContent = bestScore;
+    bpmEl.textContent = Math.round(bpm);
+    const pips = shieldsEl.children;
+    for (let i = 0; i < pips.length; i++) {
+      pips[i].classList.toggle('lost', i >= shields);
+    }
+    overdriveBar.style.width = (overdriveTimer > 0 ? (overdriveTimer / 8) * 100 : overdrive) + '%';
+  }
+
+  function spawnPing(aheadAngle) {
+    const angle = normAngle(aheadAngle);
+    // Avoid spawning too close to an existing active ping
+    for (const p of pings) {
+      if (Math.abs(angleDiff(p.angle, angle)) < 0.42) return;
+    }
+    const isGold = Math.random() < 0.16 && combo >= 4;
+    pings.push({
+      angle,
+      isGold,
+      hit: false,
+      passed: false,
+      spawnScale: 0
+    });
+  }
+
+  function scheduleInitialPings() {
+    pings = [];
+    const base = sweepAngle + Math.PI * 0.75;
+    spawnPing(base);
+    spawnPing(base + Math.PI * 0.5);
+    spawnPing(base + Math.PI);
+  }
+
+  function startGame() {
+    initAudio();
+    state = 'playing';
+    score = 0;
+    combo = 0;
+    shields = 3;
+    bpm = 96;
+    overdrive = 0;
+    overdriveTimer = 0;
+    sweepAngle = -Math.PI / 2;
+    lastQuarter = 0;
+    shakeTime = 0;
+    ripples = [];
+    particles = [];
+    floatTexts = [];
+    scheduleInitialPings();
+    updateHUD();
+    startOverlay.classList.add('hidden');
+    gameOverOverlay.classList.add('hidden');
+    helpOverlay.classList.add('hidden');
+  }
+
+  function endGame() {
+    state = 'gameover';
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(BEST_KEY, String(bestScore));
+    }
+    updateHUD();
+    finalScoreEl.textContent = score;
+    finalBestEl.textContent = bestScore;
+    gameOverOverlay.classList.remove('hidden');
+  }
+
+  function addBurst(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 60 + Math.random() * 170;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 0.45 + Math.random() * 0.25,
+        maxLife: 0.7,
+        color,
+        size: 2 + Math.random() * 3
+      });
+    }
+  }
+
+  function addFloatText(x, y, text, color) {
+    floatTexts.push({ x, y, text, color, life: 0.75, maxLife: 0.75 });
+  }
+
+  function handleMiss(reason) {
+    combo = 0;
+    shields--;
+    shakeTime = 0.22;
+    playMissSound();
+    addFloatText(cx, cy - radius * 0.35, reason, '#EF4444');
+    updateHUD();
+    if (shields <= 0) {
+      endGame();
+    }
+  }
+
+  function triggerAction() {
+    if (state !== 'playing') return;
+    initAudio();
+
+    // Find closest unhit ping within hit window
+    let bestPing = null;
+    let bestAbsDiff = Infinity;
+    const hitWindow = 0.34; // ~19.5 degrees
+
+    for (const p of pings) {
+      if (p.hit) continue;
+      const d = Math.abs(angleDiff(sweepAngle, p.angle));
+      if (d < hitWindow && d < bestAbsDiff) {
+        bestAbsDiff = d;
+        bestPing = p;
+      }
+    }
+
+    if (!bestPing) {
+      handleMiss('EARLY / MISS');
+      return;
+    }
+
+    bestPing.hit = true;
+    const isPerfect = bestAbsDiff < 0.14;
+    combo++;
+    const mult = Math.min(8, 1 + Math.floor(combo / 5)) * (overdriveTimer > 0 ? 2 : 1);
+    const basePts = (isPerfect ? 100 : 60) * (bestPing.isGold ? 2 : 1);
+    score += basePts * mult;
+
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(BEST_KEY, String(bestScore));
+    }
+
+    // Overdrive charge
+    if (overdriveTimer <= 0) {
+      overdrive = Math.min(100, overdrive + (isPerfect ? 14 : 8));
+      if (overdrive >= 100) {
+        overdriveTimer = 8;
+        overdrive = 0;
+        addFloatText(cx, cy, 'OVERDRIVE 2X!', '#F59E0B');
+      }
+    }
+
+    // Gradually accelerate BPM
+    bpm = Math.min(168, 96 + combo * 1.15);
+
+    const px = cx + Math.cos(bestPing.angle) * radius;
+    const py = cy + Math.sin(bestPing.angle) * radius;
+    const color = bestPing.isGold ? '#F59E0B' : (isPerfect ? '#14B8A6' : '#38BDF8');
+
+    playPingSound(combo, isPerfect, bestPing.isGold);
+    addBurst(px, py, color, isPerfect ? 16 : 10);
+    ripples.push({ r: 10, maxR: radius * 1.25, alpha: 0.7, color });
+    addFloatText(px, py - 14, isPerfect ? 'PERFECT!' : 'GOOD', color);
+
+    // Spawn a new ping ahead
+    const step = (Math.random() < 0.35 && combo > 6) ? Math.PI * 0.5 : Math.PI * (0.5 + Math.floor(Math.random() * 2) * 0.25);
+    spawnPing(sweepAngle + Math.PI * 0.65 + step);
+    updateHUD();
+  }
+
+  // Input Listeners
+  stage.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('button') || e.target.closest('a')) return;
+    triggerAction();
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Space' || e.code === 'Enter') {
+      if (state === 'playing') {
+        e.preventDefault();
+        triggerAction();
+      }
+    }
+  });
+
+  startBtn.addEventListener('click', startGame);
+  retryBtn.addEventListener('click', startGame);
+  helpBtn.addEventListener('click', () => {
+    if (state === 'playing') state = 'paused';
+    helpOverlay.classList.remove('hidden');
+  });
+  closeHelpBtn.addEventListener('click', () => {
+    helpOverlay.classList.add('hidden');
+    if (state === 'paused') state = 'playing';
+  });
+
+  // Main Loop
+  function loop(ts) {
+    requestAnimationFrame(loop);
+    if (!lastTime) lastTime = ts;
+    const dt = Math.min(0.05, (ts - lastTime) / 1000);
+    lastTime = ts;
+
+    if (state === 'playing') {
+      // Angular velocity: 1 full revolution = 4 beats
+      const beatsPerSec = bpm / 60;
+      const omega = (beatsPerSec / 4) * Math.PI * 2;
+      const prevAngle = sweepAngle;
+      sweepAngle = normAngle(sweepAngle + omega * dt);
+
+      // Quarter-beat metronome tick
+      const q = Math.floor(sweepAngle / (Math.PI / 2));
+      if (q !== lastQuarter) {
+        lastQuarter = q;
+        playTickSound();
+        ripples.push({ r: 6, maxR: radius * 0.45, alpha: 0.22, color: '#14B8A6' });
+      }
+
+      // Overdrive countdown
+      if (overdriveTimer > 0) {
+        overdriveTimer = Math.max(0, overdriveTimer - dt);
+        updateHUD();
+      }
+
+      // Check missed pings
+      for (let i = pings.length - 1; i >= 0; i--) {
+        const p = pings[i];
+        p.spawnScale = Math.min(1, p.spawnScale + dt * 5);
+        if (p.hit) {
+          pings.splice(i, 1);
+          continue;
+        }
+        const diff = angleDiff(sweepAngle, p.angle);
+        if (diff > 0.36 && angleDiff(prevAngle, p.angle) <= 0.36) {
+          pings.splice(i, 1);
+          handleMiss('MISSED!');
+          spawnPing(sweepAngle + Math.PI * 0.8);
+        }
+      }
+
+      // Ensure at least 2 pings exist
+      if (pings.length < 2) {
+        spawnPing(sweepAngle + Math.PI * (0.6 + Math.random() * 0.7));
+      }
+    }
+
+    // Update visual effects
+    if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const r = ripples[i];
+      r.r += (r.maxR - r.r) * dt * 5 + 40 * dt;
+      r.alpha -= dt * 1.1;
+      if (r.alpha <= 0) ripples.splice(i, 1);
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const pt = particles[i];
+      pt.x += pt.vx * dt;
+      pt.y += pt.vy * dt;
+      pt.vx *= 0.94;
+      pt.vy *= 0.94;
+      pt.life -= dt;
+      if (pt.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = floatTexts.length - 1; i >= 0; i--) {
+      const ft = floatTexts[i];
+      ft.y -= 32 * dt;
+      ft.life -= dt;
+      if (ft.life <= 0) floatTexts.splice(i, 1);
+    }
+
+    draw();
+  }
+
+  function draw() {
+    ctx.clearRect(0, 0, width, height);
+    ctx.save();
+    if (shakeTime > 0) {
+      const mag = shakeTime * 22;
+      ctx.translate((Math.random() - 0.5) * mag, (Math.random() - 0.5) * mag);
+    }
+
+    const isOD = overdriveTimer > 0;
+    const mainColor = isOD ? '#F59E0B' : '#14B8A6';
+
+    // Radar Rings
+    ctx.strokeStyle = 'rgba(20, 184, 166, 0.12)';
+    ctx.lineWidth = 1;
+    [0.35, 0.68, 1].forEach((f) => {
+      ctx.beginPath();
+      ctx.arc(cx, cy, radius * f, 0, Math.PI * 2);
+      ctx.stroke();
+    });
+
+    // Crosshairs
+    ctx.beginPath();
+    ctx.moveTo(cx - radius - 14, cy);
+    ctx.lineTo(cx + radius + 14, cy);
+    ctx.moveTo(cx, cy - radius - 14);
+    ctx.lineTo(cx, cy + radius + 14);
+    ctx.stroke();
+
+    // Main Outer Ring
+    ctx.strokeStyle = isOD ? 'rgba(245, 158, 11, 0.55)' : 'rgba(20, 184, 166, 0.4)';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Ripples
+    for (const r of ripples) {
+      ctx.strokeStyle = r.color;
+      ctx.globalAlpha = Math.max(0, r.alpha);
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(cx, cy, r.r, 0, Math.PI * 2);
+      ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+
+    // Sweep Trail Wedge
+    const trailSpan = 0.55;
+    const grad = ctx.createRadialGradient(cx, cy, 10, cx, cy, radius);
+    grad.addColorStop(0, isOD ? 'rgba(245, 158, 11, 0.02)' : 'rgba(20, 184, 166, 0.02)');
+    grad.addColorStop(1, isOD ? 'rgba(245, 158, 11, 0.24)' : 'rgba(20, 184, 166, 0.24)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.arc(cx, cy, radius, sweepAngle - trailSpan, sweepAngle);
+    ctx.closePath();
+    ctx.fill();
+
+    // Sweep Arm
+    ctx.strokeStyle = mainColor;
+    ctx.lineWidth = 3.5;
+    ctx.shadowColor = mainColor;
+    ctx.shadowBlur = 14;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy);
+    ctx.lineTo(cx + Math.cos(sweepAngle) * (radius + 8), cy + Math.sin(sweepAngle) * (radius + 8));
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // Beat Pings
+    for (const p of pings) {
+      const px = cx + Math.cos(p.angle) * radius;
+      const py = cy + Math.sin(p.angle) * radius;
+      const col = p.isGold ? '#F59E0B' : '#14B8A6';
+      const r = (p.isGold ? 13 : 11) * p.spawnScale;
+
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 16;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.arc(px, py, r, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.shadowBlur = 0;
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.beginPath();
+      ctx.arc(px, py, r * 0.42, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Center Core
+    ctx.fillStyle = '#0B1320';
+    ctx.strokeStyle = mainColor;
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.stroke();
+
+    ctx.fillStyle = mainColor;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 6, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Particles
+    for (const pt of particles) {
+      ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
+      ctx.fillStyle = pt.color;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, pt.size, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Floating Feedback Text
+    ctx.font = '800 14px system-ui, sans-serif';
+    ctx.textAlign = 'center';
+    for (const ft of floatTexts) {
+      ctx.globalAlpha = Math.max(0, ft.life / ft.maxLife);
+      ctx.fillStyle = ft.color;
+      ctx.fillText(ft.text, ft.x, ft.y);
+    }
+    ctx.globalAlpha = 1;
+
+    ctx.restore();
+  }
+
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
