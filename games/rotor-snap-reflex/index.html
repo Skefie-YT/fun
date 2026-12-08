@@ -1,0 +1,322 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rotor Snap</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #0EA5E9;
+            --bg: #030712;
+            --surface: #111827;
+            --text: #f9fafb;
+        }
+        * { box-sizing: border-box; touch-action: none; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0; padding: 0; background: var(--bg); color: var(--text);
+            font-family: 'Outfit', sans-serif; overflow: hidden; height: 100dvh;
+        }
+        canvas { display: block; width: 100%; height: 100%; }
+
+        .ui-layer {
+            position: absolute; top: 0; left: 0; width: 100%; pointer-events: none;
+            display: flex; justify-content: space-between; align-items: center; padding: 1rem;
+            z-index: 10;
+        }
+        .hud-left { display: flex; gap: 1rem; align-items: center; pointer-events: auto; }
+        .hud-right { pointer-events: auto; }
+        .back-btn {
+            background: var(--surface); color: var(--text); text-decoration: none;
+            padding: 0.5rem 1rem; border-radius: 8px; border: 1px solid rgba(255,255,255,0.1);
+            font-weight: 700; font-size: 0.9rem; transition: background 0.2s;
+        }
+        .back-btn:hover { background: #1f2937; }
+        .score-box { text-align: left; }
+        .score-val { font-size: 1.5rem; font-weight: 700; line-height: 1; display: block; }
+        .best-label { font-size: 0.7rem; color: #9ca3af; text-transform: uppercase; letter-spacing: 0.05em; }
+        .icon-btn {
+            background: var(--surface); border: 1px solid rgba(255,255,255,0.1);
+            color: var(--text); width: 40px; height: 40px; border-radius: 8px;
+            cursor: pointer; display: flex; align-items: center; justify-content: center;
+            font-weight: bold; font-size: 1.2rem;
+        }
+
+        .overlay {
+            position: absolute; inset: 0; background: rgba(3, 7, 18, 0.9);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 2rem; text-align: center; z-index: 20; pointer-events: auto;
+        }
+        .hidden { display: none !important; }
+        h1 { margin: 0 0 0.5rem; font-size: 3rem; color: var(--accent); text-shadow: 0 0 20px rgba(14, 165, 233, 0.4); }
+        p { margin: 0 0 2rem; max-width: 400px; color: #9ca3af; line-height: 1.5; }
+        .btn-main {
+            background: var(--accent); color: white; border: none; padding: 1rem 2.5rem;
+            font-size: 1.25rem; font-weight: 700; border-radius: 12px; cursor: pointer;
+            box-shadow: 0 4px 14px rgba(14, 165, 233, 0.4); transition: transform 0.1s;
+        }
+        .btn-main:active { transform: scale(0.95); }
+        .hint-bar { position: absolute; bottom: 2rem; color: #4b5563; font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.1em; }
+    </style>
+</head>
+<body>
+
+    <div class="ui-layer">
+        <div class="hud-left">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="score-box">
+                <span class="best-label">Best: <span id="best-score">0</span></span>
+                <span class="score-val" id="current-score">0</span>
+            </div>
+        </div>
+        <div class="hud-right">
+            <button class="icon-btn" id="how-to-btn">?</button>
+        </div>
+    </div>
+
+    <div id="start-screen" class="overlay">
+        <h1>ROTOR SNAP</h1>
+        <p>A high-speed timing challenge. Tap to snap the rotating bar into the safe gaps of the ring. Avoid the solid walls!</p>
+        <button class="btn-main" id="start-btn">PLAY GAME</button>
+        <div class="hint-bar">TAP OR SPACEBAR TO SNAP</div>
+    </div>
+
+    <div id="how-to-overlay" class="overlay hidden">
+        <h2>How to Play</h2>
+        <p>1. The inner rotor spins constantly.<br>2. Tap to "Snap" the rotor into place.<br>3. It must align with the open slots in the outer ring.<br>4. The game gets faster and the gaps get smaller.</p>
+        <button class="btn-main" id="close-how-to">GOT IT</button>
+    </div>
+
+    <div id="game-over-screen" class="overlay hidden">
+        <h2 style="font-size: 2.5rem; margin-bottom: 0.5rem;">SYSTEM CRASH</h2>
+        <p id="final-stats">Score: 0</p>
+        <button class="btn-main" id="retry-btn">RETRY</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'rotor-snap-reflex';
+        const accent = '#0EA5E9';
+
+        // Game State
+        let score = 0;
+        let highscore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        let active = false;
+        let rotation = 0;
+        let speed = 0.04;
+        let targetRotation = 0;
+        let segments = [];
+        let gapSize = Math.PI * 0.45;
+        let difficultyScale = 0;
+        let particles = [];
+
+        document.getElementById('best-score').textContent = highscore;
+
+        function initGame() {
+            score = 0;
+            speed = 0.04;
+            gapSize = Math.PI * 0.45;
+            difficultyScale = 0;
+            rotation = 0;
+            generateSegments();
+            updateHUD();
+            particles = [];
+        }
+
+        function generateSegments() {
+            // Creates a symmetrical pattern of gaps
+            const count = (score < 10) ? 2 : (score < 25 ? 3 : 4);
+            segments = [];
+            const angleStep = (Math.PI * 2) / count;
+            for(let i=0; i<count; i++) {
+                segments.push({
+                    start: i * angleStep - (gapSize/2),
+                    end: i * angleStep + (gapSize/2)
+                });
+            }
+            // Randomize ring rotation slightly so it's not always the same alignment
+            targetRotation = Math.random() * Math.PI * 2;
+        }
+
+        function updateHUD() {
+            document.getElementById('current-score').textContent = score;
+            document.getElementById('best-score').textContent = highscore;
+        }
+
+        function createExplosion(x, y, color) {
+            for(let i=0; i<15; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1.0,
+                    color: color
+                });
+            }
+        }
+
+        function checkSnap() {
+            if (!active) return;
+            
+            // Normalize current rotation to 0 - 2PI relative to outer ring
+            let normalized = (rotation - targetRotation) % (Math.PI * 2);
+            if (normalized < 0) normalized += Math.PI * 2;
+
+            let hit = false;
+            for (let seg of segments) {
+                // Check both ends of the rotor (180 deg apart)
+                let end1 = normalized;
+                let end2 = (normalized + Math.PI) % (Math.PI * 2);
+                
+                let inSeg1 = isAngleBetween(end1, seg.start, seg.end);
+                let inSeg2 = isAngleBetween(end2, seg.start, seg.end);
+
+                if (inSeg1 || inSeg2) {
+                    hit = true;
+                    break;
+                }
+            }
+
+            if (hit) {
+                score++;
+                if (score > highscore) {
+                    highscore = score;
+                    localStorage.setItem('fun_arcade_highscore_' + slug, highscore);
+                }
+                speed += 0.002;
+                gapSize = Math.max(0.2, gapSize * 0.97);
+                generateSegments();
+                updateHUD();
+                createExplosion(canvas.width/2, canvas.height/2, accent);
+            } else {
+                gameOver();
+            }
+        }
+
+        function isAngleBetween(angle, start, end) {
+            const s = (start % (Math.PI * 2) + (Math.PI * 2)) % (Math.PI * 2);
+            const e = (end % (Math.PI * 2) + (Math.PI * 2)) % (Math.PI * 2);
+            const a = (angle % (Math.PI * 2) + (Math.PI * 2)) % (Math.PI * 2);
+            if (s < e) return a >= s && a <= e;
+            return a >= s || a <= e;
+        }
+
+        function gameOver() {
+            active = false;
+            document.getElementById('final-stats').textContent = `Score: ${score} | Best: ${highscore}`;
+            document.getElementById('game-over-screen').classList.remove('hidden');
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        function draw() {
+            ctx.fillStyle = '#030712';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+            const radius = Math.min(cx, cy) * 0.7;
+
+            // Draw Background Glow
+            const grad = ctx.createRadialGradient(cx, cy, 0, cx, cy, radius * 1.5);
+            grad.addColorStop(0, 'rgba(14, 165, 233, 0.05)');
+            grad.addColorStop(1, 'transparent');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (active) {
+                rotation += speed;
+            }
+
+            // Draw Outer Ring Segments (The Walls)
+            ctx.lineWidth = 20;
+            ctx.lineCap = 'round';
+            
+            // We actually draw the inverse: the solid parts
+            ctx.strokeStyle = '#1f2937';
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.stroke();
+
+            // The Gaps
+            ctx.strokeStyle = accent;
+            segments.forEach(seg => {
+                ctx.beginPath();
+                ctx.arc(cx, cy, radius, seg.start + targetRotation, seg.end + targetRotation);
+                ctx.stroke();
+            });
+
+            // Draw Rotor
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(rotation);
+            
+            // Glow for rotor
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = accent;
+            
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 8;
+            ctx.beginPath();
+            ctx.moveTo(-radius * 0.9, 0);
+            ctx.lineTo(radius * 0.9, 0);
+            ctx.stroke();
+
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(0, 0, 12, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            // Particles
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+            ctx.globalAlpha = 1;
+
+            requestAnimationFrame(draw);
+        }
+
+        // Event Listeners
+        const startBtn = document.getElementById('start-btn');
+        const retryBtn = document.getElementById('retry-btn');
+        const howToBtn = document.getElementById('how-to-btn');
+        const closeHowTo = document.getElementById('close-how-to');
+
+        startBtn.onclick = () => {
+            document.getElementById('start-screen').classList.add('hidden');
+            initGame();
+            active = true;
+        };
+
+        retryBtn.onclick = () => {
+            document.getElementById('game-over-screen').classList.add('hidden');
+            initGame();
+            active = true;
+        };
+
+        howToBtn.onclick = () => document.getElementById('how-to-overlay').classList.remove('hidden');
+        closeHowTo.onclick = () => document.getElementById('how-to-overlay').classList.add('hidden');
+
+        window.addEventListener('mousedown', (e) => { if(e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') checkSnap(); });
+        window.addEventListener('touchstart', (e) => { if(e.target.tagName !== 'BUTTON' && e.target.tagName !== 'A') { e.preventDefault(); checkSnap(); } }, {passive: false});
+        window.addEventListener('keydown', (e) => { if(e.code === 'Space') checkSnap(); });
+        window.addEventListener('resize', resize);
+
+        resize();
+        draw();
+    </script>
+</body>
+</html>

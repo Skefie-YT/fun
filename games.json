@@ -2358,5 +2358,13 @@
     "category": "Reflex",
     "accent": "#EF4444",
     "addedAt": "2026-12-08T10:02:45Z"
+  },
+  {
+    "slug": "rotor-snap-reflex",
+    "title": "Rotor Snap",
+    "description": "Tap to lock the spinning rotor into the gaps! Build your combo and survive the accelerating neon centrifuge.",
+    "category": "Reflex",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-08T11:56:15Z"
   }
 ]
