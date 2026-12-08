@@ -2350,5 +2350,13 @@
     "category": "Reflex",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-08T08:58:09Z"
+  },
+  {
+    "slug": "redline-rhythm",
+    "title": "Redline Rhythm",
+    "description": "Strike incoming beats on 4 directional tracks in sync with the synthwave pulse to build combos and ignite Redline Overdrive!",
+    "category": "Reflex",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-08T10:02:45Z"
   }
 ]
