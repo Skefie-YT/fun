@@ -2422,5 +2422,13 @@
     "category": "Arcade",
     "accent": "#14B8A6",
     "addedAt": "2026-12-08T21:48:21Z"
+  },
+  {
+    "slug": "apex-grapple",
+    "title": "Apex Grapple",
+    "description": "Hold to grapple overhead anchors, build pendulum momentum, and release to soar through speed rings above the void.",
+    "category": "Physics",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-08T22:51:27Z"
   }
 ]
