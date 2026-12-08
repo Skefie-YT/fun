@@ -2334,5 +2334,13 @@
     "category": "Reflex",
     "accent": "#10B981",
     "addedAt": "2026-12-08T05:59:54Z"
+  },
+  {
+    "slug": "pivot-point-physics",
+    "title": "Pivot Point",
+    "description": "Rotate the floating pivot to catch falling shapes and build a stable stack without letting any blocks fall into the void!",
+    "category": "Physics",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-08T07:15:08Z"
   }
 ]

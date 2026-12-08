@@ -1,0 +1,363 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pivot Point</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EF4444;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; touch-action: none; }
+        body {
+            margin: 0; padding: 0; overflow: hidden;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            user-select: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        canvas {
+            flex: 1;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+            display: block;
+        }
+        .hud {
+            position: absolute;
+            top: 0; left: 0; right: 0;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.5), transparent);
+            z-index: 10;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 14px;
+            background: rgba(255,255,255,0.1);
+            padding: 8px 15px;
+            border-radius: 20px;
+            transition: background 0.2s;
+        }
+        .back-btn:hover { background: rgba(255,255,255,0.2); }
+        .stats { text-align: center; font-weight: bold; font-size: 1.2rem; }
+        .help-btn {
+            width: 35px; height: 35px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.1);
+            border: none; color: white;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 100;
+            display: none;
+        }
+        .overlay.active { display: flex; }
+        h1 { margin: 0 0 10px; color: var(--accent); text-transform: uppercase; letter-spacing: 2px; }
+        p { max-width: 400px; line-height: 1.6; margin-bottom: 25px; }
+        button.primary-btn {
+            background: var(--accent);
+            border: none;
+            padding: 15px 40px;
+            color: white;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.4);
+            transition: transform 0.1s;
+        }
+        button:active { transform: scale(0.95); }
+        .controls-hint {
+            position: absolute;
+            bottom: 30px;
+            opacity: 0.6;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            SCORE: <span id="score-val">0</span> | BEST: <span id="best-val">0</span>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="start-overlay" class="overlay active">
+        <h1>PIVOT POINT</h1>
+        <p>A physics stacking challenge! Rotate the central pivot beam to catch falling shapes. Build a tall tower, but watch the center of gravity—one slip and it all falls into the void!</p>
+        <button class="primary-btn" onclick="startGame()">START STACKING</button>
+        <div class="controls-hint">Desktop: Arrow Keys/A-D | Mobile: Touch Left/Right</div>
+    </div>
+
+    <div id="help-overlay" class="overlay" onclick="toggleHelp()">
+        <h1>How to Play</h1>
+        <p>• Rotate the beam to catch blocks falling from the sky.<br>• Blocks stick to the beam and each other.<br>• Balance the weight carefully; the beam pivots freely!<br>• Score increases for every block that settles.<br>• Game over if any block falls off the screen.</p>
+        <button class="primary-btn">GOT IT</button>
+    </div>
+
+    <div id="gameover-overlay" class="overlay">
+        <h1>COLLAPSED!</h1>
+        <p>The tower lost its balance and fell into the digital void.</p>
+        <h2 id="final-score">Score: 0</h2>
+        <button class="primary-btn" onclick="startGame()">TRY AGAIN</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const scoreVal = document.getElementById('score-val');
+    const bestVal = document.getElementById('best-val');
+    
+    const SLUG = 'pivot-point-physics';
+    let score = 0;
+    let best = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+    bestVal.innerText = best;
+
+    let gameActive = false;
+    let rotation = 0;
+    let angularVelocity = 0;
+    let keys = {};
+    let shapes = [];
+    let lastSpawn = 0;
+    let spawnRate = 2000;
+
+    function resize() {
+        canvas.width = window.innerWidth * window.devicePixelRatio;
+        canvas.height = window.innerHeight * window.devicePixelRatio;
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    window.addEventListener('keydown', e => keys[e.code] = true);
+    window.addEventListener('keyup', e => keys[e.code] = false);
+
+    // Touch handling
+    let touchLeft = false;
+    let touchRight = false;
+    window.addEventListener('touchstart', e => {
+        const x = e.touches[0].clientX;
+        if (x < window.innerWidth / 2) touchLeft = true; else touchRight = true;
+    });
+    window.addEventListener('touchend', () => { touchLeft = false; touchRight = false; });
+
+    function startGame() {
+        document.querySelectorAll('.overlay').forEach(o => o.classList.remove('active'));
+        score = 0;
+        scoreVal.innerText = score;
+        shapes = [];
+        rotation = 0;
+        angularVelocity = 0;
+        spawnRate = 2000;
+        gameActive = true;
+        lastSpawn = Date.now();
+    }
+
+    function gameOver() {
+        gameActive = false;
+        document.getElementById('final-score').innerText = "Score: " + score;
+        document.getElementById('gameover-overlay').classList.add('active');
+        if (score > best) {
+            best = score;
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, best);
+            bestVal.innerText = best;
+        }
+    }
+
+    function toggleHelp() {
+        document.getElementById('help-overlay').classList.toggle('active');
+    }
+
+    class Shape {
+        constructor(x, y, w, h) {
+            this.x = x;
+            this.y = y;
+            this.w = w;
+            this.h = h;
+            this.vx = 0;
+            this.vy = (Math.random() * 2) + 1.5 + (score * 0.05);
+            this.angle = 0;
+            this.settled = false;
+            this.localX = 0; // relative to pivot
+            this.localY = 0;
+            this.color = `hsl(${Math.random() * 40 + 350}, 80%, 60%)`;
+        }
+
+        update(pivotX, pivotY, beamRotation) {
+            if (!this.settled) {
+                this.y += this.vy;
+                
+                // Collision check with beam/stack
+                // Simple logic: check distance to pivot line
+                const dx = this.x - pivotX;
+                const dy = this.y - pivotY;
+                
+                // Transform point to beam local space
+                const localX = dx * Math.cos(-beamRotation) - dy * Math.sin(-beamRotation);
+                const localY = dx * Math.sin(-beamRotation) + dy * Math.cos(-beamRotation);
+
+                const beamW = 200;
+                const beamH = 10;
+
+                if (Math.abs(localX) < beamW/2 + this.w/2 && Math.abs(localY) < beamH/2 + this.h/2) {
+                    this.settled = true;
+                    this.localX = localX;
+                    this.localY = localY;
+                    score++;
+                    scoreVal.innerText = score;
+                    spawnRate = Math.max(800, 2000 - (score * 50));
+                }
+
+                // Check settled shapes for stacking
+                shapes.forEach(s => {
+                    if (s.settled && s !== this) {
+                        const dx2 = this.x - s.x;
+                        const dy2 = this.y - s.y;
+                        if (Math.abs(dx2) < (this.w+s.w)/2 && Math.abs(dy2) < (this.h+s.h)/2) {
+                            this.settled = true;
+                            // Fix position relative to beam at current rotation
+                            const dxP = this.x - pivotX;
+                            const dyP = this.y - pivotY;
+                            this.localX = dxP * Math.cos(-beamRotation) - dyP * Math.sin(-beamRotation);
+                            this.localY = dxP * Math.sin(-beamRotation) + dyP * Math.cos(-beamRotation);
+                            score++;
+                            scoreVal.innerText = score;
+                        }
+                    }
+                });
+
+                if (this.y > window.innerHeight + 100) gameOver();
+            } else {
+                // Stick to rotating pivot
+                this.x = pivotX + this.localX * Math.cos(beamRotation) - this.localY * Math.sin(beamRotation);
+                this.y = pivotY + this.localX * Math.sin(beamRotation) + this.localY * Math.cos(beamRotation);
+                this.angle = beamRotation;
+
+                // Check if slipped off screen due to rotation
+                if (this.y > window.innerHeight + 50 || this.x < -100 || this.x > window.innerWidth + 100) gameOver();
+            }
+        }
+
+        draw() {
+            ctx.save();
+            ctx.translate(this.x, this.y);
+            ctx.rotate(this.angle);
+            ctx.fillStyle = this.color;
+            ctx.fillRect(-this.w/2, -this.h/2, this.w, this.h);
+            ctx.strokeStyle = "white";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(-this.w/2, -this.h/2, this.w, this.h);
+            ctx.restore();
+        }
+    }
+
+    function loop() {
+        if (!gameActive) {
+            requestAnimationFrame(loop);
+            return;
+        }
+
+        const w = window.innerWidth;
+        const h = window.innerHeight;
+        const px = w / 2;
+        const py = h * 0.7;
+
+        ctx.clearRect(0, 0, w, h);
+
+        // Physics: Beam Balance
+        let torque = 0;
+        shapes.forEach(s => {
+            if (s.settled) {
+                // Gravity pulls down, creates torque based on local X distance
+                torque += s.localX * 0.0001;
+            }
+        });
+
+        // Player Control
+        const speed = 0.005;
+        if (keys['ArrowLeft'] || keys['KeyA'] || touchLeft) angularVelocity -= speed;
+        if (keys['ArrowRight'] || keys['KeyD'] || touchRight) angularVelocity += speed;
+
+        angularVelocity += torque;
+        angularVelocity *= 0.95; // Friction
+        rotation += angularVelocity;
+
+        // Spawn
+        if (Date.now() - lastSpawn > spawnRate) {
+            const sw = 30 + Math.random() * 30;
+            const sh = 20 + Math.random() * 20;
+            shapes.push(new Shape(w/2 + (Math.random()-0.5)*150, -50, sw, sh));
+            lastSpawn = Date.now();
+        }
+
+        // Draw Pivot Beam
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(rotation);
+        ctx.fillStyle = "#475569";
+        ctx.fillRect(-100, -5, 200, 10);
+        ctx.fillStyle = "#EF4444";
+        ctx.fillRect(-100, -5, 10, 10); // Edge markers
+        ctx.fillRect(90, -5, 10, 10);
+        ctx.restore();
+
+        // Draw Joint
+        ctx.fillStyle = "#cbd5e1";
+        ctx.beginPath();
+        ctx.arc(px, py, 8, 0, Math.PI*2);
+        ctx.fill();
+
+        // Update/Draw Shapes
+        shapes.forEach(s => {
+            s.update(px, py, rotation);
+            s.draw();
+        });
+
+        // Decoration: Height lines
+        ctx.strokeStyle = "rgba(255,255,255,0.05)";
+        ctx.setLineDash([5, 15]);
+        for(let i=0; i<10; i++) {
+            let y = py - (i * 50);
+            ctx.beginPath();
+            ctx.moveTo(0, y); ctx.lineTo(w, y);
+            ctx.stroke();
+        }
+        ctx.setLineDash([]);
+
+        requestAnimationFrame(loop);
+    }
+
+    loop();
+</script>
+</body>
+</html>
