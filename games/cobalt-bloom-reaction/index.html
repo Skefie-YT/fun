@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Cobalt Bloom</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0a0a0c;
+            --card: #161b22;
+            --blue: #2196f3;
+            --pink: #e91e63;
+            --cyan: #00bcd4;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: white;
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #ui-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            background: rgba(0,0,0,0.5);
+            z-index: 10;
+        }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            font-size: 14px;
+            border: 1px solid rgba(255,255,255,0.3);
+            padding: 5px 12px;
+            border-radius: 4px;
+        }
+        .stats {
+            text-align: center;
+        }
+        .stats div {
+            font-size: 12px;
+            opacity: 0.8;
+        }
+        .stats b {
+            font-size: 18px;
+            color: var(--accent);
+        }
+        #game-container {
+            flex-grow: 1;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+            padding: 20px;
+        }
+        #grid {
+            display: grid;
+            gap: 8px;
+            background: rgba(255,255,255,0.05);
+            padding: 10px;
+            border-radius: 12px;
+            box-shadow: 0 0 30px rgba(0,0,0,0.5);
+        }
+        .tile {
+            width: 50px;
+            height: 50px;
+            border-radius: 6px;
+            cursor: pointer;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            transition: transform 0.2s, box-shadow 0.2s;
+            position: relative;
+        }
+        .tile:active { transform: scale(0.9); }
+        .tile.pulse { animation: tile-pulse 0.4s ease-out; }
+        @keyframes tile-pulse {
+            0% { transform: scale(1); box-shadow: 0 0 0px var(--accent); }
+            50% { transform: scale(1.1); box-shadow: 0 0 20px var(--accent); }
+            100% { transform: scale(1); box-shadow: 0 0 0px var(--accent); }
+        }
+
+        .overlay {
+            position: fixed;
+            inset: 0;
+            background: rgba(0,0,0,0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            text-align: center;
+            padding: 30px;
+        }
+        .overlay h1 { color: var(--accent); margin: 0 0 10px 0; }
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-family: inherit;
+            font-size: 18px;
+            border-radius: 30px;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+        #how-to-toggle {
+            background: none;
+            border: 1px solid white;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        .hidden { display: none !important; }
+
+        @media (max-width: 400px) {
+            .tile { width: 42px; height: 42px; }
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui-bar">
+    <a href="../../" class="back-btn">Back</a>
+    <div class="stats">
+        <div>MOVES: <b id="moves-val">25</b></div>
+        <div>SCORE: <b id="score-val">0</b></div>
+    </div>
+    <button id="how-to-toggle">?</button>
+</div>
+
+<div id="game-container">
+    <div id="grid"></div>
+</div>
+
+<div id="start-screen" class="overlay">
+    <h1>COBALT BLOOM</h1>
+    <p>Tap a tile to flip its neighbors. Match 3 or more of the same color in a row or column to trigger a chain reaction!</p>
+    <p style="font-size: 12px; opacity: 0.7;">Clear the board and maximize your score before moves run out.</p>
+    <button class="btn" onclick="startGame()">INITIALIZE</button>
+</div>
+
+<div id="how-to-screen" class="overlay hidden">
+    <h2>How to Play</h2>
+    <ul style="text-align: left; line-height: 1.6;">
+        <li>Click a tile to shift the colors of adjacent tiles.</li>
+        <li>Align 3+ same-colored tiles horizontally or vertically.</li>
+        <li>Matched tiles explode, triggering chain reactions!</li>
+        <li>Game ends when moves reach zero.</li>
+    </ul>
+    <button class="btn" onclick="toggleHowTo()">CLOSE</button>
+</div>
+
+<div id="game-over-screen" class="overlay hidden">
+    <h1 id="end-title">GRID DEPLETED</h1>
+    <p>Final Score: <span id="final-score">0</span></p>
+    <p>Best Score: <span id="best-score">0</span></p>
+    <button class="btn" onclick="startGame()">RETRY</button>
+</div>
+
+<script>
+    const GRID_SIZE = 6;
+    const COLORS = ['#2196f3', '#e91e63', '#00bcd4', '#ffeb3b'];
+    const SLUG = 'cobalt-bloom-reaction';
+
+    let grid = [];
+    let score = 0;
+    let moves = 25;
+    let isProcessing = false;
+
+    const gridEl = document.getElementById('grid');
+    const scoreEl = document.getElementById('score-val');
+    const movesEl = document.getElementById('moves-val');
+    const gameOverScreen = document.getElementById('game-over-screen');
+
+    function initGrid() {
+        gridEl.style.gridTemplateColumns = `repeat(${GRID_SIZE}, 1fr)`;
+        grid = [];
+        gridEl.innerHTML = '';
+        for (let r = 0; r < GRID_SIZE; r++) {
+            grid[r] = [];
+            for (let c = 0; c < GRID_SIZE; c++) {
+                const colorIdx = Math.floor(Math.random() * COLORS.length);
+                const tile = {
+                    r, c,
+                    colorIdx,
+                    el: document.createElement('div')
+                };
+                tile.el.className = 'tile';
+                tile.el.style.backgroundColor = COLORS[colorIdx];
+                tile.el.onclick = () => handleTileClick(r, c);
+                gridEl.appendChild(tile.el);
+                grid[r][c] = tile;
+            }
+        }
+    }
+
+    function handleTileClick(r, c) {
+        if (isProcessing || moves <= 0) return;
+        
+        moves--;
+        updateUI();
+        
+        // Effect neighbors
+        const neighbors = [[0,1],[0,-1],[1,0],[-1,0]];
+        neighbors.forEach(([dr, dc]) => {
+            const nr = r + dr, nc = c + dc;
+            if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE) {
+                shiftColor(grid[nr][nc]);
+            }
+        });
+
+        checkMatches();
+    }
+
+    function shiftColor(tile) {
+        tile.colorIdx = (tile.colorIdx + 1) % COLORS.length;
+        tile.el.style.backgroundColor = COLORS[tile.colorIdx];
+        tile.el.classList.add('pulse');
+        setTimeout(() => tile.el.classList.remove('pulse'), 400);
+    }
+
+    async function checkMatches() {
+        isProcessing = true;
+        let found = true;
+        let multiplier = 1;
+
+        while (found) {
+            let toRemove = new Set();
+
+            // Horizontal
+            for (let r = 0; r < GRID_SIZE; r++) {
+                let count = 1;
+                for (let c = 1; c <= GRID_SIZE; c++) {
+                    if (c < GRID_SIZE && grid[r][c].colorIdx === grid[r][c-1].colorIdx) {
+                        count++;
+                    } else {
+                        if (count >= 3) {
+                            for (let k = 1; k <= count; k++) toRemove.add(grid[r][c-k]);
+                        }
+                        count = 1;
+                    }
+                }
+            }
+
+            // Vertical
+            for (let c = 0; c < GRID_SIZE; c++) {
+                let count = 1;
+                for (let r = 1; r <= GRID_SIZE; r++) {
+                    if (r < GRID_SIZE && grid[r][c].colorIdx === grid[r-1][c].colorIdx) {
+                        count++;
+                    } else {
+                        if (count >= 3) {
+                            for (let k = 1; k <= count; k++) toRemove.add(grid[r-k][c]);
+                        }
+                        count = 1;
+                    }
+                }
+            }
+
+            if (toRemove.size > 0) {
+                score += toRemove.size * 10 * multiplier;
+                multiplier++;
+                updateUI();
+                
+                // Visual feedback
+                toRemove.forEach(tile => {
+                    tile.el.style.transform = 'scale(0)';
+                    tile.el.style.opacity = '0';
+                });
+
+                await new Promise(res => setTimeout(res, 300));
+
+                // Drop down
+                for (let c = 0; c < GRID_SIZE; c++) {
+                    let emptySlots = 0;
+                    for (let r = GRID_SIZE - 1; r >= 0; r--) {
+                        if (toRemove.has(grid[r][c])) {
+                            emptySlots++;
+                        } else if (emptySlots > 0) {
+                            const targetR = r + emptySlots;
+                            grid[targetR][c].colorIdx = grid[r][c].colorIdx;
+                            grid[r][c].colorIdx = -1; // Mark temporarily empty
+                        }
+                    }
+                    for (let r = 0; r < emptySlots; r++) {
+                        grid[r][c].colorIdx = Math.floor(Math.random() * COLORS.length);
+                    }
+                }
+
+                // Refresh visuals
+                for (let r = 0; r < GRID_SIZE; r++) {
+                    for (let c = 0; c < GRID_SIZE; c++) {
+                        grid[r][c].el.style.backgroundColor = COLORS[grid[r][c].colorIdx];
+                        grid[r][c].el.style.transform = 'scale(1)';
+                        grid[r][c].el.style.opacity = '1';
+                    }
+                }
+                await new Promise(res => setTimeout(res, 200));
+            } else {
+                found = false;
+            }
+        }
+
+        isProcessing = false;
+        if (moves <= 0) endGame();
+    }
+
+    function updateUI() {
+        scoreEl.innerText = score;
+        movesEl.innerText = moves;
+    }
+
+    function startGame() {
+        score = 0;
+        moves = 25;
+        isProcessing = false;
+        updateUI();
+        initGrid();
+        document.getElementById('start-screen').classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+    }
+
+    function endGame() {
+        const best = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+        if (score > best) {
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, score);
+        }
+        document.getElementById('final-score').innerText = score;
+        document.getElementById('best-score').innerText = Math.max(score, best);
+        gameOverScreen.classList.remove('hidden');
+    }
+
+    function toggleHowTo() {
+        document.getElementById('how-to-screen').classList.toggle('hidden');
+    }
+
+    document.getElementById('how-to-toggle').onclick = toggleHowTo;
+
+</script>
+</body>
+</html>

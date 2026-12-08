@@ -2390,5 +2390,13 @@
     "category": "Physics",
     "accent": "#EF4444",
     "addedAt": "2026-12-08T17:02:26Z"
+  },
+  {
+    "slug": "cobalt-bloom-reaction",
+    "title": "Cobalt Bloom",
+    "description": "Tap tiles to pulse their neighbors. Match colors to trigger massive chain reactions and clear the grid before moves run out!",
+    "category": "Puzzle",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-08T18:54:20Z"
   }
 ]
