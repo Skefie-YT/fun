@@ -1,0 +1,340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chroma Link Recall</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #8B5CF6;
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #game-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        .top-bar {
+            width: 100%;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(10px);
+            z-index: 100;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: 700;
+            opacity: 0.8;
+            transition: 0.2s;
+        }
+        .back-btn:hover { opacity: 1; color: var(--accent); }
+        .stats { display: flex; gap: 20px; font-weight: 700; }
+        .stat-val { color: var(--accent); }
+        .how-to-btn {
+            background: var(--card);
+            border: 2px solid var(--accent);
+            color: var(--text);
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-weight: 700;
+        }
+
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 12px;
+            width: 100%;
+            max-width: 360px;
+            aspect-ratio: 1/1;
+        }
+        .cell {
+            background: var(--card);
+            border-radius: 12px;
+            border: 2px solid rgba(255,255,255,0.1);
+            cursor: pointer;
+            transition: transform 0.1s, background 0.2s, box-shadow 0.2s;
+            position: relative;
+            overflow: hidden;
+        }
+        .cell:active { transform: scale(0.92); }
+        .cell.active { border-color: white; box-shadow: 0 0 20px rgba(255,255,255,0.3); }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+            text-align: center;
+            padding: 30px;
+        }
+        .hidden { display: none !important; }
+        h1 { margin: 0 0 10px; color: var(--accent); font-size: 2.5rem; }
+        p { margin-bottom: 30px; opacity: 0.8; line-height: 1.5; }
+        button.primary {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        button.primary:hover { transform: scale(1.05); }
+
+        #timer-bar {
+            width: 100%;
+            max-width: 360px;
+            height: 6px;
+            background: #334155;
+            border-radius: 3px;
+            margin-bottom: 20px;
+            overflow: hidden;
+        }
+        #timer-fill {
+            height: 100%;
+            background: var(--accent);
+            width: 100%;
+            transition: width 0.1s linear;
+        }
+        .status-msg {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 10px;
+            height: 1.8rem;
+        }
+
+        /* Colors for nodes */
+        .c0 { background: #ef4444; box-shadow: inset 0 0 15px #ef444455; }
+        .c1 { background: #3b82f6; box-shadow: inset 0 0 15px #3b82f655; }
+        .c2 { background: #10b981; box-shadow: inset 0 0 15px #10b98155; }
+        .c3 { background: #f59e0b; box-shadow: inset 0 0 15px #f59e0b55; }
+        .c4 { background: #ec4899; box-shadow: inset 0 0 15px #ec489955; }
+        .c5 { background: #06b6d4; box-shadow: inset 0 0 15px #06b6d455; }
+        .c6 { background: #8b5cf6; box-shadow: inset 0 0 15px #8b5cf655; }
+        .c7 { background: #ffffff; box-shadow: inset 0 0 15px #ffffff55; }
+        .c8 { background: #facc15; box-shadow: inset 0 0 15px #facc1555; }
+    </style>
+</head>
+<body>
+
+    <div class="top-bar">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>SCORE: <span id="score-display" class="stat-val">0</span></div>
+            <div>BEST: <span id="best-display" class="stat-val">0</span></div>
+        </div>
+        <button class="how-to-btn" onclick="toggleHowTo()">?</button>
+    </div>
+
+    <div id="game-container">
+        <div id="status-text" class="status-msg">WATCH...</div>
+        <div id="timer-bar"><div id="timer-fill"></div></div>
+        <div id="grid"></div>
+    </div>
+
+    <!-- Overlays -->
+    <div id="start-overlay" class="overlay">
+        <h1>CHROMA LINK</h1>
+        <p>A sequence of colors will flash across the grid. Memorize the order and repeat it perfectly before the neural buffer depletes.</p>
+        <button class="primary" onclick="startGame()">START MISSION</button>
+    </div>
+
+    <div id="game-over-overlay" class="overlay hidden">
+        <h1 style="color: #ef4444;">SYSTEM FAILURE</h1>
+        <p>Your neural link desynced! Your final score was <span id="final-score" class="stat-val">0</span>.</p>
+        <button class="primary" onclick="startGame()">RETRY</button>
+    </div>
+
+    <div id="how-to-overlay" class="overlay hidden" onclick="toggleHowTo()">
+        <h1>HOW TO PLAY</h1>
+        <p>1. Watch the sequence of colors.<br>2. When "RECALL" appears, tap the tiles in the exact same order.<br>3. Speed is key—the timer ticks faster every round!</p>
+        <button class="primary">GOT IT</button>
+    </div>
+
+    <script>
+        const SLUG = 'chroma-link-recall';
+        const gridEl = document.getElementById('grid');
+        const scoreEl = document.getElementById('score-display');
+        const bestEl = document.getElementById('best-display');
+        const timerFill = document.getElementById('timer-fill');
+        const statusText = document.getElementById('status-text');
+        
+        let score = 0;
+        let sequence = [];
+        let userIndex = 0;
+        let isPlaying = false;
+        let isDisplaying = false;
+        let timerInterval = null;
+        let timeLeft = 100;
+        let currentLevel = 3;
+
+        // Initialize Grid
+        for(let i=0; i<9; i++) {
+            const cell = document.createElement('div');
+            cell.className = `cell`;
+            cell.dataset.index = i;
+            cell.addEventListener('mousedown', () => handleInput(i));
+            cell.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                handleInput(i);
+            });
+            gridEl.appendChild(cell);
+        }
+
+        function startGame() {
+            score = 0;
+            currentLevel = 3;
+            scoreEl.textContent = '0';
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('game-over-overlay').classList.add('hidden');
+            bestEl.textContent = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+            nextRound();
+        }
+
+        async function nextRound() {
+            isPlaying = true;
+            isDisplaying = true;
+            userIndex = 0;
+            sequence = [];
+            statusText.textContent = "WATCH...";
+            statusText.style.color = "#8b5cf6";
+            timerFill.style.width = '100%';
+            
+            // Build sequence
+            for(let i=0; i < currentLevel; i++) {
+                sequence.push(Math.floor(Math.random() * 9));
+            }
+
+            await new Promise(r => setTimeout(r, 600));
+
+            for(let i=0; i < sequence.length; i++) {
+                await flashCell(sequence[i], 400 - (currentLevel * 10));
+                await new Promise(r => setTimeout(r, 150));
+            }
+
+            isDisplaying = false;
+            statusText.textContent = "RECALL!";
+            statusText.style.color = "#10b981";
+            startTimer();
+        }
+
+        function flashCell(idx, duration) {
+            return new Promise(r => {
+                const cell = gridEl.children[idx];
+                cell.classList.add(`c${idx}`, 'active');
+                // Simple beep-like sound using Web Audio
+                playSound(200 + (idx * 50));
+                setTimeout(() => {
+                    cell.classList.remove(`c${idx}`, 'active');
+                    r();
+                }, duration);
+            });
+        }
+
+        function handleInput(idx) {
+            if(!isPlaying || isDisplaying) return;
+            
+            const cell = gridEl.children[idx];
+            
+            if(idx === sequence[userIndex]) {
+                flashCell(idx, 200);
+                userIndex++;
+                if(userIndex === sequence.length) {
+                    clearInterval(timerInterval);
+                    score += currentLevel * 10;
+                    scoreEl.textContent = score;
+                    currentLevel++;
+                    setTimeout(nextRound, 800);
+                }
+            } else {
+                gameOver();
+            }
+        }
+
+        function startTimer() {
+            clearInterval(timerInterval);
+            timeLeft = 100;
+            const duration = Math.max(1500, 5000 - (currentLevel * 200));
+            const step = 100 / (duration / 50);
+            
+            timerInterval = setInterval(() => {
+                timeLeft -= step;
+                timerFill.style.width = Math.max(0, timeLeft) + '%';
+                if(timeLeft <= 0) {
+                    gameOver();
+                }
+            }, 50);
+        }
+
+        function gameOver() {
+            isPlaying = false;
+            clearInterval(timerInterval);
+            playSound(100, 'sawtooth');
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('game-over-overlay').classList.remove('hidden');
+            
+            const best = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+            if(score > best) {
+                localStorage.setItem('fun_arcade_highscore_' + SLUG, score);
+                bestEl.textContent = score;
+            }
+        }
+
+        function toggleHowTo() {
+            document.getElementById('how-to-overlay').classList.toggle('hidden');
+        }
+
+        let audioCtx = null;
+        function playSound(freq, type = 'sine') {
+            try {
+                if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.2);
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                osc.start();
+                osc.stop(audioCtx.currentTime + 0.2);
+            } catch(e) {}
+        }
+    </script>
+</body>
+</html>

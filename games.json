@@ -2294,5 +2294,13 @@
     "category": "Reflex",
     "accent": "#14B8A6",
     "addedAt": "2026-12-07T23:52:48Z"
+  },
+  {
+    "slug": "chroma-link-recall",
+    "title": "Chroma Link Recall",
+    "description": "Watch the pulsing color link and repeat the sequence on the grid before the neural buffer overloads!",
+    "category": "Puzzle",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-08T00:55:43Z"
   }
 ]
