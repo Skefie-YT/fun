@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Flux Edge Evade</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0a0a0c;
+            --text: #ffffff;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            touch-action: none;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #game-header {
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 20px;
+            background: rgba(0,0,0,0.5);
+            border-bottom: 2px solid var(--accent);
+            z-index: 10;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            border: 1px solid var(--accent);
+            padding: 5px 15px;
+            font-size: 0.8rem;
+            transition: background 0.3s;
+        }
+        .back-btn:hover { background: var(--accent); }
+        .score-box {
+            text-align: center;
+            flex-grow: 1;
+        }
+        .score-val { color: var(--accent); font-weight: bold; }
+        .help-btn {
+            background: none;
+            border: 1px solid var(--text);
+            color: var(--text);
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        #game-container {
+            flex-grow: 1;
+            position: relative;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+            z-index: 20;
+            padding: 20px;
+        }
+        .hidden { display: none !important; }
+        h1 { font-size: 2.5rem; color: var(--accent); margin-bottom: 10px; }
+        .btn-play {
+            background: var(--accent);
+            border: none;
+            color: white;
+            padding: 15px 40px;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.2rem;
+            cursor: pointer;
+            margin-top: 20px;
+            clip-path: polygon(10% 0%, 100% 0%, 90% 100%, 0% 100%);
+        }
+        .btn-play:hover { filter: brightness(1.2); }
+        .instructions { max-width: 400px; line-height: 1.6; margin-top: 10px; font-size: 0.9rem; }
+        .controls-hint { position: absolute; bottom: 20px; font-size: 0.7rem; opacity: 0.6; }
+        #pulse-bar {
+            position: absolute;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            width: 200px;
+            height: 10px;
+            border: 1px solid var(--text);
+            display: flex;
+        }
+        #pulse-fill {
+            background: var(--accent);
+            width: 0%;
+            transition: width 0.1s;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-header">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="score-box">
+            SCORE: <span id="score" class="score-val">0</span> | BEST: <span id="best-score" class="score-val">0</span>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        <div id="pulse-bar"><div id="pulse-fill"></div></div>
+
+        <!-- Start Overlay -->
+        <div id="start-overlay" class="overlay">
+            <h1>FLUX EDGE</h1>
+            <p class="instructions">
+                Drag to move your core. Avoid laser walls as they expand. <br>
+                <strong>Graze edges</strong> of active hazards to charge your <strong>Flux Pulse</strong>!<br>
+                When full, tap with a second finger (or right click) to clear the screen.
+            </p>
+            <button class="btn-play" onclick="startGame()">INITIALIZE</button>
+            <div class="controls-hint">DRAG TO MOVE • SECOND TAP FOR PULSE</div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div id="game-over-overlay" class="overlay hidden">
+            <h1 style="color: #ff4444;">CORE BREACHED</h1>
+            <p id="final-score-text">Final Score: 0</p>
+            <button class="btn-play" onclick="startGame()">REBOOT</button>
+        </div>
+
+        <!-- Help Overlay -->
+        <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+            <h1>HOW TO PLAY</h1>
+            <p class="instructions">
+                1. Move to survive the high-speed energy walls.<br>
+                2. The closer you are to a laser without hitting it, the faster you charge.<br>
+                3. When the bottom bar is full, a Pulse is ready.<br>
+                4. Use Pulse to destroy all current hazards!
+            </p>
+            <p style="margin-top:20px; font-size: 0.8rem;">Tap anywhere to close</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestScoreEl = document.getElementById('best-score');
+        const pulseFill = document.getElementById('pulse-fill');
+        
+        let score = 0;
+        let highscore = localStorage.getItem('fun_arcade_highscore_flux-edge-evade') || 0;
+        let active = false;
+        let pulseCharge = 0;
+        let gameTime = 0;
+        
+        const player = {
+            x: 0, y: 0, radius: 10, targetX: 0, targetY: 0,
+            color: '#E85D04', trail: []
+        };
+
+        let hazards = [];
+        let particles = [];
+
+        bestScoreEl.innerText = highscore;
+
+        function resize() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+            player.x = canvas.width / 2;
+            player.y = canvas.height / 2;
+            player.targetX = player.x;
+            player.targetY = player.y;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Input Handling
+        const handleMove = (e) => {
+            if (!active) return;
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches ? e.touches[0] : e;
+            player.targetX = touch.clientX - rect.left;
+            player.targetY = touch.clientY - rect.top;
+        };
+
+        canvas.addEventListener('mousemove', handleMove);
+        canvas.addEventListener('touchmove', (e) => {
+            e.preventDefault();
+            handleMove(e);
+        }, { passive: false });
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (e.button === 2 || e.ctrlKey) activatePulse();
+        });
+        canvas.addEventListener('touchstart', (e) => {
+            if (e.touches.length > 1) activatePulse();
+        });
+        window.addEventListener('contextmenu', e => e.preventDefault());
+
+        function toggleHelp() {
+            document.getElementById('help-overlay').classList.toggle('hidden');
+        }
+
+        function startGame() {
+            score = 0;
+            pulseCharge = 0;
+            gameTime = 0;
+            hazards = [];
+            particles = [];
+            player.trail = [];
+            active = true;
+            scoreEl.innerText = '0';
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('game-over-overlay').classList.add('hidden');
+            requestAnimationFrame(gameLoop);
+        }
+
+        function gameOver() {
+            active = false;
+            if (score > highscore) {
+                highscore = score;
+                localStorage.setItem('fun_arcade_highscore_flux-edge-evade', highscore);
+                bestScoreEl.innerText = highscore;
+            }
+            document.getElementById('final-score-text').innerText = `Final Score: ${Math.floor(score)}`;
+            document.getElementById('game-over-overlay').classList.remove('hidden');
+        }
+
+        function activatePulse() {
+            if (pulseCharge >= 100) {
+                pulseCharge = 0;
+                createExplosion(player.x, player.y, '#fff', 40);
+                hazards = [];
+                score += 50;
+            }
+        }
+
+        function createExplosion(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1,
+                    color: color
+                });
+            }
+        }
+
+        function spawnHazard() {
+            const types = ['horizontal', 'vertical', 'radial'];
+            const type = types[Math.floor(Math.random() * types.length)];
+            const speed = 1.5 + (gameTime / 2000);
+            
+            if (type === 'horizontal') {
+                const y = Math.random() * canvas.height;
+                hazards.push({ type, y, h: 2, state: 'warn', timer: 60, speed });
+            } else if (type === 'vertical') {
+                const x = Math.random() * canvas.width;
+                hazards.push({ type, x, w: 2, state: 'warn', timer: 60, speed });
+            } else {
+                hazards.push({
+                    type: 'radial', 
+                    x: Math.random() * canvas.width, 
+                    y: Math.random() * canvas.height, 
+                    r: 0, maxR: 100 + Math.random() * 100, 
+                    state: 'warn', timer: 60, speed 
+                });
+            }
+        }
+
+        function gameLoop() {
+            if (!active) return;
+            ctx.fillStyle = 'rgba(10, 10, 12, 0.2)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            gameTime++;
+            if (gameTime % Math.max(10, 60 - Math.floor(gameTime/300)) === 0) spawnHazard();
+
+            // Player Movement
+            player.x += (player.targetX - player.x) * 0.15;
+            player.y += (player.targetY - player.y) * 0.15;
+            player.trail.push({x: player.x, y: player.y});
+            if (player.trail.length > 10) player.trail.shift();
+
+            // Draw Trail
+            ctx.beginPath();
+            player.trail.forEach((t, i) => {
+                ctx.lineTo(t.x, t.y);
+                ctx.strokeStyle = `rgba(232, 93, 4, ${i/10})`;
+            });
+            ctx.stroke();
+
+            // Player Core
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI*2);
+            ctx.fillStyle = player.color;
+            ctx.fill();
+            ctx.shadowBlur = 15; ctx.shadowColor = player.color;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            // Hazards
+            for (let i = hazards.length - 1; i >= 0; i--) {
+                const h = hazards[i];
+                h.timer--;
+
+                if (h.state === 'warn') {
+                    ctx.strokeStyle = 'rgba(255, 255, 255, 0.3)';
+                    ctx.setLineDash([5, 5]);
+                    if (h.type === 'horizontal') {
+                        ctx.strokeRect(0, h.y - 20, canvas.width, 40);
+                    } else if (h.type === 'vertical') {
+                        ctx.strokeRect(h.x - 20, 0, 40, canvas.height);
+                    } else {
+                        ctx.beginPath(); ctx.arc(h.x, h.y, h.maxR, 0, Math.PI*2); ctx.stroke();
+                    }
+                    ctx.setLineDash([]);
+                    if (h.timer <= 0) { h.state = 'active'; h.timer = 120; }
+                } else {
+                    ctx.fillStyle = (gameTime % 4 < 2) ? '#fff' : '#E85D04';
+                    let hit = false;
+                    let graze = false;
+
+                    if (h.type === 'horizontal') {
+                        h.h += h.speed;
+                        const rectY = h.y - h.h/2;
+                        ctx.fillRect(0, rectY, canvas.width, h.h);
+                        if (player.y + player.radius > rectY && player.y - player.radius < rectY + h.h) hit = true;
+                        else if (Math.abs(player.y - h.y) < h.h/2 + 30) graze = true;
+                    } else if (h.type === 'vertical') {
+                        h.w += h.speed;
+                        const rectX = h.x - h.w/2;
+                        ctx.fillRect(rectX, 0, h.w, canvas.height);
+                        if (player.x + player.radius > rectX && player.x - player.radius < rectX + h.w) hit = true;
+                        else if (Math.abs(player.x - h.x) < h.w/2 + 30) graze = true;
+                    } else {
+                        h.r += h.speed * 2;
+                        ctx.beginPath(); ctx.arc(h.x, h.y, h.r, 0, Math.PI*2); ctx.fill();
+                        const dist = Math.hypot(player.x - h.x, player.y - h.y);
+                        if (dist < h.r + player.radius) hit = true;
+                        else if (dist < h.r + 40) graze = true;
+                    }
+
+                    if (hit) {
+                        createExplosion(player.x, player.y, '#ff4444', 30);
+                        gameOver();
+                    }
+                    if (graze) {
+                        pulseCharge = Math.min(100, pulseCharge + 0.3);
+                        score += 0.1;
+                    }
+                    if (h.timer <= 0 || (h.type === 'radial' && h.r > h.maxR)) hazards.splice(i, 1);
+                }
+            }
+
+            // Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx; p.y += p.vy;
+                p.life -= 0.02;
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 3, 3);
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            ctx.globalAlpha = 1;
+
+            score += 0.05;
+            scoreEl.innerText = Math.floor(score);
+            pulseFill.style.width = pulseCharge + '%';
+            pulseFill.style.boxShadow = pulseCharge >= 100 ? '0 0 10px #fff' : 'none';
+
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>

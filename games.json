@@ -2310,5 +2310,13 @@
     "category": "Physics",
     "accent": "#F59E0B",
     "addedAt": "2026-12-08T02:18:49Z"
+  },
+  {
+    "slug": "flux-edge-evade",
+    "title": "Flux Edge Evade",
+    "description": "Stay alive by weaving through expanding lasers and grazing hazards to charge your screen-clearing Flux Pulse!",
+    "category": "Reflex",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-08T03:55:08Z"
   }
 ]
