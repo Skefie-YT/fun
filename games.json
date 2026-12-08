@@ -2430,5 +2430,13 @@
     "category": "Physics",
     "accent": "#F59E0B",
     "addedAt": "2026-12-08T22:51:27Z"
+  },
+  {
+    "slug": "swing-orbit-dash",
+    "title": "Swing Orbit Dash",
+    "description": "Hook onto rotating energy cores and build momentum to slingshot yourself upward through the neon void!",
+    "category": "Physics",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-08T23:54:24Z"
   }
 ]

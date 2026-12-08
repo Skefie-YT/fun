@@ -1,0 +1,443 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Swing Orbit Dash</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Exo+2:wght@300;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EC4899;
+            --bg: #0f172a;
+            --panel: rgba(15, 23, 42, 0.9);
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background: var(--bg);
+            color: white;
+            font-family: 'Exo 2', sans-serif;
+        }
+        canvas {
+            display: block;
+            width: 100vw;
+            height: 100dvh;
+            touch-action: none;
+        }
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .hud-left {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            pointer-events: auto;
+        }
+        .back-btn {
+            background: rgba(255, 255, 255, 0.1);
+            color: white;
+            text-decoration: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            font-weight: 600;
+            backdrop-filter: blur(5px);
+            transition: 0.2s;
+            border: 1px solid rgba(255,255,255,0.1);
+        }
+        .back-btn:hover { background: rgba(255,255,255,0.2); }
+        .score-container {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.2rem;
+            color: var(--accent);
+            text-shadow: 0 0 10px var(--accent);
+        }
+        .btn-round {
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            background: rgba(255,255,255,0.1);
+            border: 1px solid rgba(255,255,255,0.2);
+            color: white;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: auto;
+            font-weight: bold;
+            font-size: 1.2rem;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: var(--panel);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            padding: 20px;
+            text-align: center;
+            backdrop-filter: blur(10px);
+        }
+        .overlay h1 {
+            font-family: 'Orbitron', sans-serif;
+            font-size: 2.5rem;
+            margin: 0 0 10px;
+            color: var(--accent);
+            text-shadow: 0 0 20px var(--accent);
+        }
+        .overlay p { max-width: 400px; line-height: 1.6; margin-bottom: 30px; opacity: 0.9; }
+        .cta-btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-family: 'Orbitron', sans-serif;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 0 20px var(--accent);
+            transition: transform 0.2s;
+        }
+        .cta-btn:active { transform: scale(0.95); }
+        .hidden { display: none !important; }
+        .controls-hint {
+            position: absolute;
+            bottom: 30px;
+            opacity: 0.5;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="hud">
+        <div class="hud-left">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="score-container">Score: <span id="scoreVal">0</span></div>
+        </div>
+        <div style="display: flex; gap: 10px;">
+            <button class="btn-round" id="muteBtn">🔊</button>
+            <button class="btn-round" id="helpBtn">?</button>
+        </div>
+    </div>
+
+    <div id="startScreen" class="overlay">
+        <h1>Swing Orbit Dash</h1>
+        <p>Hold to hook onto the nearest node. Build momentum by swinging, and release to slingshot through the sky!</p>
+        <button class="cta-btn" onclick="startGame()">START MISSION</button>
+        <div class="controls-hint">Space / Tap / Mouse Click to Hook & Release</div>
+    </div>
+
+    <div id="gameOverScreen" class="overlay hidden">
+        <h1 id="gameOverTitle">MISSION FAILED</h1>
+        <p id="finalScoreMsg">Score: 0 | Best: 0</p>
+        <button class="cta-btn" onclick="startGame()">RETRY</button>
+    </div>
+
+    <div id="helpScreen" class="overlay hidden">
+        <h1>How to Play</h1>
+        <p>• <b>Click/Hold</b> to grapple the nearest anchor.<br>• Physics handles the swing. Gain speed at the bottom of the arc.<br>• <b>Release</b> to launch yourself upwards.<br>• Don't fall past the bottom edge!</p>
+        <button class="cta-btn" onclick="toggleHelp()">GOT IT</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreVal = document.getElementById('scoreVal');
+        const accentColor = '#EC4899';
+
+        let state = {
+            playing: false,
+            score: 0,
+            best: localStorage.getItem('fun_arcade_highscore_swing-orbit-dash') || 0,
+            muted: false,
+            cameraY: 0,
+            entities: [],
+            player: null,
+            lastAnchorId: -1
+        };
+
+        class Player {
+            constructor() {
+                this.x = canvas.width / 2;
+                this.y = canvas.height * 0.7;
+                this.vx = 0;
+                this.vy = -5;
+                this.radius = 12;
+                this.hookedTo = null;
+                this.angle = 0;
+                this.angularVel = 0;
+                this.ropeLen = 0;
+                this.trail = [];
+            }
+            update() {
+                if (this.hookedTo) {
+                    // Pendulum Physics
+                    let dx = this.x - this.hookedTo.x;
+                    let dy = this.y - this.hookedTo.y;
+                    this.angle = Math.atan2(dy, dx);
+                    
+                    // Simplified swinging force
+                    let gravity = 0.25;
+                    let force = -gravity * Math.sin(this.angle);
+                    this.angularVel += force / (this.ropeLen * 0.1);
+                    this.angularVel *= 0.995; // Damping
+                    this.angle += this.angularVel;
+
+                    this.x = this.hookedTo.x + Math.cos(this.angle) * this.ropeLen;
+                    this.y = this.hookedTo.y + Math.sin(this.angle) * this.ropeLen;
+
+                    // Keep track of linear velocity for release
+                    this.vx = -Math.sin(this.angle) * this.angularVel * this.ropeLen;
+                    this.vy = Math.cos(this.angle) * this.angularVel * this.ropeLen;
+                } else {
+                    this.vy += 0.22; // Gravity
+                    this.vx *= 0.99;
+                    this.x += this.vx;
+                    this.y += this.vy;
+
+                    // Screen wrap sides
+                    if (this.x < 0) this.x = canvas.width;
+                    if (this.x > canvas.width) this.x = 0;
+                }
+
+                this.trail.push({x: this.x, y: this.y});
+                if (this.trail.length > 15) this.trail.shift();
+            }
+            draw() {
+                // Trail
+                ctx.beginPath();
+                ctx.strokeStyle = accentColor;
+                ctx.lineWidth = 2;
+                this.trail.forEach((p, i) => {
+                    ctx.globalAlpha = i / this.trail.length;
+                    if (i===0) ctx.moveTo(p.x, p.y - state.cameraY);
+                    else ctx.lineTo(p.x, p.y - state.cameraY);
+                });
+                ctx.stroke();
+                ctx.globalAlpha = 1;
+
+                // Rope
+                if (this.hookedTo) {
+                    ctx.beginPath();
+                    ctx.strokeStyle = 'rgba(255,255,255,0.6)';
+                    ctx.lineWidth = 2;
+                    ctx.setLineDash([5, 5]);
+                    ctx.moveTo(this.hookedTo.x, this.hookedTo.y - state.cameraY);
+                    ctx.lineTo(this.x, this.y - state.cameraY);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+
+                // Player Core
+                ctx.fillStyle = 'white';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = accentColor;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y - state.cameraY, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        class Anchor {
+            constructor(y) {
+                this.id = Math.random();
+                this.x = 50 + Math.random() * (canvas.width - 100);
+                this.y = y;
+                this.rot = 0;
+                this.speed = (Math.random() - 0.5) * 0.05;
+                this.pulse = 0;
+            }
+            update() {
+                this.rot += this.speed;
+                this.pulse += 0.05;
+            }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y - state.cameraY);
+                ctx.rotate(this.rot);
+                
+                let glow = 10 + Math.sin(this.pulse) * 5;
+                ctx.strokeStyle = accentColor;
+                ctx.lineWidth = 3;
+                ctx.shadowBlur = glow;
+                ctx.shadowColor = accentColor;
+                
+                ctx.strokeRect(-15, -15, 30, 30);
+                ctx.strokeRect(-5, -5, 10, 10);
+                
+                ctx.restore();
+            }
+        }
+
+        function init() {
+            resize();
+            window.addEventListener('resize', resize);
+            ['mousedown', 'touchstart'].forEach(e => window.addEventListener(e, handleInputStart));
+            ['mouseup', 'touchend'].forEach(e => window.addEventListener(e, handleInputEnd));
+            window.addEventListener('keydown', e => { if(e.code === 'Space') handleInputStart(); });
+            window.addEventListener('keyup', e => { if(e.code === 'Space') handleInputEnd(); });
+            document.getElementById('muteBtn').onclick = (e) => {
+                state.muted = !state.muted;
+                e.target.innerText = state.muted ? '🔇' : '🔊';
+            };
+            document.getElementById('helpBtn').onclick = toggleHelp;
+            requestAnimationFrame(loop);
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+
+        function startGame() {
+            state.playing = true;
+            state.score = 0;
+            state.cameraY = 0;
+            state.player = new Player();
+            state.entities = [];
+            state.lastAnchorId = -1;
+            scoreVal.innerText = '0';
+            
+            // Initial anchors
+            for(let i=0; i<10; i++) {
+                spawnAnchor(canvas.height - (i * 250) - 200);
+            }
+
+            document.getElementById('startScreen').classList.add('hidden');
+            document.getElementById('gameOverScreen').classList.add('hidden');
+        }
+
+        function spawnAnchor(y) {
+            state.entities.push(new Anchor(y));
+        }
+
+        function handleInputStart(e) {
+            if(!state.playing || state.player.hookedTo) return;
+            if(e) e.preventDefault();
+
+            let bestDist = 300;
+            let closest = null;
+            
+            state.entities.forEach(a => {
+                let d = Math.hypot(state.player.x - a.x, state.player.y - a.y);
+                if(d < bestDist) {
+                    bestDist = d;
+                    closest = a;
+                }
+            });
+
+            if(closest) {
+                state.player.hookedTo = closest;
+                state.player.ropeLen = bestDist;
+                state.player.angularVel = state.player.vx / bestDist;
+                playSound(200, 0.1);
+                
+                if (closest.id !== state.lastAnchorId) {
+                    state.score += 10;
+                    state.lastAnchorId = closest.id;
+                    scoreVal.innerText = state.score;
+                }
+            }
+        }
+
+        function handleInputEnd() {
+            if(state.player && state.player.hookedTo) {
+                state.player.hookedTo = null;
+                playSound(400, 0.05);
+            }
+        }
+
+        function toggleHelp() {
+            document.getElementById('helpScreen').classList.toggle('hidden');
+        }
+
+        function gameOver() {
+            state.playing = false;
+            if(state.score > state.best) {
+                state.best = state.score;
+                localStorage.setItem('fun_arcade_highscore_swing-orbit-dash', state.best);
+            }
+            document.getElementById('gameOverScreen').classList.remove('hidden');
+            document.getElementById('finalScoreMsg').innerText = `Score: ${state.score} | Best: ${state.best}`;
+        }
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(freq, dur) {
+            if(state.muted) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = 'square';
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + dur);
+        }
+
+        function loop() {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if(state.playing) {
+                // Camera smoothing
+                let targetCamY = state.player.y - canvas.height * 0.6;
+                if(targetCamY < state.cameraY) {
+                    state.cameraY += (targetCamY - state.cameraY) * 0.1;
+                }
+
+                state.player.update();
+                
+                // Spawn new content
+                let topAnchorY = state.entities[state.entities.length-1].y;
+                if(topAnchorY > state.cameraY - 200) {
+                    spawnAnchor(topAnchorY - 250);
+                }
+
+                // Draw Entities
+                state.entities.forEach(a => {
+                    a.update();
+                    a.draw();
+                });
+
+                state.player.draw();
+
+                // Kill check
+                if(state.player.y > state.cameraY + canvas.height + 100) {
+                    gameOver();
+                }
+
+                // Cleanup entities off-screen bottom
+                state.entities = state.entities.filter(a => a.y < state.cameraY + canvas.height + 200);
+            }
+
+            requestAnimationFrame(loop);
+        }
+
+        init();
+    </script>
+</body>
+</html>
