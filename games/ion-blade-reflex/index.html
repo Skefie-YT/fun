@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ion Blade Reflex</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --primary: #14B8A6; --bg: #0a0a0c; --text: #fff; }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: 'Orbitron', sans-serif; overflow: hidden; height: 100dvh; }
+        #game-container { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        canvas { background: #000; max-width: 100%; max-height: 100%; display: block; }
+        
+        .ui-top { position: absolute; top: 0; left: 0; right: 0; padding: 15px; display: flex; justify-content: space-between; align-items: center; z-index: 10; }
+        .back-btn { color: var(--text); text-decoration: none; border: 1px solid var(--primary); padding: 5px 12px; border-radius: 4px; font-size: 14px; background: rgba(20, 184, 166, 0.1); }
+        .stats { text-align: center; }
+        .score-val { color: var(--primary); font-weight: bold; font-size: 20px; }
+        .help-btn { background: none; border: 1px solid var(--text); color: var(--text); width: 30px; height: 30px; border-radius: 50%; cursor: pointer; }
+
+        .overlay { position: absolute; inset: 0; background: rgba(0,0,0,0.85); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; padding: 20px; text-align: center; }
+        .hidden { display: none !important; }
+        h1 { margin: 0 0 10px; color: var(--primary); text-shadow: 0 0 10px var(--primary); }
+        .btn-main { background: var(--primary); border: none; color: #000; padding: 15px 40px; font-family: inherit; font-weight: bold; font-size: 18px; border-radius: 5px; cursor: pointer; margin-top: 20px; text-transform: uppercase; }
+        .hint { margin-top: 40px; font-size: 12px; opacity: 0.7; }
+        
+        #how-to-overlay { z-index: 30; }
+        .close-help { margin-top: 20px; color: var(--primary); cursor: pointer; border-bottom: 1px solid var(--primary); }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div class="ui-top">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                <div>Score: <span id="current-score" class="score-val">0</span></div>
+                <div style="font-size: 10px; opacity: 0.8;">Best: <span id="best-score">0</span></div>
+            </div>
+            <button class="help-btn" onclick="toggleHelp()">?</button>
+        </div>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>ION BLADE</h1>
+            <p>Spin your blades to reflect sparks and catch cores!</p>
+            <button class="btn-main" onclick="startGame()">Start System</button>
+            <div class="hint">Drag or Move Mouse to rotate blades</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 style="color: #ff4757; text-shadow: 0 0 10px #ff4757;">SYSTEM FAILURE</h1>
+            <p id="final-stats"></p>
+            <button class="btn-main" onclick="startGame()">Reboot</button>
+        </div>
+
+        <div id="how-to-overlay" class="overlay hidden">
+            <h2>HOW TO PLAY</h2>
+            <p>1. Move mouse or touch to rotate your twin blades.<br>
+               2. Deflect <b>Red Sparks</b> with the blades to survive.<br>
+               3. Collect <b>Teal Cores</b> with the central hub.<br>
+               4. Don't let Red Sparks touch the hub!</p>
+            <div class="close-help" onclick="toggleHelp()">Got it!</div>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'ion-blade-reflex';
+        const storageKey = 'fun_arcade_highscore_' + slug;
+
+        let score = 0;
+        let gameActive = false;
+        let bestScore = localStorage.getItem(storageKey) || 0;
+        let angle = 0;
+        let mouseX = 0, mouseY = 0;
+        let projectiles = [];
+        let particles = [];
+        let spawnTimer = 0;
+        let speedMult = 1;
+
+        document.getElementById('best-score').textContent = bestScore;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            mouseX = canvas.width / 2;
+            mouseY = canvas.height / 2;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Input listeners
+        const updateInput = (e) => {
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            const dx = clientX - canvas.width / 2;
+            const dy = clientY - canvas.height / 2;
+            angle = Math.atan2(dy, dx);
+        };
+        window.addEventListener('mousemove', updateInput);
+        window.addEventListener('touchmove', (e) => { e.preventDefault(); updateInput(e); }, { passive: false });
+
+        function toggleHelp() {
+            document.getElementById('how-to-overlay').classList.toggle('hidden');
+        }
+
+        function startGame() {
+            score = 0;
+            speedMult = 1;
+            projectiles = [];
+            particles = [];
+            spawnTimer = 0;
+            gameActive = true;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over').classList.add('hidden');
+            document.getElementById('current-score').textContent = '0';
+            requestAnimationFrame(gameLoop);
+        }
+
+        function createExplosion(x, y, color, count = 8) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1.0,
+                    color
+                });
+            }
+        }
+
+        function gameLoop(time) {
+            if (!gameActive) return;
+
+            ctx.fillStyle = 'rgba(10, 10, 12, 0.3)';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const centerX = canvas.width / 2;
+            const centerY = canvas.height / 2;
+            const bladeLen = 70;
+            const hubRad = 15;
+
+            // Spawn logic
+            spawnTimer--;
+            if (spawnTimer <= 0) {
+                const side = Math.random() * Math.PI * 2;
+                const dist = Math.max(canvas.width, canvas.height);
+                const isCore = Math.random() > 0.7;
+                projectiles.push({
+                    x: centerX + Math.cos(side) * dist,
+                    y: centerY + Math.sin(side) * dist,
+                    targetX: centerX,
+                    targetY: centerY,
+                    speed: (2 + Math.random() * 2) * speedMult,
+                    isCore: isCore,
+                    rad: isCore ? 8 : 5
+                });
+                spawnTimer = Math.max(15, 60 - (score / 2));
+                speedMult += 0.002;
+            }
+
+            // Update & Draw Projectiles
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                const dx = p.targetX - p.x;
+                const dy = p.targetY - p.y;
+                const dist = Math.sqrt(dx * dx + dy * dy);
+                
+                p.x += (dx / dist) * p.speed;
+                p.y += (dy / dist) * p.speed;
+
+                // Visuals
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.rad, 0, Math.PI * 2);
+                ctx.fillStyle = p.isCore ? '#14B8A6' : '#ff4757';
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = ctx.fillStyle;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+
+                // Collision Detection
+                // 1. Blade Deflect
+                const b1x = centerX + Math.cos(angle) * bladeLen;
+                const b1y = centerY + Math.sin(angle) * bladeLen;
+                const b2x = centerX + Math.cos(angle + Math.PI) * bladeLen;
+                const b2y = centerY + Math.sin(angle + Math.PI) * bladeLen;
+
+                const checkBlade = (bx, by) => {
+                    const d = Math.sqrt((p.x - bx)**2 + (p.y - by)**2);
+                    if (d < p.rad + 20) {
+                        if (!p.isCore) {
+                            createExplosion(p.x, p.y, '#ff4757');
+                            projectiles.splice(i, 1);
+                            score += 5;
+                            document.getElementById('current-score').textContent = score;
+                            return true;
+                        }
+                    }
+                    return false;
+                };
+
+                if (checkBlade(b1x, b1y) || checkBlade(b2x, b2y)) continue;
+
+                // 2. Hub Check
+                if (dist < hubRad + p.rad) {
+                    if (p.isCore) {
+                        score += 25;
+                        document.getElementById('current-score').textContent = score;
+                        createExplosion(p.x, p.y, '#14B8A6', 15);
+                        projectiles.splice(i, 1);
+                    } else {
+                        endGame();
+                    }
+                }
+            }
+
+            // Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+                else {
+                    ctx.globalAlpha = p.life;
+                    ctx.fillStyle = p.color;
+                    ctx.fillRect(p.x, p.y, 3, 3);
+                    ctx.globalAlpha = 1;
+                }
+            }
+
+            // Draw Hub & Blades
+            ctx.lineWidth = 6;
+            ctx.lineCap = 'round';
+            ctx.strokeStyle = '#14B8A6';
+            
+            // Draw Blades
+            ctx.beginPath();
+            ctx.moveTo(centerX + Math.cos(angle) * (hubRad + 5), centerY + Math.sin(angle) * (hubRad + 5));
+            ctx.lineTo(centerX + Math.cos(angle) * bladeLen, centerY + Math.sin(angle) * bladeLen);
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.moveTo(centerX + Math.cos(angle + Math.PI) * (hubRad + 5), centerY + Math.sin(angle + Math.PI) * (hubRad + 5));
+            ctx.lineTo(centerX + Math.cos(angle + Math.PI) * bladeLen, centerY + Math.sin(angle + Math.PI) * bladeLen);
+            ctx.stroke();
+
+            // Draw Core
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, hubRad, 0, Math.PI * 2);
+            ctx.fillStyle = '#14B8A6';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#14B8A6';
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function endGame() {
+            gameActive = false;
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem(storageKey, bestScore);
+                document.getElementById('best-score').textContent = bestScore;
+            }
+            document.getElementById('final-stats').innerHTML = `Final Score: ${score}<br>Best Score: ${bestScore}`;
+            document.getElementById('game-over').classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>

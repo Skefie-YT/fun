@@ -2374,5 +2374,13 @@
     "category": "Reflex",
     "accent": "#EC4899",
     "addedAt": "2026-12-08T13:04:27Z"
+  },
+  {
+    "slug": "ion-blade-reflex",
+    "title": "Ion Blade Reflex",
+    "description": "Rotate your twin ion blades to deflect lethal energy sparks and collect pulse cores in this high-speed survival dodger.",
+    "category": "Reflex",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-08T15:56:19Z"
   }
 ]
