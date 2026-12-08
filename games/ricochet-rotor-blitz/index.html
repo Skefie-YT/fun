@@ -1,0 +1,469 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ricochet Rotor Blitz</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #F59E0B;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            height: 100dvh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        #game-container {
+            position: relative;
+            flex-grow: 1;
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .hud div, .hud a, .hud button {
+            pointer-events: auto;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: bold;
+            padding: 8px 12px;
+            background: rgba(255, 255, 255, 0.1);
+            border-radius: 8px;
+            transition: background 0.3s;
+        }
+        .back-btn:hover { background: rgba(255, 255, 255, 0.2); }
+        .stats { text-align: center; font-size: 1.2rem; text-shadow: 0 2px 4px rgba(0,0,0,0.5); }
+        .info-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: none;
+            color: var(--text);
+            font-size: 1.5rem;
+            width: 40px;
+            height: 40px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            text-align: center;
+            z-index: 20;
+        }
+        .hidden { display: none !important; }
+        h1 {
+            color: var(--accent);
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+        .btn {
+            background: var(--accent);
+            color: #000;
+            border: none;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.2s;
+        }
+        .btn:active { transform: scale(0.95); }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 0.9rem;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            Score: <span id="score">0</span><br>
+            <small>Best: <span id="best">0</span></small>
+        </div>
+        <button class="info-btn" id="help-btn">?</button>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <!-- Overlays -->
+    <div id="start-overlay" class="overlay">
+        <h1>Rotor Blitz</h1>
+        <p>Pull back to aim and sling your disk.<br>Shatter all rotating cores before you run out of energy!</p>
+        <button class="btn" onclick="startGame()">START GAME</button>
+        <div class="controls-hint">Drag to aim • Release to launch</div>
+    </div>
+
+    <div id="help-overlay" class="overlay hidden">
+        <h1>How to Play</h1>
+        <ul style="list-style: none; line-height: 1.8;">
+            <li>🎯 Drag anywhere to aim the launcher</li>
+            <li>💥 Bounce off walls to hit difficult angles</li>
+            <li>⚡ Hit glowing cores to clear the stage</li>
+            <li>❌ Avoid hitting the same wall twice in one shot</li>
+        </ul>
+        <button class="btn" onclick="toggleHelp()">CLOSE</button>
+    </div>
+
+    <div id="game-over-overlay" class="overlay hidden">
+        <h1 id="result-title">GAME OVER</h1>
+        <p id="final-score">Score: 0</p>
+        <button class="btn" onclick="startGame()">PLAY AGAIN</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const startOverlay = document.getElementById('start-overlay');
+    const helpOverlay = document.getElementById('help-overlay');
+    const gameOverOverlay = document.getElementById('game-over-overlay');
+    const resultTitle = document.getElementById('result-title');
+    const finalScoreEl = document.getElementById('final-score');
+    const helpBtn = document.getElementById('help-btn');
+
+    const SLUG = 'ricochet-rotor-blitz';
+    let score = 0;
+    let best = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+    bestEl.innerText = best;
+
+    let gameActive = false;
+    let state = 'aiming'; // aiming, moving
+    let energy = 3;
+    let level = 1;
+    
+    // Physics config
+    const DISK_RADIUS = 12;
+    const CORE_RADIUS = 25;
+    let disk = { x: 0, y: 0, vx: 0, vy: 0 };
+    let targets = [];
+    let particles = [];
+    let dragStart = null;
+    let dragCurrent = null;
+
+    function resize() {
+        canvas.width = canvas.offsetWidth;
+        canvas.height = canvas.offsetHeight;
+        if (!gameActive && state === 'aiming') {
+            resetDiskPosition();
+        }
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    function resetDiskPosition() {
+        disk.x = canvas.width / 2;
+        disk.y = canvas.height - 80;
+        disk.vx = 0;
+        disk.vy = 0;
+    }
+
+    function createLevel() {
+        targets = [];
+        const count = Math.min(2 + Math.floor(level / 3), 6);
+        for (let i = 0; i < count; i++) {
+            targets.push({
+                x: 100 + Math.random() * (canvas.width - 200),
+                y: 100 + Math.random() * (canvas.height - 300),
+                angle: Math.random() * Math.PI * 2,
+                rotSpeed: (Math.random() * 0.04 + 0.02) * (Math.random() > 0.5 ? 1 : -1),
+                hue: Math.random() * 360,
+                radius: CORE_RADIUS + Math.random() * 10
+            });
+        }
+    }
+
+    function startGame() {
+        score = 0;
+        level = 1;
+        energy = 4;
+        updateHUD();
+        createLevel();
+        resetDiskPosition();
+        state = 'aiming';
+        gameActive = true;
+        startOverlay.classList.add('hidden');
+        gameOverOverlay.classList.add('hidden');
+    }
+
+    function updateHUD() {
+        scoreEl.innerText = score;
+        if (score > best) {
+            best = score;
+            bestEl.innerText = best;
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, best);
+        }
+    }
+
+    function spawnParticles(x, y, color) {
+        for (let i = 0; i < 12; i++) {
+            particles.push({
+                x, y,
+                vx: (Math.random() - 0.5) * 8,
+                vy: (Math.random() - 0.5) * 8,
+                life: 1.0,
+                color
+            });
+        }
+    }
+
+    // Input Handlers
+    const getEventPos = (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const touch = e.touches ? e.touches[0] : e;
+        return { x: touch.clientX - rect.left, y: touch.clientY - rect.top };
+    };
+
+    const handleStart = (e) => {
+        if (!gameActive || state !== 'aiming') return;
+        dragStart = getEventPos(e);
+        dragCurrent = dragStart;
+    };
+
+    const handleMove = (e) => {
+        if (dragStart) {
+            dragCurrent = getEventPos(e);
+        }
+    };
+
+    const handleEnd = () => {
+        if (dragStart && dragCurrent) {
+            const dx = dragStart.x - dragCurrent.x;
+            const dy = dragStart.y - dragCurrent.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            if (dist > 10) {
+                const power = Math.min(dist / 10, 18);
+                const angle = Math.atan2(dy, dx);
+                disk.vx = Math.cos(angle) * power;
+                disk.vy = Math.sin(angle) * power;
+                state = 'moving';
+                energy--;
+            }
+        }
+        dragStart = null;
+        dragCurrent = null;
+    };
+
+    canvas.addEventListener('mousedown', handleStart);
+    canvas.addEventListener('mousemove', handleMove);
+    window.addEventListener('mouseup', handleEnd);
+    canvas.addEventListener('touchstart', handleStart);
+    canvas.addEventListener('touchmove', handleMove);
+    window.addEventListener('touchend', handleEnd);
+
+    helpBtn.addEventListener('click', () => toggleHelp());
+
+    function toggleHelp() {
+        helpOverlay.classList.toggle('hidden');
+    }
+
+    function checkGameOver() {
+        gameActive = false;
+        finalScoreEl.innerText = `Final Score: ${score}`;
+        gameOverOverlay.classList.remove('hidden');
+    }
+
+    function update() {
+        if (!gameActive) return;
+
+        // Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        // Targets Rotation
+        targets.forEach(t => t.angle += t.rotSpeed);
+
+        if (state === 'moving') {
+            disk.x += disk.vx;
+            disk.y += disk.vy;
+
+            // Friction
+            disk.vx *= 0.992;
+            disk.vy *= 0.992;
+
+            // Wall Bounces
+            if (disk.x < DISK_RADIUS || disk.x > canvas.width - DISK_RADIUS) {
+                disk.vx *= -1;
+                disk.x = disk.x < DISK_RADIUS ? DISK_RADIUS : canvas.width - DISK_RADIUS;
+                spawnParticles(disk.x, disk.y, '#fff');
+            }
+            if (disk.y < DISK_RADIUS || disk.y > canvas.height - DISK_RADIUS) {
+                disk.vy *= -1;
+                disk.y = disk.y < DISK_RADIUS ? DISK_RADIUS : canvas.height - DISK_RADIUS;
+                spawnParticles(disk.x, disk.y, '#fff');
+            }
+
+            // Target Collision
+            for (let i = targets.length - 1; i >= 0; i--) {
+                const t = targets[i];
+                const dx = disk.x - t.x;
+                const dy = disk.y - t.y;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                if (dist < DISK_RADIUS + t.radius) {
+                    spawnParticles(t.x, t.y, `hsl(${t.hue}, 100%, 50%)`);
+                    targets.splice(i, 1);
+                    score += 100;
+                    updateHUD();
+                    // Hit reward: small energy boost or keep moving
+                }
+            }
+
+            // Stop condition
+            const speed = Math.sqrt(disk.vx*disk.vx + disk.vy*disk.vy);
+            if (speed < 0.5) {
+                if (targets.length === 0) {
+                    level++;
+                    energy = Math.min(energy + 2, 6);
+                    createLevel();
+                    resetDiskPosition();
+                    state = 'aiming';
+                } else if (energy <= 0) {
+                    checkGameOver();
+                } else {
+                    state = 'aiming';
+                    resetDiskPosition();
+                }
+            }
+        }
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Aiming Line
+        if (state === 'aiming' && dragStart && dragCurrent) {
+            const dx = dragStart.x - dragCurrent.x;
+            const dy = dragStart.y - dragCurrent.y;
+            ctx.beginPath();
+            ctx.setLineDash([5, 5]);
+            ctx.moveTo(disk.x, disk.y);
+            ctx.lineTo(disk.x + dx * 2, disk.y + dy * 2);
+            ctx.strokeStyle = 'rgba(245, 158, 11, 0.5)';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.setLineDash([]);
+        }
+
+        // Particles
+        particles.forEach(p => {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 2, 0, Math.PI * 2);
+            ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+
+        // Targets
+        targets.forEach(t => {
+            ctx.save();
+            ctx.translate(t.x, t.y);
+            ctx.rotate(t.angle);
+            
+            // Core Glow
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = `hsl(${t.hue}, 100%, 50%)`;
+            
+            ctx.strokeStyle = `hsl(${t.hue}, 100%, 50%)`;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            ctx.arc(0, 0, t.radius, 0, Math.PI * 1.5);
+            ctx.stroke();
+
+            ctx.fillStyle = `hsl(${t.hue}, 100%, 30%)`;
+            ctx.beginPath();
+            ctx.arc(0, 0, t.radius * 0.4, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+        });
+
+        // Disk
+        ctx.save();
+        ctx.shadowBlur = state === 'moving' ? 20 : 0;
+        ctx.shadowColor = '#F59E0B';
+        ctx.fillStyle = '#F59E0B';
+        ctx.beginPath();
+        ctx.arc(disk.x, disk.y, DISK_RADIUS, 0, Math.PI * 2);
+        ctx.fill();
+        // Inner detail
+        ctx.strokeStyle = '#000';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+        ctx.restore();
+
+        // Energy Indicators
+        for (let i = 0; i < energy; i++) {
+            ctx.fillStyle = '#F59E0B';
+            ctx.beginPath();
+            ctx.arc(25 + (i * 20), canvas.height - 25, 6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+
+        requestAnimationFrame(() => {
+            update();
+            draw();
+        });
+    }
+
+    draw();
+</script>
+</body>
+</html>

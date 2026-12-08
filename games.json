@@ -2302,5 +2302,13 @@
     "category": "Puzzle",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-08T00:55:43Z"
+  },
+  {
+    "slug": "ricochet-rotor-blitz",
+    "title": "Ricochet Rotor Blitz",
+    "description": "Fling your energy disk to shatter spinning cores using precision wall bounces and satisfying ricochets!",
+    "category": "Physics",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-08T02:18:49Z"
   }
 ]
