@@ -2382,5 +2382,13 @@
     "category": "Reflex",
     "accent": "#14B8A6",
     "addedAt": "2026-12-08T15:56:19Z"
+  },
+  {
+    "slug": "gravity-fling-pro",
+    "title": "Gravity Fling Pro",
+    "description": "Slingshot your orb through gravity wells to hit all target nodes before running out of energy!",
+    "category": "Physics",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-08T17:02:26Z"
   }
 ]
