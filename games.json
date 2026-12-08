@@ -2366,5 +2366,13 @@
     "category": "Reflex",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-08T11:56:15Z"
+  },
+  {
+    "slug": "orbit-gate-sync",
+    "title": "Orbit Gate Sync",
+    "description": "Tap to launch your orb through the gaps in the rotating gates. Time it perfectly to survive the accelerating spin!",
+    "category": "Reflex",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-08T13:04:27Z"
   }
 ]

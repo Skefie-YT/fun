@@ -1,0 +1,312 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Orbit Gate Sync</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EC4899;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; touch-action: none; }
+        body, html {
+            margin: 0; padding: 0;
+            width: 100%; height: 100dvh;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 100%; height: 100%;
+            display: flex; flex-direction: column;
+        }
+        header {
+            height: 60px;
+            padding: 0 20px;
+            display: flex; justify-content: space-between; align-items: center;
+            background: rgba(0,0,0,0.3); z-index: 10;
+        }
+        .back-btn {
+            color: var(--text); text-decoration: none; font-weight: bold;
+            border: 1px solid var(--text); padding: 4px 12px; border-radius: 6px;
+            font-size: 0.9rem; transition: background 0.2s;
+        }
+        .back-btn:hover { background: rgba(255,255,255,0.1); }
+        .stats { flex: 1; text-align: center; font-size: 1.1rem; }
+        .stats span { margin: 0 10px; }
+        .icon-btn {
+            background: none; border: none; color: var(--text);
+            font-size: 1.5rem; cursor: pointer; padding: 5px;
+        }
+        canvas {
+            flex: 1;
+            width: 100%; height: 100%;
+            display: block;
+        }
+        .overlay {
+            position: absolute; inset: 0;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center;
+            text-align: center; padding: 20px; z-index: 20;
+        }
+        .overlay h1 { font-size: 2.5rem; color: var(--accent); margin: 0 0 10px 0; }
+        .overlay p { max-width: 400px; line-height: 1.6; margin-bottom: 20px; }
+        .btn-main {
+            background: var(--accent); color: white;
+            border: none; padding: 15px 40px;
+            border-radius: 50px; font-size: 1.2rem;
+            font-weight: bold; cursor: pointer;
+            box-shadow: 0 0 20px rgba(236, 72, 153, 0.4);
+            transition: transform 0.1s;
+        }
+        .btn-main:active { transform: scale(0.95); }
+        #how-to-play-overlay {
+            display: none;
+        }
+        .hidden { display: none !important; }
+        .controls-hint {
+            position: absolute; bottom: 20px;
+            font-size: 0.8rem; opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                <span>Score: <b id="score-val">0</b></span>
+                <span>Best: <b id="best-val">0</b></span>
+            </div>
+            <button class="icon-btn" id="help-btn">?</button>
+        </header>
+
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-overlay" class="overlay">
+            <h1>ORBIT SYNC</h1>
+            <p>Wait for the gap in the rotating gate to align, then tap to launch your orb to the next orbit!</p>
+            <button class="btn-main" onclick="startGame()">PLAY</button>
+            <div class="controls-hint">Tap or Space to launch</div>
+        </div>
+
+        <div id="game-over-overlay" class="overlay hidden">
+            <h1 style="color: #ef4444">CRASHED</h1>
+            <p>Your timing was slightly off. The orbits are unforgiving.</p>
+            <h2 id="final-score">Score: 0</h2>
+            <button class="btn-main" onclick="startGame()">RETRY</button>
+        </div>
+
+        <div id="how-to-play-overlay" class="overlay">
+            <h1>How to Play</h1>
+            <p>1. You are an orb in a stable orbit.<br>
+               2. A barrier rotates around you with a single gap.<br>
+               3. Tap to launch outward.<br>
+               4. If you hit the barrier, game over.<br>
+               5. Pass through the gap to reach the next level.</p>
+            <button class="btn-main" onclick="toggleHelp()">GOT IT</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreVal = document.getElementById('score-val');
+        const bestVal = document.getElementById('best-val');
+        const finalScoreVal = document.getElementById('final-score');
+        const startOverlay = document.getElementById('start-overlay');
+        const gameOverOverlay = document.getElementById('game-over-overlay');
+        const helpOverlay = document.getElementById('how-to-play-overlay');
+
+        const SLUG = 'orbit-gate-sync';
+        let score = 0;
+        let highScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+        bestVal.innerText = highScore;
+
+        let gameState = 'START'; // START, PLAYING, TRANSITION, GAMEOVER
+        let player = { radius: 10, y: 0, targetY: 0, progress: 0, moving: false };
+        let rings = [];
+        let ringGapWidth = 0.8; // Radians
+        let baseSpeed = 0.03;
+        let particles = [];
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = canvas.offsetHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function toggleHelp() {
+            helpOverlay.classList.toggle('hidden');
+        }
+        document.getElementById('help-btn').onclick = () => helpOverlay.style.display = 'flex';
+        helpOverlay.onclick = () => helpOverlay.style.display = 'none';
+
+        function spawnRing(index) {
+            return {
+                angle: Math.random() * Math.PI * 2,
+                speed: (baseSpeed + (index * 0.003)) * (Math.random() > 0.5 ? 1 : -1),
+                radius: 120 + (index * 80),
+                gapStart: Math.random() * Math.PI * 2
+            };
+        }
+
+        function initGame() {
+            score = 0;
+            scoreVal.innerText = score;
+            player.y = canvas.height * 0.6;
+            player.moving = false;
+            player.progress = 0;
+            rings = [];
+            for(let i=0; i<3; i++) rings.push(spawnRing(i));
+            particles = [];
+        }
+
+        function startGame() {
+            initGame();
+            gameState = 'PLAYING';
+            startOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+        }
+
+        function createExplosion(x, y, color) {
+            for(let i=0; i<15; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * 10, 
+                    vy: (Math.random() - 0.5) * 10, 
+                    life: 1.0, 
+                    color: color
+                });
+            }
+        }
+
+        function triggerFail() {
+            gameState = 'GAMEOVER';
+            createExplosion(canvas.width/2, player.y, '#ff4444');
+            finalScoreVal.innerText = "Score: " + score;
+            if(score > highScore) {
+                highScore = score;
+                localStorage.setItem('fun_arcade_highscore_' + SLUG, highScore);
+                bestVal.innerText = highScore;
+            }
+            gameOverOverlay.classList.remove('hidden');
+        }
+
+        function triggerSuccess() {
+            score++;
+            scoreVal.innerText = score;
+            createExplosion(canvas.width/2, player.y - rings[0].radius, '#EC4899');
+            
+            // Shift rings
+            rings.shift();
+            rings.push(spawnRing(rings.length));
+            player.moving = false;
+            player.progress = 0;
+        }
+
+        function handleInput() {
+            if(gameState !== 'PLAYING' || player.moving) return;
+            player.moving = true;
+        }
+
+        window.addEventListener('mousedown', handleInput);
+        window.addEventListener('touchstart', (e) => { e.preventDefault(); handleInput(); });
+        window.addEventListener('keydown', (e) => { if(e.code === 'Space') handleInput(); });
+
+        function update() {
+            if(gameState === 'PLAYING') {
+                rings.forEach(ring => {
+                    ring.angle += ring.speed;
+                });
+
+                if(player.moving) {
+                    player.progress += 0.08;
+                    if(player.progress >= 1) {
+                        // Check Collision
+                        let ring = rings[0];
+                        // Player is always at top of local circle for collision calc
+                        // Normalized angle of the player relative to ring center is -PI/2 (top)
+                        let hitAngle = -Math.PI / 2;
+                        let currentGapCenter = ring.angle;
+                        
+                        // Normalize angles
+                        let diff = Math.abs((hitAngle - currentGapCenter + Math.PI * 3) % (Math.PI * 2) - Math.PI);
+                        
+                        if(diff < ringGapWidth / 2) {
+                            triggerSuccess();
+                        } else {
+                            triggerFail();
+                        }
+                    }
+                }
+            }
+
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy;
+                p.life -= 0.02;
+                if(p.life <= 0) particles.splice(i, 1);
+            });
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const cx = canvas.width / 2;
+            const cy = canvas.height * 0.6;
+
+            // Draw Rings
+            rings.forEach((ring, idx) => {
+                let opacity = 1.0 - (idx * 0.3);
+                ctx.lineWidth = 12;
+                ctx.lineCap = 'round';
+
+                // Base ring shadow
+                ctx.beginPath();
+                ctx.strokeStyle = `rgba(255, 255, 255, ${0.05 * opacity})`;
+                ctx.arc(cx, cy, ring.radius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                // The Solid Part
+                ctx.beginPath();
+                ctx.strokeStyle = idx === 0 ? `rgba(236, 72, 153, ${opacity})` : `rgba(100, 116, 139, ${opacity})`;
+                // Draw everything EXCEPT the gap
+                ctx.arc(cx, cy, ring.radius, ring.angle + (ringGapWidth/2), ring.angle + (Math.PI * 2) - (ringGapWidth/2));
+                ctx.stroke();
+            });
+
+            // Draw Player
+            let pY = cy - (player.moving ? player.progress * rings[0].radius : 0);
+            
+            ctx.beginPath();
+            ctx.fillStyle = '#fff';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#EC4899';
+            ctx.arc(cx, pY, player.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Draw Particles
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            });
+            ctx.globalAlpha = 1.0;
+        }
+
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+        loop();
+    </script>
+</body>
+</html>
