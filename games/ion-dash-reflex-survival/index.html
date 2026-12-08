@@ -1,0 +1,463 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ion Dash Reflex</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #8B5CF6;
+            --bg: #09090b;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            touch-action: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg);
+            color: white;
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            background: radial-gradient(circle, #1e1b4b 0%, #09090b 100%);
+            display: block;
+        }
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .hud > * {
+            pointer-events: auto;
+        }
+        .back-btn {
+            background: rgba(255,255,255,0.1);
+            color: white;
+            text-decoration: none;
+            padding: 8px 15px;
+            border-radius: 5px;
+            font-size: 14px;
+            border: 1px solid var(--accent);
+            transition: background 0.3s;
+        }
+        .score-box {
+            text-align: center;
+        }
+        .btn-icon {
+            background: rgba(255,255,255,0.1);
+            border: 1px solid var(--accent);
+            color: white;
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-weight: bold;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden {
+            display: none !important;
+        }
+        h1 {
+            color: var(--accent);
+            margin: 0 0 10px 0;
+            text-shadow: 0 0 15px var(--accent);
+            font-size: 2.5rem;
+        }
+        p {
+            max-width: 400px;
+            line-height: 1.6;
+            margin-bottom: 25px;
+            color: #ccc;
+        }
+        .play-btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-family: inherit;
+            border-radius: 30px;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(139, 92, 246, 0.4);
+            transition: transform 0.2s;
+        }
+        .play-btn:active {
+            transform: scale(0.95);
+        }
+        .ctrl-hint {
+            margin-top: 30px;
+            font-size: 12px;
+            opacity: 0.6;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="score-box">
+            <div id="score">Score: 0</div>
+            <div id="best" style="font-size: 12px; opacity: 0.7;">Best: 0</div>
+        </div>
+        <div style="display: flex; gap: 10px;">
+            <button class="btn-icon" onclick="toggleMute()" id="mute-btn">🔊</button>
+            <button class="btn-icon" onclick="toggleHelp()">?</button>
+        </div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1>ION DASH</h1>
+        <p>Survive the digital collapse! Dash through the gaps in the rotating ion beams and collect fragments to boost your score.</p>
+        <button class="play-btn" onclick="startGame()">START MISSION</button>
+        <div class="ctrl-hint">TAP/CLICK TO DASH | HOLD TO SLOW (CHANCE)</div>
+    </div>
+
+    <div id="help-screen" class="overlay hidden">
+        <h1>How to Play</h1>
+        <p>1. Move your mouse or finger to position the core.<br>
+           2. Click or Tap to Dash forward quickly.<br>
+           3. Avoid the purple beam sections.<br>
+           4. Pass through the gaps in the rings to score.<br>
+           5. Collect yellow fragments for bonus points.</p>
+        <button class="play-btn" onclick="toggleHelp()">GOT IT</button>
+    </div>
+
+    <div id="game-over" class="overlay hidden">
+        <h1 style="color: #ef4444; text-shadow: 0 0 15px #ef4444;">CORE BREACHED</h1>
+        <p id="final-score-text"></p>
+        <button class="play-btn" onclick="startGame()">REBOOT SYSTEM</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const SLUG = 'ion-dash-reflex-survival';
+    
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+    let gameActive = false;
+    let isMuted = false;
+    let frame = 0;
+    
+    document.getElementById('best').innerText = `Best: ${bestScore}`;
+
+    const player = {
+        x: 0,
+        y: 0,
+        radius: 8,
+        targetX: 0,
+        targetY: 0,
+        speed: 0.15,
+        dashCooldown: 0,
+        dashing: 0
+    };
+
+    let rings = [];
+    let fragments = [];
+    let particles = [];
+
+    function resize() {
+        canvas.width = window.innerWidth;
+        canvas.height = window.innerHeight;
+        player.x = canvas.width / 2;
+        player.y = canvas.height * 0.8;
+        player.targetX = player.x;
+        player.targetY = player.y;
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    const inputHandler = (e) => {
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        player.targetX = clientX;
+        player.targetY = clientY;
+    };
+
+    const dashHandler = () => {
+        if (!gameActive || player.dashCooldown > 0) return;
+        player.dashing = 15;
+        player.dashCooldown = 40;
+        playSfx(440, 'triangle', 0.1);
+    };
+
+    canvas.addEventListener('mousemove', inputHandler);
+    canvas.addEventListener('mousedown', dashHandler);
+    canvas.addEventListener('touchstart', (e) => {
+        inputHandler(e);
+        dashHandler();
+    });
+    canvas.addEventListener('touchmove', inputHandler);
+
+    function createRing(y) {
+        const gapSize = Math.max(0.6, 1.5 - (score * 0.02));
+        return {
+            y: y,
+            angle: Math.random() * Math.PI * 2,
+            rotSpeed: (0.01 + Math.random() * 0.02) * (Math.random() > 0.5 ? 1 : -1),
+            gapSize: gapSize,
+            thickness: 20,
+            passed: false
+        };
+    }
+
+    function createFragment(y) {
+        return {
+            x: Math.random() * (canvas.width - 100) + 50,
+            y: y,
+            size: 6,
+            active: true
+        };
+    }
+
+    function spawnParticle(x, y, color) {
+        for (let i = 0; i < 8; i++) {
+            particles.push({
+                x, y, 
+                vx: (Math.random() - 0.5) * 10, 
+                vy: (Math.random() - 0.5) * 10, 
+                life: 1,
+                color
+            });
+        }
+    }
+
+    function toggleHelp() {
+        document.getElementById('help-screen').classList.toggle('hidden');
+    }
+
+    function toggleMute() {
+        isMuted = !isMuted;
+        document.getElementById('mute-btn').innerText = isMuted ? '🔇' : '🔊';
+    }
+
+    function playSfx(freq, type, dur) {
+        if (isMuted) return;
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+    }
+
+    function startGame() {
+        score = 0;
+        rings = [];
+        fragments = [];
+        particles = [];
+        gameActive = true;
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-over').classList.add('hidden');
+        
+        for (let i = 0; i < 3; i++) {
+            rings.push(createRing(-i * 300));
+        }
+        update();
+    }
+
+    function gameOver() {
+        gameActive = false;
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, bestScore);
+            document.getElementById('best').innerText = `Best: ${bestScore}`;
+        }
+        document.getElementById('final-score-text').innerText = `Your Data Integrity: ${Math.floor(score)}`;
+        document.getElementById('game-over').classList.remove('hidden');
+        playSfx(100, 'sawtooth', 0.5);
+    }
+
+    function update() {
+        if (!gameActive) return;
+        frame++;
+
+        // Player movement
+        let dx = player.targetX - player.x;
+        let dy = player.targetY - player.y;
+        let moveMult = player.dashing > 0 ? 0.4 : player.speed;
+        player.x += dx * moveMult;
+        player.y += dy * moveMult;
+
+        if (player.dashCooldown > 0) player.dashCooldown--;
+        if (player.dashing > 0) player.dashing--;
+
+        // Boundary
+        player.x = Math.max(player.radius, Math.min(canvas.width - player.radius, player.x));
+        player.y = Math.max(player.radius, Math.min(canvas.height - player.radius, player.y));
+
+        // Ring logic
+        rings.forEach((ring, index) => {
+            ring.y += 2 + (score * 0.05);
+            ring.angle += ring.rotSpeed;
+
+            // Collision detection (if in ring Y range)
+            if (player.y - player.radius < ring.y + ring.thickness/2 && player.y + player.radius > ring.y - ring.thickness/2) {
+                // Calculate relative angle to center of ring (assuming ring centers at middle of screen for simplicity)
+                let angleToPlayer = Math.atan2(player.y - ring.y, player.x - (canvas.width/2));
+                let normalizedAngle = (angleToPlayer - ring.angle) % (Math.PI * 2);
+                if (normalizedAngle < 0) normalizedAngle += Math.PI * 2;
+
+                // Check if player is NOT in the gap
+                if (normalizedAngle > ring.gapSize) {
+                    gameOver();
+                } else if (!ring.passed) {
+                    ring.passed = true;
+                    score += 1;
+                    playSfx(880, 'sine', 0.1);
+                }
+            }
+
+            if (ring.y > canvas.height + 100) {
+                rings[index] = createRing(-100);
+            }
+        });
+
+        // Fragments
+        if (frame % 120 === 0) fragments.push(createFragment(-50));
+        fragments.forEach((f, i) => {
+            f.y += 3;
+            let dist = Math.hypot(player.x - f.x, player.y - f.y);
+            if (f.active && dist < player.radius + f.size) {
+                f.active = false;
+                score += 5;
+                spawnParticle(f.x, f.y, '#fbbf24');
+                playSfx(1200, 'sine', 0.05);
+            }
+        });
+        fragments = fragments.filter(f => f.y < canvas.height && f.active);
+
+        // Particles
+        particles.forEach(p => {
+            p.x += p.vx; p.y += p.vy;
+            p.life -= 0.02;
+        });
+        particles = particles.filter(p => p.life > 0);
+
+        document.getElementById('score').innerText = `Score: ${Math.floor(score)}`;
+        draw();
+        requestAnimationFrame(update);
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Background grid
+        ctx.strokeStyle = 'rgba(139, 92, 246, 0.1)';
+        ctx.lineWidth = 1;
+        for(let i=0; i<canvas.width; i+=50) {
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+        }
+
+        // Draw Particles
+        particles.forEach(p => {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, 3, 3);
+        });
+        ctx.globalAlpha = 1;
+
+        // Draw Fragments
+        fragments.forEach(f => {
+            ctx.fillStyle = '#fbbf24';
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = '#fbbf24';
+            ctx.beginPath();
+            ctx.arc(f.x, f.y, f.size, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        });
+
+        // Draw Rings
+        rings.forEach(ring => {
+            const centerX = canvas.width / 2;
+            const radius = Math.abs(centerX - 50);
+            
+            ctx.lineWidth = ring.thickness;
+            ctx.lineCap = 'round';
+            
+            // Hazard part
+            ctx.strokeStyle = '#8B5CF6';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#8B5CF6';
+            ctx.beginPath();
+            ctx.arc(centerX, ring.y, radius, ring.angle + ring.gapSize, ring.angle + Math.PI * 2);
+            ctx.stroke();
+
+            // Gap part (visual guide)
+            ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+            ctx.shadowBlur = 0;
+            ctx.beginPath();
+            ctx.arc(centerX, ring.y, radius, ring.angle, ring.angle + ring.gapSize);
+            ctx.stroke();
+        });
+
+        // Draw Player
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = player.dashing > 0 ? '#fff' : '#8B5CF6';
+        ctx.fillStyle = player.dashing > 0 ? '#fff' : '#c084fc';
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.radius + (player.dashing * 0.5), 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Dash cooldown indicator
+        if (player.dashCooldown > 0) {
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius + 5, 0, (player.dashCooldown / 40) * Math.PI * 2);
+            ctx.stroke();
+        }
+    }
+</script>
+</body>
+</html>
