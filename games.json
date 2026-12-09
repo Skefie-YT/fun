@@ -2438,5 +2438,13 @@
     "category": "Physics",
     "accent": "#EC4899",
     "addedAt": "2026-12-08T23:54:24Z"
+  },
+  {
+    "slug": "violet-vault",
+    "title": "Violet Vault",
+    "description": "Memorize the AI's glowing security sequence and strike back before the duel timer locks the vault!",
+    "category": "Puzzle",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-09T01:02:50Z"
   }
 ]
