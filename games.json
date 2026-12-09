@@ -2454,5 +2454,13 @@
     "category": "Arcade",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-09T02:59:29Z"
+  },
+  {
+    "slug": "stratos-swing",
+    "title": "Stratos Swing",
+    "description": "Grapple onto floating sky-anchors, build pendulum momentum, and launch through wind-rings above the rising storm!",
+    "category": "Physics",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-09T04:29:14Z"
   }
 ]
