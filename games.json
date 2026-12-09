@@ -2470,5 +2470,13 @@
     "category": "Puzzle",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-09T06:34:25Z"
+  },
+  {
+    "slug": "tether-tide",
+    "title": "Tether Tide",
+    "description": "Hold to grapple overhead anchors, build pendulum momentum, and release to soar above the rising abyssal tide.",
+    "category": "Physics",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-09T08:59:42Z"
   }
 ]
