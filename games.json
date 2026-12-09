@@ -2446,5 +2446,13 @@
     "category": "Puzzle",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-09T01:02:50Z"
+  },
+  {
+    "slug": "skyline-beat",
+    "title": "Skyline Beat",
+    "description": "Tap the 4 neon lanes in sync with the descending beats to build combos and ignite Skyline Overdrive!",
+    "category": "Arcade",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-09T02:59:29Z"
   }
 ]

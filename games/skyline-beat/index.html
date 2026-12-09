@@ -1,0 +1,662 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Skyline Beat - Fun Arcade</title>
+<style>
+  :root {
+    --accent: #0EA5E9;
+    --accent-glow: rgba(14, 165, 233, 0.55);
+    --bg: #050814;
+    --surface: #0b1124;
+    --text: #f8fafc;
+    --muted: #94a3b8;
+    --gold: #facc15;
+    --pink: #ec4899;
+    --green: #22c55e;
+    --red: #ef4444;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    width: 100%; height: 100dvh; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  .topbar {
+    height: 54px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px;
+    background: rgba(11, 17, 36, 0.9);
+    border-bottom: 1px solid rgba(14, 165, 233, 0.25);
+    z-index: 20;
+  }
+  .back-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 8px;
+    background: rgba(255,255,255,0.07); color: var(--text);
+    text-decoration: none; font-size: 13px; font-weight: 600;
+    border: 1px solid rgba(255,255,255,0.12);
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .back-btn:hover { background: rgba(14,165,233,0.18); border-color: var(--accent); }
+  .hud-stats {
+    display: flex; align-items: center; gap: 14px;
+  }
+  .stat-box { text-align: center; line-height: 1.1; }
+  .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .stat-val { font-size: 16px; font-weight: 800; color: var(--text); font-variant-numeric: tabular-nums; }
+  .stat-val.accent { color: var(--accent); }
+  .top-actions { display: flex; align-items: center; gap: 8px; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 8px;
+    background: rgba(255,255,255,0.07); color: var(--text);
+    border: 1px solid rgba(255,255,255,0.12);
+    font-size: 15px; font-weight: 700; cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  .icon-btn:hover { background: rgba(14,165,233,0.2); border-color: var(--accent); }
+  .stage-wrap {
+    position: relative; flex: 1; width: 100%; overflow: hidden;
+    display: flex; justify-content: center; align-items: stretch;
+  }
+  canvas {
+    display: block; width: 100%; height: 100%;
+    max-width: 560px;
+    touch-action: none;
+  }
+  .overlay {
+    position: absolute; inset: 0;
+    background: rgba(5, 8, 20, 0.84);
+    backdrop-filter: blur(6px);
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 24px; text-align: center; z-index: 30;
+    transition: opacity 0.2s;
+  }
+  .overlay.hidden { opacity: 0; pointer-events: none; }
+  .game-title {
+    font-size: clamp(32px, 7vw, 48px); font-weight: 900;
+    letter-spacing: -0.02em; margin-bottom: 8px;
+    background: linear-gradient(135deg, #38bdf8, #0ea5e9, #a855f7);
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    text-shadow: 0 0 30px rgba(14,165,233,0.3);
+  }
+  .subtitle {
+    font-size: 15px; color: #cbd5e1; max-width: 360px; line-height: 1.5; margin-bottom: 24px;
+  }
+  .btn-primary {
+    padding: 14px 36px; border-radius: 12px; border: none;
+    background: linear-gradient(135deg, #0ea5e9, #0284c7);
+    color: #fff; font-size: 17px; font-weight: 800; letter-spacing: 0.04em;
+    cursor: pointer; box-shadow: 0 0 24px rgba(14,165,233,0.45);
+    transition: transform 0.12s, box-shadow 0.15s;
+  }
+  .btn-primary:hover { transform: translateY(-2px); box-shadow: 0 0 32px rgba(14,165,233,0.7); }
+  .btn-primary:active { transform: scale(0.97); }
+  .controls-hint {
+    position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%);
+    font-size: 12px; color: var(--muted); white-space: nowrap;
+    background: rgba(15,23,42,0.75); padding: 6px 14px; border-radius: 999px;
+    border: 1px solid rgba(255,255,255,0.08);
+  }
+  .kbd {
+    display: inline-block; padding: 1px 6px; border-radius: 4px;
+    background: rgba(255,255,255,0.12); color: #fff; font-weight: 700; font-size: 11px;
+    margin: 0 2px;
+  }
+  .stats-grid {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;
+    width: 100%; max-width: 320px; margin-bottom: 24px;
+  }
+  .stat-card {
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 10px; padding: 10px;
+  }
+  .stat-card .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  .stat-card .val { font-size: 22px; font-weight: 800; color: #fff; margin-top: 2px; }
+  .help-box {
+    background: var(--surface); border: 1px solid rgba(14,165,233,0.35);
+    border-radius: 16px; padding: 22px; max-width: 380px; width: 100%;
+    text-align: left; box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+  }
+  .help-box h2 { font-size: 20px; color: var(--accent); margin-bottom: 12px; }
+  .help-box p, .help-box li { font-size: 14px; color: #cbd5e1; line-height: 1.5; margin-bottom: 8px; }
+  .help-box ul { padding-left: 18px; margin-bottom: 16px; }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <a href="../../" class="back-btn">&#8592; Back</a>
+    <div class="hud-stats">
+      <div class="stat-box">
+        <div class="stat-label">Score</div>
+        <div class="stat-val accent" id="hudScore">0</div>
+      </div>
+      <div class="stat-box">
+        <div class="stat-label">Best</div>
+        <div class="stat-val" id="hudBest">0</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="muteBtn" title="Toggle Sound">&#128266;</button>
+      <button class="icon-btn" id="helpBtn" title="How to Play">?</button>
+    </div>
+  </header>
+
+  <main class="stage-wrap">
+    <canvas id="gameCanvas"></canvas>
+
+    <div class="overlay" id="startOverlay">
+      <div class="game-title">SKYLINE BEAT</div>
+      <p class="subtitle">Hit the neon beats as they cross the strike line. Build combos to unleash 8x Skyline Overdrive!</p>
+      <button class="btn-primary" id="startBtn">PLAY NOW</button>
+      <div class="controls-hint">
+        Desktop: <span class="kbd">D</span><span class="kbd">F</span><span class="kbd">J</span><span class="kbd">K</span> or Arrows &nbsp;|&nbsp; Mobile: Tap Lanes
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="gameOverOverlay">
+      <div class="game-title" style="font-size:36px;">SIGNAL LOST</div>
+      <div class="stats-grid">
+        <div class="stat-card"><div class="lbl">Score</div><div class="val" id="finalScore">0</div></div>
+        <div class="stat-card"><div class="lbl">Best</div><div class="val" id="finalBest" style="color:#0EA5E9">0</div></div>
+        <div class="stat-card"><div class="lbl">Max Combo</div><div class="val" id="finalCombo">0</div></div>
+        <div class="stat-card"><div class="lbl">Accuracy</div><div class="val" id="finalAcc">0%</div></div>
+      </div>
+      <button class="btn-primary" id="retryBtn">PLAY AGAIN</button>
+    </div>
+
+    <div class="overlay hidden" id="helpOverlay">
+      <div class="help-box">
+        <h2>How to Play</h2>
+        <ul>
+          <li><strong>Goal:</strong> Tap each of the 4 lanes the exact moment a descending beat-note crosses the glowing strike bar.</li>
+          <li><strong>Controls:</strong> Press <span class="kbd">D</span> <span class="kbd">F</span> <span class="kbd">J</span> <span class="kbd">K</span> (or Arrow keys / <span class="kbd">1</span>-<span class="kbd">4</span>), or tap the lane pads directly.</li>
+          <li><strong>Combos & Overdrive:</strong> Consecutive hits increase your multiplier (up to 4x). Fill the Overdrive bar for <strong>8x SKYLINE OVERDRIVE</strong>!</li>
+          <li><strong>Gold Notes:</strong> Worth double points and extra Overdrive charge.</li>
+        </ul>
+        <button class="btn-primary" id="closeHelpBtn" style="width:100%;padding:10px;">GOT IT</button>
+      </div>
+    </div>
+  </main>
+
+<script>
+(() => {
+  const SLUG = 'skyline-beat';
+  const HS_KEY = 'fun_arcade_highscore_' + SLUG;
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+
+  const hudScore = document.getElementById('hudScore');
+  const hudBest = document.getElementById('hudBest');
+  const startOverlay = document.getElementById('startOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const helpOverlay = document.getElementById('helpOverlay');
+  const muteBtn = document.getElementById('muteBtn');
+
+  let bestScore = parseInt(localStorage.getItem(HS_KEY) || '0', 10) || 0;
+  hudBest.textContent = bestScore;
+
+  // Audio Engine (Web Audio API)
+  let audioCtx = null;
+  let muted = false;
+  const LANE_FREQS = [261.63, 311.13, 392.00, 523.25]; // C4, Eb4, G4, C5 (C minor pentatonic)
+
+  function initAudio() {
+    if (!audioCtx) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playKick() {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(130, now);
+    osc.frequency.exponentialRampToValueAtTime(38, now + 0.11);
+    gain.gain.setValueAtTime(0.28, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.13);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.14);
+  }
+
+  function playNote(lane, isGold) {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = isGold ? 'triangle' : 'sawtooth';
+    const freq = LANE_FREQS[lane] * (isGold ? 2 : 1);
+    osc.frequency.setValueAtTime(freq, now);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.22);
+    const filter = audioCtx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.setValueAtTime(2200, now);
+    osc.connect(filter); filter.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.23);
+  }
+
+  function playMiss() {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sawtooth';
+    osc.frequency.setValueAtTime(95, now);
+    osc.frequency.linearRampToValueAtTime(65, now + 0.14);
+    gain.gain.setValueAtTime(0.14, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + 0.16);
+  }
+
+  // Game State
+  const LANE_COLORS = ['#0EA5E9', '#38BDF8', '#A855F7', '#EC4899'];
+  const LANE_KEYS = ['D', 'F', 'J', 'K'];
+  let W = 400, H = 600, strikeY = 500, laneW = 100;
+  let state = 'idle'; // idle, playing, paused, gameover
+  let score = 0, combo = 0, maxCombo = 0, health = 100, overdrive = 0, overdriveActive = false;
+  let totalHits = 0, totalNotes = 0;
+  let bpm = 112, beatTimer = 0, beatPulse = 0, shake = 0;
+  let notes = [], particles = [], floaters = [];
+  let laneFlash = [0, 0, 0, 0];
+  let buildings = [];
+  let lastTime = 0;
+
+  function generateSkyline() {
+    buildings = [];
+    const count = 16;
+    for (let i = 0; i < count; i++) {
+      buildings.push({
+        x: (i / count),
+        w: (1 / count) + 0.015,
+        h: 0.14 + Math.random() * 0.28,
+        hue: Math.random() > 0.5 ? '#0ea5e9' : '#6366f1'
+      });
+    }
+  }
+  generateSkyline();
+
+  function resize() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = Math.min(rect.width, 560);
+    H = rect.height;
+    canvas.width = W * dpr;
+    canvas.height = H * dpr;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    laneW = W / 4;
+    strikeY = H - Math.max(76, H * 0.14);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function resetGame() {
+    score = 0; combo = 0; maxCombo = 0; health = 100;
+    overdrive = 0; overdriveActive = false;
+    totalHits = 0; totalNotes = 0;
+    bpm = 112; beatTimer = 0; beatPulse = 0; shake = 0;
+    notes = []; particles = []; floaters = [];
+    laneFlash = [0, 0, 0, 0];
+    hudScore.textContent = '0';
+  }
+
+  function startGame() {
+    initAudio();
+    resetGame();
+    state = 'playing';
+    startOverlay.classList.add('hidden');
+    gameOverOverlay.classList.add('hidden');
+    lastTime = performance.now();
+  }
+
+  function endGame() {
+    state = 'gameover';
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(HS_KEY, String(bestScore));
+      hudBest.textContent = bestScore;
+    }
+    const acc = totalNotes > 0 ? Math.round((totalHits / totalNotes) * 100) : 0;
+    document.getElementById('finalScore').textContent = score;
+    document.getElementById('finalBest').textContent = bestScore;
+    document.getElementById('finalCombo').textContent = maxCombo;
+    document.getElementById('finalAcc').textContent = acc + '%';
+    gameOverOverlay.classList.remove('hidden');
+  }
+
+  function spawnNote() {
+    const lane = Math.floor(Math.random() * 4);
+    const isGold = Math.random() < 0.14;
+    notes.push({ lane, y: -24, hit: false, isGold });
+    totalNotes++;
+    // Occasional chord at higher BPM
+    if (bpm >= 126 && Math.random() < 0.22) {
+      const lane2 = (lane + 1 + Math.floor(Math.random() * 3)) % 4;
+      notes.push({ lane: lane2, y: -24, hit: false, isGold: false });
+      totalNotes++;
+    }
+  }
+
+  function addParticles(x, y, color, count) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 80 + Math.random() * 200;
+      particles.push({
+        x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd - 40,
+        life: 0.45 + Math.random() * 0.25, maxLife: 0.7, color, size: 3 + Math.random() * 4
+      });
+    }
+  }
+
+  function addFloater(x, y, text, color) {
+    floaters.push({ x, y, text, color, life: 0.65, maxLife: 0.65 });
+  }
+
+  function getMultiplier() {
+    if (overdriveActive) return 8;
+    if (combo >= 30) return 4;
+    if (combo >= 15) return 3;
+    if (combo >= 5) return 2;
+    return 1;
+  }
+
+  function triggerLane(lane) {
+    if (state !== 'playing') return;
+    laneFlash[lane] = 1;
+    const cx = lane * laneW + laneW / 2;
+
+    // Find closest unhit note in this lane
+    let bestIdx = -1, bestDist = Infinity;
+    for (let i = 0; i < notes.length; i++) {
+      const n = notes[i];
+      if (n.lane === lane && !n.hit) {
+        const d = Math.abs(n.y - strikeY);
+        if (d < bestDist) { bestDist = d; bestIdx = i; }
+      }
+    }
+
+    if (bestIdx !== -1 && bestDist <= 72) {
+      const n = notes[bestIdx];
+      n.hit = true;
+      totalHits++;
+      combo++;
+      if (combo > maxCombo) maxCombo = combo;
+      health = Math.min(100, health + 3.5);
+
+      let basePts = 50, label = 'GOOD', col = '#38BDF8';
+      if (bestDist <= 24) { basePts = 150; label = 'PERFECT!'; col = '#22C55E'; }
+      else if (bestDist <= 48) { basePts = 100; label = 'GREAT'; col = '#0EA5E9'; }
+      if (n.isGold) { basePts *= 2; col = '#FACC15'; label = 'GOLD ' + label; }
+
+      const mult = getMultiplier();
+      score += basePts * mult;
+      hudScore.textContent = score;
+
+      if (!overdriveActive) {
+        overdrive = Math.min(100, overdrive + (n.isGold ? 16 : 7));
+        if (overdrive >= 100) {
+          overdriveActive = true;
+          shake = 8;
+          addFloater(W / 2, strikeY - 60, '8X OVERDRIVE!', '#FACC15');
+        }
+      }
+
+      playNote(lane, n.isGold);
+      addParticles(cx, strikeY, n.isGold ? '#FACC15' : LANE_COLORS[lane], n.isGold ? 18 : 11);
+      addFloater(cx, strikeY - 26, label, col);
+      notes.splice(bestIdx, 1);
+    } else {
+      // Empty tap penalty (gentle)
+      playMiss();
+    }
+  }
+
+  // Input Listeners
+  const KEY_MAP = {
+    'KeyD': 0, 'ArrowLeft': 0, 'Digit1': 0,
+    'KeyF': 1, 'ArrowDown': 1, 'Digit2': 1,
+    'KeyJ': 2, 'ArrowUp': 2, 'Digit3': 2,
+    'KeyK': 3, 'ArrowRight': 3, 'Digit4': 3
+  };
+  window.addEventListener('keydown', (e) => {
+    if (e.repeat) return;
+    if (KEY_MAP[e.code] !== undefined) {
+      e.preventDefault();
+      triggerLane(KEY_MAP[e.code]);
+    } else if (e.code === 'Space' && state === 'idle') {
+      startGame();
+    }
+  });
+
+  canvas.addEventListener('pointerdown', (e) => {
+    if (state !== 'playing') return;
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const lane = Math.max(0, Math.min(3, Math.floor(x / (rect.width / 4))));
+    triggerLane(lane);
+  });
+
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('retryBtn').addEventListener('click', startGame);
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.innerHTML = muted ? '&#128263;' : '&#128266;';
+  });
+  document.getElementById('helpBtn').addEventListener('click', () => {
+    if (state === 'playing') state = 'paused';
+    helpOverlay.classList.remove('hidden');
+  });
+  document.getElementById('closeHelpBtn').addEventListener('click', () => {
+    helpOverlay.classList.add('hidden');
+    if (state === 'paused') { state = 'playing'; lastTime = performance.now(); }
+  });
+
+  // Main Loop
+  function update(dt) {
+    if (state !== 'playing') return;
+
+    // Smoothly ramp BPM with score
+    bpm = Math.min(168, 112 + Math.floor(score / 2500) * 4);
+    const beatInterval = 60 / bpm;
+    beatTimer += dt;
+    if (beatTimer >= beatInterval) {
+      beatTimer -= beatInterval;
+      beatPulse = 1;
+      playKick();
+      spawnNote();
+    }
+
+    beatPulse = Math.max(0, beatPulse - dt * 4);
+    shake = Math.max(0, shake - dt * 24);
+
+    if (overdriveActive) {
+      overdrive -= dt * 14;
+      if (overdrive <= 0) { overdrive = 0; overdriveActive = false; }
+    }
+
+    const speed = (280 + (bpm - 112) * 3.5) * (H / 600);
+    for (let i = notes.length - 1; i >= 0; i--) {
+      const n = notes[i];
+      n.y += speed * dt;
+      if (n.y > strikeY + 74) {
+        // Missed!
+        notes.splice(i, 1);
+        combo = 0;
+        health -= 12;
+        shake = 6;
+        playMiss();
+        addFloater(n.lane * laneW + laneW / 2, strikeY - 20, 'MISS', '#EF4444');
+        if (health <= 0) { health = 0; endGame(); return; }
+      }
+    }
+
+    for (let i = 0; i < 4; i++) laneFlash[i] = Math.max(0, laneFlash[i] - dt * 5);
+
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 320 * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i];
+      f.y -= 42 * dt; f.life -= dt;
+      if (f.life <= 0) floaters.splice(i, 1);
+    }
+  }
+
+  function draw() {
+    ctx.save();
+    if (shake > 0) {
+      ctx.translate((Math.random() - 0.5) * shake, (Math.random() - 0.5) * shake);
+    }
+
+    // Background
+    const grad = ctx.createLinearGradient(0, 0, 0, H);
+    grad.addColorStop(0, '#050814');
+    grad.addColorStop(1, overdriveActive ? '#1e1b4b' : '#0b1124');
+    ctx.fillStyle = grad;
+    ctx.fillRect(0, 0, W, H);
+
+    // Pulsing Skyline Silhouette
+    ctx.save();
+    const pulseScale = 1 + beatPulse * 0.08;
+    for (const b of buildings) {
+      const bh = b.h * H * pulseScale;
+      ctx.fillStyle = 'rgba(14, 165, 233, 0.07)';
+      ctx.fillRect(b.x * W, H - bh, b.w * W, bh);
+      ctx.fillStyle = b.hue;
+      ctx.globalAlpha = 0.12 + beatPulse * 0.12;
+      ctx.fillRect(b.x * W, H - bh, b.w * W, 2);
+      ctx.globalAlpha = 1;
+    }
+    ctx.restore();
+
+    // Lane Dividers & Hit Flashes
+    for (let i = 0; i < 4; i++) {
+      const lx = i * laneW;
+      if (laneFlash[i] > 0) {
+        const fg = ctx.createLinearGradient(0, strikeY - 180, 0, strikeY);
+        fg.addColorStop(0, 'rgba(14,165,233,0)');
+        fg.addColorStop(1, LANE_COLORS[i]);
+        ctx.globalAlpha = laneFlash[i] * 0.35;
+        ctx.fillStyle = fg;
+        ctx.fillRect(lx + 2, strikeY - 180, laneW - 4, 180);
+        ctx.globalAlpha = 1;
+      }
+      if (i > 0) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.lineWidth = 1;
+        ctx.beginPath(); ctx.moveTo(lx, 0); ctx.lineTo(lx, H); ctx.stroke();
+      }
+    }
+
+    // Strike Bar
+    ctx.fillStyle = overdriveActive ? 'rgba(250, 204, 21, 0.16)' : 'rgba(14, 165, 233, 0.12)';
+    ctx.fillRect(0, strikeY - 16, W, 32);
+    ctx.strokeStyle = overdriveActive ? '#FACC15' : '#0EA5E9';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.moveTo(0, strikeY); ctx.lineTo(W, strikeY); ctx.stroke();
+
+    // Lane Pad Targets
+    for (let i = 0; i < 4; i++) {
+      const cx = i * laneW + laneW / 2;
+      ctx.beginPath();
+      ctx.roundRect(cx - laneW * 0.34, strikeY - 14, laneW * 0.68, 28, 8);
+      ctx.fillStyle = laneFlash[i] > 0.1 ? LANE_COLORS[i] : 'rgba(15, 23, 42, 0.85)';
+      ctx.fill();
+      ctx.strokeStyle = LANE_COLORS[i];
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      ctx.fillStyle = laneFlash[i] > 0.1 ? '#050814' : '#94a3b8';
+      ctx.font = 'bold 12px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(LANE_KEYS[i], cx, strikeY);
+    }
+
+    // Notes
+    for (const n of notes) {
+      const cx = n.lane * laneW + laneW / 2;
+      const nw = laneW * 0.66;
+      const col = n.isGold ? '#FACC15' : LANE_COLORS[n.lane];
+      ctx.save();
+      ctx.shadowColor = col;
+      ctx.shadowBlur = 14;
+      ctx.fillStyle = col;
+      ctx.beginPath();
+      ctx.roundRect(cx - nw / 2, n.y - 11, nw, 22, 8);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.globalAlpha = 0.45;
+      ctx.fillRect(cx - nw / 2 + 6, n.y - 6, nw - 12, 4);
+      ctx.restore();
+    }
+
+    // Particles
+    for (const p of particles) {
+      ctx.globalAlpha = Math.max(0, p.life / p.maxLife);
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // Floaters
+    for (const f of floaters) {
+      ctx.globalAlpha = Math.max(0, f.life / f.maxLife);
+      ctx.fillStyle = f.color;
+      ctx.font = '900 15px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(f.text, f.x, f.y);
+    }
+    ctx.globalAlpha = 1;
+
+    // Top-of-canvas Bars (Health & Overdrive) + Combo
+    if (state === 'playing') {
+      // Health bar
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.fillRect(14, 12, W * 0.42, 7);
+      ctx.fillStyle = health > 30 ? '#22C55E' : '#EF4444';
+      ctx.fillRect(14, 12, (W * 0.42) * (health / 100), 7);
+
+      // Overdrive bar
+      ctx.fillStyle = 'rgba(255,255,255,0.1)';
+      ctx.fillRect(W - 14 - W * 0.42, 12, W * 0.42, 7);
+      ctx.fillStyle = overdriveActive ? '#FACC15' : '#A855F7';
+      ctx.fillRect(W - 14 - W * 0.42, 12, (W * 0.42) * (overdrive / 100), 7);
+
+      if (combo > 1) {
+        ctx.fillStyle = overdriveActive ? '#FACC15' : '#ffffff';
+        ctx.font = '900 22px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(combo + 'x', W / 2, 46);
+        ctx.fillStyle = '#0EA5E9';
+        ctx.font = 'bold 11px sans-serif';
+        ctx.fillText(getMultiplier() + 'X MULT', W / 2, 62);
+      }
+    }
+
+    ctx.restore();
+  }
+
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+    update(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+  lastTime = performance.now();
+  requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>
