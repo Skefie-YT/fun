@@ -2462,5 +2462,13 @@
     "category": "Physics",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-09T04:29:14Z"
+  },
+  {
+    "slug": "pixel-link-pivot",
+    "title": "Pixel Link Pivot",
+    "description": "Rotate nodes to redirect energy paths and link matching colors for massive chain reactions!",
+    "category": "Puzzle",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-09T06:34:25Z"
   }
 ]
