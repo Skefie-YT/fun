@@ -2478,5 +2478,13 @@
     "category": "Physics",
     "accent": "#14B8A6",
     "addedAt": "2026-12-09T08:59:42Z"
+  },
+  {
+    "slug": "kinetic-karabiner",
+    "title": "Kinetic Karabiner",
+    "description": "Grapple, swing, and build centrifugal force to launch yourself between shifting energy hooks while outrunning the rising void.",
+    "category": "Physics",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-10T00:02:03Z"
   }
 ]

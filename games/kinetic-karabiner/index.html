@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kinetic Karabiner</title>
+    <style>
+        :root {
+            --accent: #EF4444;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+        body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow: hidden; height: 100dvh; }
+        #game-container { position: relative; width: 100%; height: 100dvh; display: flex; flex-direction: column; }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%); }
+        
+        .ui-layer { position: absolute; top: 0; left: 0; width: 100%; pointer-events: none; padding: 15px; display: flex; justify-content: space-between; align-items: flex-start; z-index: 10; }
+        .ui-item { pointer-events: auto; background: rgba(0,0,0,0.5); padding: 8px 15px; border-radius: 20px; font-weight: bold; backdrop-filter: blur(5px); border: 1px solid rgba(255,255,255,0.1); }
+        .back-btn { text-decoration: none; color: #fff; }
+        .help-btn { cursor: pointer; width: 35px; height: 35px; border-radius: 50%; display: flex; align-items: center; justify-content: center; }
+
+        .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 100; text-align: center; padding: 20px; pointer-events: auto; }
+        .hidden { display: none; }
+        h1 { font-size: 3rem; color: var(--accent); margin-bottom: 10px; text-transform: uppercase; letter-spacing: 2px; text-shadow: 0 0 15px var(--accent); }
+        p { max-width: 400px; line-height: 1.6; margin-bottom: 20px; }
+        button { background: var(--accent); color: white; border: none; padding: 15px 40px; font-size: 1.2rem; font-weight: bold; border-radius: 30px; cursor: pointer; transition: transform 0.2s; }
+        button:active { transform: scale(0.95); }
+        .controls-hint { position: absolute; bottom: 30px; opacity: 0.7; font-size: 0.9rem; }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div class="ui-layer">
+            <a href="../../" class="ui-item back-btn">Back</a>
+            <div class="ui-item">Score: <span id="score-val">0</span> | Best: <span id="best-val">0</span></div>
+            <div class="ui-item help-btn" id="help-toggle">?</div>
+        </div>
+
+        <canvas id="canvas"></canvas>
+
+        <div id="start-overlay" class="overlay">
+            <h1>Kinetic Karabiner</h1>
+            <p>Latch onto nodes to build momentum. Release at the peak of your swing to fly higher. Don't let the rising void catch you!</p>
+            <button id="start-btn">START CLIMB</button>
+            <div class="controls-hint">Hold Screen/Space to Grapple • Release to Launch</div>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h1>How to Play</h1>
+            <p>1. Tap and hold anywhere to attach a grapple to the nearest node above you.<br>
+               2. Swing to build momentum using physics.<br>
+               3. Release to launch yourself upward.<br>
+               4. Avoid the rising red void and the screen bottom.</p>
+            <button id="close-help">GOT IT</button>
+        </div>
+
+        <div id="gameover-overlay" class="overlay hidden">
+            <h1 id="over-title">CRASHED</h1>
+            <p>Your momentum failed. The void claimed your core.</p>
+            <div style="font-size: 2rem; margin-bottom: 20px;">Score: <span id="final-score">0</span></div>
+            <button id="restart-btn">TRY AGAIN</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score-val');
+        const bestEl = document.getElementById('best-val');
+        const helpToggle = document.getElementById('help-toggle');
+        const startOverlay = document.getElementById('start-overlay');
+        const helpOverlay = document.getElementById('help-overlay');
+        const gameoverOverlay = document.getElementById('gameover-overlay');
+
+        const ACCENT = '#EF4444';
+        const SLUG = 'kinetic-karabiner';
+        
+        let state = {
+            active: false,
+            score: 0,
+            best: localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0,
+            camY: 0,
+            voidY: 0,
+            player: { x: 0, y: 0, vx: 0, vy: 0, radius: 10 },
+            grapple: { active: false, node: null, length: 0, angle: 0, angVel: 0 },
+            nodes: [],
+            particles: [],
+            lastTime: 0
+        };
+
+        bestEl.innerText = state.best;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            if(!state.active && state.player.y === 0) resetPlayer();
+        }
+
+        function resetPlayer() {
+            state.player.x = canvas.width / 2;
+            state.player.y = canvas.height - 150;
+            state.player.vx = 0;
+            state.player.vy = 0;
+            state.camY = state.player.y - canvas.height * 0.7;
+            state.voidY = state.player.y + 400;
+            state.score = 0;
+            state.grapple.active = false;
+            spawnNodes(true);
+        }
+
+        function spawnNodes(initial) {
+            if (initial) {
+                state.nodes = [];
+                for(let i=0; i<15; i++) {
+                    state.nodes.push({
+                        x: 50 + Math.random() * (canvas.width - 100),
+                        y: (canvas.height - 150) - (i * 180) - (Math.random() * 50),
+                        id: i
+                    });
+                }
+            } else {
+                const topNodeY = Math.min(...state.nodes.map(n => n.y));
+                while (state.nodes.length < 30) {
+                    const lastY = state.nodes[state.nodes.length-1].y;
+                    state.nodes.push({
+                        x: 50 + Math.random() * (canvas.width - 100),
+                        y: lastY - 180 - (Math.random() * 80),
+                        id: Math.random()
+                    });
+                }
+                state.nodes = state.nodes.filter(n => n.y < state.camY + canvas.height + 500);
+            }
+        }
+
+        function getNearestNode() {
+            let nearest = null;
+            let minDist = Infinity;
+            state.nodes.forEach(n => {
+                if (n.y < state.player.y) {
+                    const d = Math.hypot(n.x - state.player.x, n.y - state.player.y);
+                    if (d < minDist && d < 400) {
+                        minDist = d;
+                        nearest = n;
+                    }
+                }
+            });
+            return nearest;
+        }
+
+        function startGrapple() {
+            if (!state.active || state.grapple.active) return;
+            const node = getNearestNode();
+            if (node) {
+                state.grapple.active = true;
+                state.grapple.node = node;
+                const dx = state.player.x - node.x;
+                const dy = state.player.y - node.y;
+                state.grapple.length = Math.hypot(dx, dy);
+                state.grapple.angle = Math.atan2(dy, dx);
+                
+                // Convert linear velocity to angular velocity: w = v_perp / r
+                const speed = Math.hypot(state.player.vx, state.player.vy);
+                const velocityAngle = Math.atan2(state.player.vy, state.player.vx);
+                const diffAngle = velocityAngle - state.grapple.angle;
+                state.grapple.angVel = (speed * Math.sin(diffAngle)) / state.grapple.length;
+            }
+        }
+
+        function endGrapple() {
+            if (!state.grapple.active) return;
+            // Convert angular back to linear
+            const tangentAngle = state.grapple.angle + Math.PI / 2;
+            const speed = state.grapple.angVel * state.grapple.length;
+            state.player.vx = Math.cos(tangentAngle) * speed;
+            state.player.vy = Math.sin(tangentAngle) * speed;
+            state.grapple.active = false;
+        }
+
+        function update(time) {
+            if (!state.active) return;
+            const dt = Math.min((time - state.lastTime) / 1000, 0.032);
+            state.lastTime = time;
+
+            const gravity = 800;
+
+            if (state.grapple.active) {
+                // Pendulum physics
+                const gravityForce = gravity * Math.cos(state.grapple.angle + Math.PI / 2);
+                const angAcc = (-gravityForce / state.grapple.length);
+                state.grapple.angVel += angAcc * dt;
+                state.grapple.angVel *= 0.997; // air friction
+                state.grapple.angle += state.grapple.angVel * dt;
+                
+                state.player.x = state.grapple.node.x + Math.cos(state.grapple.angle) * state.grapple.length;
+                state.player.y = state.grapple.node.y + Math.sin(state.grapple.angle) * state.grapple.length;
+                state.player.vx = 0;
+                state.player.vy = 0;
+            } else {
+                state.player.vy += gravity * dt;
+                state.player.x += state.player.vx * dt;
+                state.player.y += state.player.vy * dt;
+                state.player.vx *= 0.99;
+            }
+
+            // Boundaries (Bounce off walls)
+            if (state.player.x < state.player.radius) {
+                state.player.x = state.player.radius;
+                state.player.vx *= -0.6;
+            } else if (state.player.x > canvas.width - state.player.radius) {
+                state.player.x = canvas.width - state.player.radius;
+                state.player.vx *= -0.6;
+            }
+
+            // Camera and Score
+            const targetCam = state.player.y - canvas.height * 0.6;
+            if (targetCam < state.camY) state.camY += (targetCam - state.camY) * 0.1;
+            
+            const currentScore = Math.floor(Math.abs(state.player.y - (canvas.height - 150)) / 10);
+            if (currentScore > state.score) {
+                state.score = currentScore;
+                scoreEl.innerText = state.score;
+            }
+
+            // The Void follows
+            state.voidY -= (100 + state.score * 0.2) * dt;
+            if (state.voidY > state.camY + canvas.height) state.voidY = state.camY + canvas.height;
+
+            // Game Over conditions
+            if (state.player.y > state.voidY || state.player.y > state.camY + canvas.height + 100) {
+                gameOver();
+            }
+
+            spawnNodes(false);
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Void
+            ctx.fillStyle = ACCENT;
+            ctx.globalAlpha = 0.3;
+            ctx.fillRect(0, state.voidY - state.camY, canvas.width, canvas.height);
+            ctx.globalAlpha = 1.0;
+            ctx.shadowBlur = 20;
+            ctx.shadowColor = ACCENT;
+            ctx.beginPath();
+            ctx.moveTo(0, state.voidY - state.camY);
+            for(let i=0; i<=canvas.width; i+=20) {
+                ctx.lineTo(i, state.voidY - state.camY + Math.sin(Date.now()*0.01 + i*0.1)*10);
+            }
+            ctx.strokeStyle = ACCENT;
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+
+            // Draw Grapple line
+            if (state.grapple.active) {
+                ctx.beginPath();
+                ctx.moveTo(state.grapple.node.x, state.grapple.node.y - state.camY);
+                ctx.lineTo(state.player.x, state.player.y - state.camY);
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Draw Nodes
+            state.nodes.forEach(n => {
+                const screenY = n.y - state.camY;
+                if (screenY > -50 && screenY < canvas.height + 50) {
+                    ctx.beginPath();
+                    ctx.arc(n.x, screenY, 6, 0, Math.PI * 2);
+                    ctx.fillStyle = '#1e293b';
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 2;
+                    ctx.fill();
+                    ctx.stroke();
+                    
+                    // Glow for reachable nodes
+                    if (!state.grapple.active && n.y < state.player.y && Math.hypot(n.x-state.player.x, n.y-state.player.y) < 400) {
+                        ctx.shadowBlur = 10;
+                        ctx.shadowColor = '#38bdf8';
+                        ctx.stroke();
+                        ctx.shadowBlur = 0;
+                    }
+                }
+            });
+
+            // Draw Player
+            ctx.save();
+            ctx.translate(state.player.x, state.player.y - state.camY);
+            if (!state.grapple.active) {
+                ctx.rotate(Math.atan2(state.player.vy, state.player.vx));
+            } else {
+                ctx.rotate(state.grapple.angle + Math.PI/2);
+            }
+            ctx.fillStyle = ACCENT;
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = ACCENT;
+            ctx.fillRect(-10, -10, 20, 20);
+            ctx.restore();
+        }
+
+        function gameOver() {
+            state.active = false;
+            if (state.score > state.best) {
+                state.best = state.score;
+                localStorage.setItem('fun_arcade_highscore_' + SLUG, state.best);
+                bestEl.innerText = state.best;
+                document.getElementById('over-title').innerText = "NEW RECORD!";
+            } else {
+                document.getElementById('over-title').innerText = "CRASHED";
+            }
+            document.getElementById('final-score').innerText = state.score;
+            gameoverOverlay.classList.remove('hidden');
+        }
+
+        function init() {
+            window.addEventListener('resize', resize);
+            resize();
+            
+            const down = (e) => { e.preventDefault(); startGrapple(); };
+            const up = (e) => { e.preventDefault(); endGrapple(); };
+
+            canvas.addEventListener('mousedown', down);
+            canvas.addEventListener('touchstart', down);
+            window.addEventListener('mouseup', up);
+            window.addEventListener('touchend', up);
+            
+            window.addEventListener('keydown', (e) => { if(e.code === 'Space') startGrapple(); });
+            window.addEventListener('keyup', (e) => { if(e.code === 'Space') endGrapple(); });
+
+            document.getElementById('start-btn').onclick = () => {
+                startOverlay.classList.add('hidden');
+                state.active = true;
+                state.lastTime = performance.now();
+                resetPlayer();
+                requestAnimationFrame(update);
+            };
+
+            document.getElementById('restart-btn').onclick = () => {
+                gameoverOverlay.classList.add('hidden');
+                state.active = true;
+                state.lastTime = performance.now();
+                resetPlayer();
+                requestAnimationFrame(update);
+            };
+
+            helpToggle.onclick = () => helpOverlay.classList.remove('hidden');
+            document.getElementById('close-help').onclick = () => helpOverlay.classList.add('hidden');
+            
+            draw(); // Initial frame
+        }
+
+        init();
+    </script>
+</body>
+</html>
