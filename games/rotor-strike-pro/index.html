@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rotor Strike Pro</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #F59E0B;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; touch-action: none; }
+        body {
+            margin: 0; padding: 0; background: var(--bg);
+            color: var(--text); font-family: 'Orbitron', sans-serif;
+            overflow: hidden; height: 100dvh;
+            display: flex; flex-direction: column;
+        }
+        #game-container {
+            position: relative; flex: 1; display: flex; align-items: center; justify-content: center;
+        }
+        canvas { background: #000; display: block; max-width: 100%; max-height: 100%; cursor: pointer; }
+        .hud {
+            position: absolute; top: 0; left: 0; right: 0; padding: 15px;
+            display: flex; justify-content: space-between; align-items: center;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.5), transparent);
+            z-index: 10;
+        }
+        .back-btn, .btn {
+            background: rgba(255,255,255,0.1); border: 1px solid var(--accent);
+            color: var(--text); padding: 8px 16px; text-decoration: none;
+            border-radius: 4px; font-size: 14px; transition: 0.2s;
+        }
+        .btn:hover { background: var(--accent); color: #000; }
+        .scores { text-align: center; font-weight: bold; font-size: 18px; }
+        .overlay {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 20px; text-align: center; z-index: 20;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin-bottom: 10px; }
+        .about-text { max-width: 400px; line-height: 1.6; margin-bottom: 20px; color: #94a3b8; }
+        .controls-hint { font-size: 12px; color: #64748b; margin-top: 20px; text-transform: uppercase; }
+        #mute-btn { position: absolute; bottom: 15px; left: 15px; background: none; border: none; font-size: 24px; cursor: pointer; }
+    </style>
+</head>
+<body>
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="scores">Score: <span id="score">0</span> | Best: <span id="best">0</span></div>
+        <button class="btn" id="help-btn">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>ROTOR STRIKE</h1>
+            <p class="about-text">Infiltrate the core by firing your probe through the rotating energy shields. Timing is everything.</p>
+            <button class="btn" id="start-btn">INITIALIZE PROBE</button>
+            <div class="controls-hint">Tap, Space, or Click to fire</div>
+        </div>
+
+        <div id="over-screen" class="overlay hidden">
+            <h1 id="over-title">CRITICAL FAILURE</h1>
+            <p id="over-score-text" style="font-size: 24px;">SCORE: 0</p>
+            <button class="btn" id="restart-btn">RETRY DEPLOYMENT</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h1>INTEL</h1>
+            <p class="about-text">The rotating barriers have gaps. Fire your probe into the center without hitting the colored bars. Each success increases difficulty!</p>
+            <button class="btn" id="close-help">RETURN</button>
+        </div>
+    </div>
+
+    <button id="mute-btn">🔊</button>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'rotor-strike-pro';
+        
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        document.getElementById('best').innerText = best;
+
+        let gameState = 'START';
+        let rings = [];
+        let probe = null;
+        let particles = [];
+        let muted = false;
+        let shake = 0;
+
+        const AUDIO = {
+            ctx: null,
+            init() { if(!this.ctx) this.ctx = new (window.AudioContext || window.webkitAudioContext)(); },
+            play(freq, type, dur, vol) {
+                if(muted || !this.ctx) return;
+                const osc = this.ctx.createOscillator();
+                const gain = this.ctx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.ctx.currentTime);
+                gain.gain.setValueAtTime(vol, this.ctx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.01, this.ctx.currentTime + dur);
+                osc.connect(gain);
+                gain.connect(this.ctx.destination);
+                osc.start(); osc.stop(this.ctx.currentTime + dur);
+            }
+        };
+
+        function resize() {
+            const size = Math.min(window.innerWidth, window.innerHeight - 100);
+            canvas.width = size;
+            canvas.height = size;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        class Ring {
+            constructor(index) {
+                this.radius = (canvas.width * 0.15) + (index * 45);
+                this.angle = Math.random() * Math.PI * 2;
+                this.speed = (0.02 + (Math.random() * 0.02)) * (Math.random() > 0.5 ? 1 : -1);
+                this.gapSize = Math.PI * 0.5 - (score * 0.01);
+                if (this.gapSize < 0.4) this.gapSize = 0.4;
+            }
+            update() {
+                this.angle += this.speed;
+            }
+            draw() {
+                ctx.lineWidth = 12;
+                ctx.strokeStyle = '#334155';
+                ctx.beginPath();
+                ctx.arc(canvas.width/2, canvas.height/2, this.radius, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.strokeStyle = score > 10 ? '#ef4444' : '#F59E0B';
+                ctx.beginPath();
+                ctx.arc(canvas.width/2, canvas.height/2, this.radius, this.angle, this.angle + (Math.PI * 2 - this.gapSize));
+                ctx.stroke();
+            }
+        }
+
+        class Probe {
+            constructor() {
+                this.x = canvas.width / 2;
+                this.y = canvas.height - 40;
+                this.speed = 12 + (score * 0.2);
+                this.radius = 6;
+                this.active = true;
+            }
+            update() {
+                this.y -= this.speed;
+                
+                // Check center win
+                const distToCenter = Math.abs(this.y - canvas.height/2);
+                if (distToCenter < 10) {
+                    levelUp();
+                    return;
+                }
+
+                // Check collisions
+                rings.forEach(ring => {
+                    const d = Math.abs(canvas.height/2 - this.y);
+                    if (Math.abs(d - ring.radius) < 8) {
+                        // Check if in gap
+                        let normAngle = Math.atan2(this.y - canvas.height/2, this.x - canvas.width/2);
+                        let start = ring.angle % (Math.PI * 2);
+                        let end = (ring.angle + (Math.PI * 2 - ring.gapSize)) % (Math.PI * 2);
+                        
+                        // Simple check: is the probe hitting the shield arc?
+                        // Actually easier: calculate if the current vertical position hits a non-gap segment
+                        // Since we fire vertically, we only care about the top/bottom arcs
+                        let hitAngle = -Math.PI / 2;
+                        let relativeAngle = (hitAngle - ring.angle) % (Math.PI * 2);
+                        if (relativeAngle < 0) relativeAngle += Math.PI * 2;
+
+                        if (relativeAngle < (Math.PI * 2 - ring.gapSize)) {
+                            gameOver();
+                        }
+                    }
+                });
+
+                if (this.y < 0) gameOver();
+            }
+            draw() {
+                ctx.fillStyle = '#fff';
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#fff';
+                ctx.beginPath();
+                ctx.arc(this.x, this.y, this.radius, 0, Math.PI*2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        function spawnRings() {
+            rings = [];
+            let count = 1 + Math.floor(score / 5);
+            if (count > 4) count = 4;
+            for (let i = 0; i < count; i++) rings.push(new Ring(i));
+        }
+
+        function levelUp() {
+            AUDIO.play(440 + (score * 20), 'square', 0.1, 0.1);
+            score++;
+            document.getElementById('score').innerText = score;
+            spawnRings();
+            probe = null;
+        }
+
+        function gameOver() {
+            shake = 15;
+            AUDIO.play(100, 'sawtooth', 0.3, 0.2);
+            gameState = 'OVER';
+            if (score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, best);
+                document.getElementById('best').innerText = best;
+            }
+            document.getElementById('over-score-text').innerText = `SCORE: ${score}`;
+            document.getElementById('over-screen').classList.remove('hidden');
+        }
+
+        function fire() {
+            if (gameState === 'PLAY' && !probe) {
+                AUDIO.play(880, 'sine', 0.05, 0.1);
+                probe = new Probe();
+            }
+        }
+
+        function update() {
+            if (shake > 0) shake *= 0.9;
+            
+            if (gameState === 'PLAY') {
+                rings.forEach(r => r.update());
+                if (probe) probe.update();
+            }
+            
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        function draw() {
+            ctx.save();
+            if (shake > 1) ctx.translate(Math.random()*shake - shake/2, Math.random()*shake - shake/2);
+            
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Draw target core
+            ctx.fillStyle = '#F59E0B';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#F59E0B';
+            ctx.beginPath();
+            ctx.arc(canvas.width/2, canvas.height/2, 20, 0, Math.PI*2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            rings.forEach(r => r.draw());
+            if (probe) probe.draw();
+
+            // Launcher visual
+            ctx.fillStyle = '#334155';
+            ctx.fillRect(canvas.width/2 - 15, canvas.height - 20, 30, 20);
+            
+            ctx.restore();
+        }
+
+        // Controls
+        const handleInput = (e) => {
+            if (e.code === 'Space') fire();
+        };
+        window.addEventListener('keydown', handleInput);
+        canvas.addEventListener('mousedown', (e) => { e.preventDefault(); fire(); });
+        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); fire(); });
+
+        document.getElementById('start-btn').onclick = () => {
+            AUDIO.init();
+            score = 0;
+            document.getElementById('score').innerText = score;
+            gameState = 'PLAY';
+            document.getElementById('start-screen').classList.add('hidden');
+            spawnRings();
+        };
+
+        document.getElementById('restart-btn').onclick = () => {
+            score = 0;
+            document.getElementById('score').innerText = score;
+            gameState = 'PLAY';
+            document.getElementById('over-screen').classList.add('hidden');
+            spawnRings();
+            probe = null;
+        };
+
+        document.getElementById('help-btn').onclick = () => {
+            document.getElementById('help-overlay').classList.remove('hidden');
+        };
+        document.getElementById('close-help').onclick = () => {
+            document.getElementById('help-overlay').classList.add('hidden');
+        };
+
+        document.getElementById('mute-btn').onclick = () => {
+            muted = !muted;
+            document.getElementById('mute-btn').innerText = muted ? '🔇' : '🔊';
+        };
+
+        requestAnimationFrame(update);
+    </script>
+</body>
+</html>

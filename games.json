@@ -2486,5 +2486,13 @@
     "category": "Physics",
     "accent": "#EF4444",
     "addedAt": "2026-12-10T00:02:03Z"
+  },
+  {
+    "slug": "rotor-strike-pro",
+    "title": "Rotor Strike Pro",
+    "description": "Tap to fire your energy probe and hit the moving gaps to reach the core. Don't touch the spinning shields!",
+    "category": "Reflex",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-11T07:30:13Z"
   }
 ]
