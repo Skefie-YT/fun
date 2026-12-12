@@ -2502,5 +2502,13 @@
     "category": "Arcade",
     "accent": "#10B981",
     "addedAt": "2026-12-12T01:09:54Z"
+  },
+  {
+    "slug": "sunstone-sling",
+    "title": "Sunstone Sling",
+    "description": "Pull back to slingshot your sunstone orb, bank off bumpers, and shatter all amber crystals before your shots run out.",
+    "category": "Physics",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-12T16:31:11Z"
   }
 ]
