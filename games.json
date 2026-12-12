@@ -2494,5 +2494,13 @@
     "category": "Reflex",
     "accent": "#F59E0B",
     "addedAt": "2026-12-11T07:30:13Z"
+  },
+  {
+    "slug": "beat-beacon",
+    "title": "Beat Beacon",
+    "description": "Tap quadrants or press arrow keys as incoming rhythm pulses hit the strike ring to build combos and charge the beacon!",
+    "category": "Arcade",
+    "accent": "#10B981",
+    "addedAt": "2026-12-12T01:09:54Z"
   }
 ]
