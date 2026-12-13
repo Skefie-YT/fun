@@ -2510,5 +2510,13 @@
     "category": "Physics",
     "accent": "#F59E0B",
     "addedAt": "2026-12-12T16:31:11Z"
+  },
+  {
+    "slug": "logic-gate-loops",
+    "title": "Logic Gate Loops",
+    "description": "Rotate logic tiles to create closed loops and power all nodes before the energy timer depletes.",
+    "category": "Puzzle",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-13T06:47:06Z"
   }
 ]
