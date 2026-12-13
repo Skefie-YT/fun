@@ -2518,5 +2518,13 @@
     "category": "Puzzle",
     "accent": "#E85D04",
     "addedAt": "2026-12-13T06:47:06Z"
+  },
+  {
+    "slug": "ember-ricochet",
+    "title": "Ember Ricochet",
+    "description": "Pull back to slingshot your ember orb, bank off walls and bumpers, and shatter every frost node before your shots run out!",
+    "category": "Physics",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-13T22:35:48Z"
   }
 ]
