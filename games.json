@@ -2526,5 +2526,13 @@
     "category": "Physics",
     "accent": "#E85D04",
     "addedAt": "2026-12-13T22:35:48Z"
+  },
+  {
+    "slug": "orbit-snap-rhythm",
+    "title": "Orbit Snap Rhythm",
+    "description": "Tap or press Space when the orbiting needle aligns with the colored sectors to clear pulses and build your combo!",
+    "category": "Reflex",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-15T08:18:41Z"
   }
 ]

@@ -1,0 +1,423 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Orbit Snap Rhythm</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #8B5CF6;
+            --bg: #0f172a;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg);
+            color: white;
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            background: rgba(15, 23, 42, 0.8);
+        }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            font-size: 0.9rem;
+            opacity: 0.8;
+            padding: 5px 10px;
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 6px;
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+        .how-to-btn {
+            background: none;
+            border: 1px solid rgba(255,255,255,0.2);
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        #game-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            touch-action: none;
+        }
+        canvas {
+            max-width: 100%;
+            max-height: 100%;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            text-align: center;
+            padding: 20px;
+        }
+        .hidden {
+            display: none !important;
+        }
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 0.5rem;
+            color: var(--accent);
+            text-shadow: 0 0 20px rgba(139, 92, 246, 0.5);
+        }
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            font-weight: 700;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.1s;
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+        .controls-hint {
+            position: absolute;
+            bottom: 30px;
+            opacity: 0.5;
+            font-size: 0.8rem;
+            letter-spacing: 1px;
+        }
+        #combo-display {
+            position: absolute;
+            top: 20%;
+            font-size: 3rem;
+            font-weight: 900;
+            opacity: 0;
+            pointer-events: none;
+            color: var(--accent);
+            transform: scale(0.5);
+            transition: all 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+        #combo-display.active {
+            opacity: 0.8;
+            transform: scale(1.1);
+        }
+    </style>
+</head>
+<body>
+    <header>
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>Score: <span id="score-val">0</span></div>
+            <div>Best: <span id="best-val">0</span></div>
+        </div>
+        <button class="how-to-btn" onclick="toggleHowTo()">?</button>
+    </header>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        <div id="combo-display">10X</div>
+
+        <div id="start-overlay" class="overlay">
+            <h1>ORBIT SNAP</h1>
+            <p>Wait for the spinning needle to enter a colored sector.<br>Tap or Space to "Snap" and score points!</p>
+            <button class="btn" onclick="startGame()">START MISSION</button>
+            <div class="controls-hint">TAP SCREEN OR PRESS SPACEBAR</div>
+        </div>
+
+        <div id="game-over-overlay" class="overlay hidden">
+            <h1 id="over-title">MISSED!</h1>
+            <p id="over-msg">The rhythm was lost.</p>
+            <div style="font-size: 1.5rem; margin: 15px 0;">Final Score: <span id="final-score">0</span></div>
+            <button class="btn" onclick="startGame()">TRY AGAIN</button>
+        </div>
+
+        <div id="how-to-overlay" class="overlay hidden" onclick="toggleHowTo()">
+            <h1>HOW TO PLAY</h1>
+            <ul style="text-align: left; line-height: 1.6; max-width: 300px;">
+                <li>Watch the spinning pulse needle.</li>
+                <li>Snap when it overlaps a colored target zone.</li>
+                <li>Consecutive snaps increase your Combo!</li>
+                <li>Missing a snap or hitting the void ends the game.</li>
+            </ul>
+            <p style="margin-top: 20px; font-weight: bold;">Click anywhere to close</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'orbit-snap-rhythm';
+        
+        let score = 0;
+        let combo = 0;
+        let gameActive = false;
+        let needleAngle = 0;
+        let needleSpeed = 0.05;
+        let sectors = [];
+        let particles = [];
+        let rippleRadius = 0;
+        let lastTime = 0;
+        let difficultyScale = 1;
+
+        const COLORS = {
+            accent: '#8B5CF6',
+            void: '#1e293b',
+            targets: ['#A78BFA', '#7C3AED', '#C4B5FD']
+        };
+
+        function resize() {
+            const size = Math.min(window.innerWidth, window.innerHeight - 100);
+            canvas.width = size * window.devicePixelRatio;
+            canvas.height = size * window.devicePixelRatio;
+            canvas.style.width = size + 'px';
+            canvas.style.height = size + 'px';
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        function saveHighScore() {
+            const best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+            if (score > best) {
+                localStorage.setItem('fun_arcade_highscore_' + slug, score);
+                document.getElementById('best-val').textContent = score;
+            }
+        }
+
+        function loadHighScore() {
+            document.getElementById('best-val').textContent = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        }
+        loadHighScore();
+
+        function toggleHowTo() {
+            document.getElementById('how-to-overlay').classList.toggle('hidden');
+        }
+
+        function createSector() {
+            const start = Math.random() * Math.PI * 2;
+            const width = Math.max(0.3, 0.8 - (difficultyScale * 0.05));
+            return {
+                start: start,
+                end: start + width,
+                color: COLORS.targets[Math.floor(Math.random() * COLORS.targets.length)]
+            };
+        }
+
+        function startGame() {
+            score = 0;
+            combo = 0;
+            difficultyScale = 1;
+            needleSpeed = 0.04;
+            needleAngle = 0;
+            gameActive = true;
+            sectors = [createSector(), createSector()];
+            particles = [];
+            
+            document.getElementById('score-val').textContent = '0';
+            document.getElementById('start-overlay').classList.add('hidden');
+            document.getElementById('game-over-overlay').classList.add('hidden');
+            document.getElementById('combo-display').classList.remove('active');
+            
+            requestAnimationFrame(update);
+        }
+
+        function gameOver() {
+            gameActive = false;
+            saveHighScore();
+            document.getElementById('final-score').textContent = score;
+            document.getElementById('over-title').textContent = combo > 5 ? "RHYTHM BROKEN!" : "MISSED!";
+            document.getElementById('game-over-overlay').classList.remove('hidden');
+        }
+
+        function handleAction() {
+            if (!gameActive) return;
+
+            let normalizedNeedle = needleAngle % (Math.PI * 2);
+            let hitIndex = -1;
+
+            for (let i = 0; i < sectors.length; i++) {
+                let s = sectors[i];
+                let sStart = s.start % (Math.PI * 2);
+                let sEnd = s.end % (Math.PI * 2);
+
+                let hit = false;
+                if (sStart < sEnd) {
+                    if (normalizedNeedle >= sStart && normalizedNeedle <= sEnd) hit = true;
+                } else {
+                    if (normalizedNeedle >= sStart || normalizedNeedle <= sEnd) hit = true;
+                }
+
+                if (hit) {
+                    hitIndex = i;
+                    break;
+                }
+            }
+
+            if (hitIndex !== -1) {
+                // Success
+                score += 10 + (combo * 2);
+                combo++;
+                difficultyScale += 0.05;
+                needleSpeed = (0.04 + (difficultyScale * 0.01)) * (needleSpeed > 0 ? 1 : -1);
+                if (Math.random() > 0.5) needleSpeed *= -1; // Reverse direction sometimes
+                
+                // Visuals
+                createExplosion();
+                rippleRadius = 50;
+                sectors.splice(hitIndex, 1);
+                sectors.push(createSector());
+                
+                document.getElementById('score-val').textContent = score;
+                showCombo();
+            } else {
+                gameOver();
+            }
+        }
+
+        function showCombo() {
+            const comboEl = document.getElementById('combo-display');
+            if (combo > 1) {
+                comboEl.textContent = combo + 'X';
+                comboEl.classList.add('active');
+                setTimeout(() => comboEl.classList.remove('active'), 300);
+            }
+        }
+
+        function createExplosion() {
+            for (let i = 0; i < 12; i++) {
+                particles.push({
+                    x: canvas.width / 2 / window.devicePixelRatio,
+                    y: canvas.height / 2 / window.devicePixelRatio,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1.0,
+                    color: COLORS.accent
+                });
+            }
+        }
+
+        function update(time) {
+            if (!gameActive) return;
+            
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const cx = canvas.width / 2 / window.devicePixelRatio;
+            const cy = canvas.height / 2 / window.devicePixelRatio;
+            const radius = cx * 0.8;
+
+            // Needle physics
+            needleAngle += needleSpeed;
+            if (needleAngle < 0) needleAngle += Math.PI * 2;
+
+            // Draw Static Ring
+            ctx.beginPath();
+            ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+            ctx.strokeStyle = COLORS.void;
+            ctx.lineWidth = 15;
+            ctx.stroke();
+
+            // Draw Sectors
+            sectors.forEach(s => {
+                ctx.beginPath();
+                ctx.arc(cx, cy, radius, s.start, s.end);
+                ctx.strokeStyle = s.color;
+                ctx.lineWidth = 20;
+                ctx.lineCap = 'round';
+                ctx.stroke();
+                // Glow
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = s.color;
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            });
+
+            // Ripple effect
+            if (rippleRadius > 0) {
+                rippleRadius += 4;
+                ctx.beginPath();
+                ctx.arc(cx, cy, radius + rippleRadius, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(139, 92, 246, ${Math.max(0, 1 - rippleRadius/100)})`;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                if (rippleRadius > 100) rippleRadius = 0;
+            }
+
+            // Draw Needle
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(needleAngle);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(radius + 20, 0);
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 4;
+            ctx.lineCap = 'round';
+            ctx.stroke();
+            // Tip point
+            ctx.beginPath();
+            ctx.arc(radius, 0, 8, 0, Math.PI * 2);
+            ctx.fillStyle = '#fff';
+            ctx.fill();
+            ctx.restore();
+
+            // Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            }
+            ctx.globalAlpha = 1.0;
+
+            requestAnimationFrame(update);
+        }
+
+        // Controls
+        window.addEventListener('keydown', (e) => {
+            if (e.code === 'Space') {
+                e.preventDefault();
+                handleAction();
+            }
+        });
+        canvas.addEventListener('pointerdown', (e) => {
+            e.preventDefault();
+            handleAction();
+        });
+
+    </script>
+</body>
+</html>
