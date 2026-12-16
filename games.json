@@ -2534,5 +2534,13 @@
     "category": "Reflex",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-15T08:18:41Z"
+  },
+  {
+    "slug": "tempo-prism",
+    "title": "Tempo Prism",
+    "description": "Tap or press keys as tempo sparks strike the 3 colored prisms in sync with the beat to trigger Prism Overdrive!",
+    "category": "Reflex",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-16T04:08:14Z"
   }
 ]
