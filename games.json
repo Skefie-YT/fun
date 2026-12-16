@@ -2550,5 +2550,13 @@
     "category": "Physics",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-16T15:49:06Z"
+  },
+  {
+    "slug": "ion-bastion-wave",
+    "title": "Ion Bastion Wave",
+    "description": "Rotate your core's shields and fire plasma pulses to stop the encroaching void swarm in this rapid-fire defense challenge.",
+    "category": "Action",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-16T22:55:38Z"
   }
 ]
