@@ -2542,5 +2542,13 @@
     "category": "Reflex",
     "accent": "#EC4899",
     "addedAt": "2026-12-16T04:08:14Z"
+  },
+  {
+    "slug": "warp-rebound",
+    "title": "Warp Rebound",
+    "description": "Drag to slingshot your warp disc through portal bumpers and shatter every core using tactical physics ricochets!",
+    "category": "Physics",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-16T15:49:06Z"
   }
 ]
