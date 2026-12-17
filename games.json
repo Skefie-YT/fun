@@ -2566,5 +2566,13 @@
     "category": "Puzzle",
     "accent": "#10B981",
     "addedAt": "2026-12-17T03:00:27Z"
+  },
+  {
+    "slug": "fulcrum-fling-physics",
+    "title": "Fulcrum Fling",
+    "description": "Fling glowing weights onto a shifting teeter-totter to keep it balanced while stacking blocks for a high score!",
+    "category": "Physics",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-17T09:38:37Z"
   }
 ]

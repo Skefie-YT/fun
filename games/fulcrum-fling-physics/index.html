@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Fulcrum Fling</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EC4899;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            touch-action: none;
+        }
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+            height: 100dvh;
+        }
+        #ui-top {
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            background: rgba(15, 23, 42, 0.8);
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            background: rgba(255, 255, 255, 0.1);
+            padding: 6px 14px;
+            border-radius: 8px;
+            font-weight: bold;
+            transition: background 0.3s;
+        }
+        .back-btn:hover { background: rgba(255, 255, 255, 0.2); }
+        .score-box {
+            text-align: center;
+        }
+        .score-val { font-size: 1.5rem; font-weight: bold; color: var(--accent); }
+        .label { font-size: 0.7rem; text-transform: uppercase; opacity: 0.7; letter-spacing: 1px; }
+        #help-btn {
+            background: var(--accent);
+            border: none;
+            color: white;
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            font-weight: bold;
+            cursor: pointer;
+        }
+
+        #game-container {
+            flex: 1;
+            position: relative;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+        }
+
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            text-align: center;
+            z-index: 20;
+        }
+
+        .hidden { display: none !important; }
+
+        h1 { margin-bottom: 10px; color: var(--accent); font-size: 2.5rem; }
+        .btn-main {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 14px 32px;
+            border-radius: 50px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 4px 20px rgba(236, 72, 153, 0.4);
+        }
+        .btn-main:hover { transform: scale(1.05); }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            opacity: 0.6;
+            font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui-top">
+    <a href="../../" class="back-btn">Back</a>
+    <div class="score-box">
+        <div class="label">Score</div>
+        <div id="score-display" class="score-val">0</div>
+    </div>
+    <div class="score-box">
+        <div class="label">Best</div>
+        <div id="best-display" class="score-val">0</div>
+    </div>
+    <button id="help-btn">?</button>
+</div>
+
+<div id="game-container">
+    <canvas id="canvas"></canvas>
+
+    <!-- Overlays -->
+    <div id="start-overlay" class="overlay">
+        <h1>Fulcrum Fling</h1>
+        <p>Drag and release to fling blocks. Keep the beam balanced!<br>Tip the beam too far and it's game over.</p>
+        <button class="btn-main" id="start-btn">Play Now</button>
+        <div class="controls-hint">Mouse Drag or Touch to Aim & Launch</div>
+    </div>
+
+    <div id="help-overlay" class="overlay hidden">
+        <h1>How to Play</h1>
+        <p>• Aim and launch neon blocks onto the pivot beam.<br>• Left side adds negative torque, right side adds positive.<br>• Keep the rotation between -45° and 45°.<br>• Perfect center hits grant bonus points!</p>
+        <button class="btn-main" id="close-help">Got it!</button>
+    </div>
+
+    <div id="gameover-overlay" class="overlay hidden">
+        <h1 id="final-title">Toppled!</h1>
+        <p id="final-score-text">Your score: 0</p>
+        <button class="btn-main" id="retry-btn">Try Again</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const scoreDisplay = document.getElementById('score-display');
+const bestDisplay = document.getElementById('best-display');
+
+// Game State
+let score = 0;
+let best = localStorage.getItem('fun_arcade_highscore_fulcrum-fling-physics') || 0;
+bestDisplay.innerText = best;
+
+let active = false;
+let gameOver = false;
+let width, height;
+let blocks = [];
+let particles = [];
+
+// Physics Constants
+const GRAVITY = 0.25;
+const FRICTION = 0.98;
+const ROT_SPEED = 0.005;
+const DAMPING = 0.95;
+
+// The Beam State
+let beam = {
+    angle: 0,
+    velocity: 0,
+    width: 0,
+    y: 0
+};
+
+// Input State
+let input = {
+    isDragging: false,
+    startX: 0,
+    startY: 0,
+    currX: 0,
+    currY: 0
+};
+
+function init() {
+    resize();
+    window.addEventListener('resize', resize);
+    
+    // Controls
+    canvas.addEventListener('mousedown', startDrag);
+    canvas.addEventListener('mousemove', moveDrag);
+    window.addEventListener('mouseup', endDrag);
+    
+    canvas.addEventListener('touchstart', (e) => { e.preventDefault(); startDrag(e.touches[0]); }, {passive: false});
+    canvas.addEventListener('touchmove', (e) => { e.preventDefault(); moveDrag(e.touches[0]); }, {passive: false});
+    window.addEventListener('touchend', endDrag);
+
+    document.getElementById('start-btn').onclick = startGame;
+    document.getElementById('retry-btn').onclick = startGame;
+    document.getElementById('help-btn').onclick = () => document.getElementById('help-overlay').classList.toggle('hidden');
+    document.getElementById('close-help').onclick = () => document.getElementById('help-overlay').classList.add('hidden');
+
+    requestAnimationFrame(update);
+}
+
+function resize() {
+    width = canvas.width = canvas.offsetWidth;
+    height = canvas.height = canvas.offsetHeight;
+    beam.width = Math.min(width * 0.8, 400);
+    beam.y = height - 100;
+}
+
+function startGame() {
+    score = 0;
+    scoreDisplay.innerText = '0';
+    blocks = [];
+    particles = [];
+    beam.angle = 0;
+    beam.velocity = 0;
+    gameOver = false;
+    active = true;
+    document.getElementById('start-overlay').classList.add('hidden');
+    document.getElementById('gameover-overlay').classList.add('hidden');
+}
+
+function startDrag(e) {
+    if (!active) return;
+    input.isDragging = true;
+    input.startX = e.clientX;
+    input.startY = e.clientY;
+    input.currX = e.clientX;
+    input.currY = e.clientY;
+}
+
+function moveDrag(e) {
+    if (input.isDragging) {
+        input.currX = e.clientX;
+        input.currY = e.clientY;
+    }
+}
+
+function endDrag() {
+    if (!input.isDragging) return;
+    input.isDragging = false;
+
+    const dx = input.startX - input.currX;
+    const dy = input.startY - input.currY;
+    const mag = Math.sqrt(dx*dx + dy*dy);
+    const power = Math.min(mag * 0.15, 20);
+    
+    if (power > 2) {
+        const angle = Math.atan2(dy, dx);
+        blocks.push({
+            x: input.startX - canvas.getBoundingClientRect().left,
+            y: input.startY - canvas.getBoundingClientRect().top,
+            vx: Math.cos(angle) * power,
+            vy: Math.sin(angle) * power,
+            w: 24,
+            h: 24,
+            landed: false,
+            color: `hsl(${Math.random() * 360}, 80%, 65%)`
+        });
+        playTone(200 + Math.random() * 100, 0.1);
+    }
+}
+
+function update() {
+    ctx.clearRect(0, 0, width, height);
+
+    if (active) {
+        // Update Beam Physics
+        let torque = 0;
+        blocks.forEach(b => {
+            if (b.landed) {
+                // Torque = Force * Distance from pivot
+                // Simplified distance based on rotation
+                torque += (b.relX / (beam.width / 2)) * 0.005;
+            }
+        });
+
+        beam.velocity += torque;
+        beam.velocity *= DAMPING;
+        beam.angle += beam.velocity;
+
+        // Check Fail Condition
+        if (Math.abs(beam.angle) > 0.8) {
+            triggerGameOver();
+        }
+
+        // Update Blocks
+        for (let i = blocks.length - 1; i >= 0; i--) {
+            let b = blocks[i];
+            if (!b.landed) {
+                b.vy += GRAVITY;
+                b.x += b.vx;
+                b.y += b.vy;
+
+                // Collision detection with beam
+                // Project block onto beam space
+                let relX = b.x - width / 2;
+                let relY = b.y - beam.y;
+                let rotX = relX * Math.cos(-beam.angle) - relY * Math.sin(-beam.angle);
+                let rotY = relX * Math.sin(-beam.angle) + relY * Math.cos(-beam.angle);
+
+                if (Math.abs(rotX) < beam.width / 2 && Math.abs(rotY) < 15 && b.vy > 0) {
+                    b.landed = true;
+                    b.relX = rotX;
+                    score++;
+                    scoreDisplay.innerText = score;
+                    spawnParticles(b.x, b.y, b.color);
+                    playTone(400 + score * 10, 0.1);
+                }
+
+                if (b.y > height + 100) blocks.splice(i, 1);
+            } else {
+                // Follow beam rotation
+                b.x = width/2 + b.relX * Math.cos(beam.angle);
+                b.y = beam.y + b.relX * Math.sin(beam.angle);
+            }
+        }
+    }
+
+    draw();
+    
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        let p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.02;
+        if (p.life <= 0) particles.splice(i, 1);
+        else {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, 4, 4);
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    requestAnimationFrame(update);
+}
+
+function draw() {
+    // Draw Pivot Base
+    ctx.fillStyle = '#334155';
+    ctx.beginPath();
+    ctx.moveTo(width / 2 - 20, height);
+    ctx.lineTo(width / 2 + 20, height);
+    ctx.lineTo(width / 2, beam.y);
+    ctx.fill();
+
+    // Draw Beam
+    ctx.save();
+    ctx.translate(width / 2, beam.y);
+    ctx.rotate(beam.angle);
+    ctx.fillStyle = '#EC4899';
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = '#EC4899';
+    ctx.fillRect(-beam.width / 2, -5, beam.width, 10);
+    
+    // Warning indicators
+    if (Math.abs(beam.angle) > 0.4) {
+        ctx.fillStyle = 'rgba(255, 0, 0, 0.3)';
+        if (beam.angle > 0) ctx.fillRect(0, -5, beam.width/2, 10);
+        else ctx.fillRect(-beam.width/2, -5, beam.width/2, 10);
+    }
+    ctx.restore();
+
+    // Draw Blocks
+    blocks.forEach(b => {
+        ctx.save();
+        ctx.translate(b.x, b.y);
+        if (b.landed) ctx.rotate(beam.angle);
+        ctx.fillStyle = b.color;
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = b.color;
+        ctx.fillRect(-b.w / 2, -b.h / 2, b.w, b.h);
+        ctx.strokeStyle = 'white';
+        ctx.strokeRect(-b.w / 2, -b.h / 2, b.w, b.h);
+        ctx.restore();
+    });
+
+    // Draw Slingshot line
+    if (input.isDragging) {
+        const rect = canvas.getBoundingClientRect();
+        ctx.beginPath();
+        ctx.setLineDash([5, 5]);
+        ctx.moveTo(input.startX - rect.left, input.startY - rect.top);
+        ctx.lineTo(input.currX - rect.left, input.currY - rect.top);
+        ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+}
+
+function triggerGameOver() {
+    active = false;
+    if (score > best) {
+        best = score;
+        localStorage.setItem('fun_arcade_highscore_fulcrum-fling-physics', best);
+        bestDisplay.innerText = best;
+    }
+    document.getElementById('final-score-text').innerText = `Your Score: ${score}`;
+    document.getElementById('gameover-overlay').classList.remove('hidden');
+    playTone(100, 0.5);
+}
+
+function spawnParticles(x, y, color) {
+    for (let i = 0; i < 8; i++) {
+        particles.push({
+            x: x, y: y,
+            vx: (Math.random() - 0.5) * 5,
+            vy: (Math.random() - 0.5) * 5,
+            life: 1.0,
+            color: color
+        });
+    }
+}
+
+// Simple Web Audio Sound System
+const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+function playTone(freq, dur) {
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'square';
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(0.05, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + dur);
+}
+
+init();
+</script>
+</body>
+</html>
