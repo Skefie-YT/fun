@@ -2574,5 +2574,13 @@
     "category": "Physics",
     "accent": "#EC4899",
     "addedAt": "2026-12-17T09:38:37Z"
+  },
+  {
+    "slug": "rhythm-needle-snap",
+    "title": "Rhythm Needle Snap",
+    "description": "Tap or press Space exactly when the sweeping needle hits the glowing target to build your combo and survive the acceleration!",
+    "category": "Reflex",
+    "accent": "#10B981",
+    "addedAt": "2026-12-17T16:18:07Z"
   }
 ]
