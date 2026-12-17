@@ -1,0 +1,544 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>Emerald Matrix</title>
+<style>
+  :root {
+    --bg: #070b0f;
+    --panel: #0d151c;
+    --border: #1a2a36;
+    --accent: #10B981;
+    --accent-glow: rgba(16, 185, 129, 0.35);
+    --danger: #ef4444;
+    --text: #e2e8f0;
+    --muted: #64748b;
+  }
+  * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100dvh;
+    background: var(--bg); color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    overflow: hidden; display: flex; flex-direction: column;
+  }
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; background: var(--panel);
+    border-bottom: 1px solid var(--border); gap: 8px; z-index: 10;
+  }
+  .back-btn {
+    text-decoration: none; color: var(--text); background: #13202b;
+    border: 1px solid var(--border); padding: 6px 12px; border-radius: 8px;
+    font-size: 13px; font-weight: 600; transition: 0.15s;
+  }
+  .back-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .hud {
+    display: flex; align-items: center; gap: 14px; font-size: 13px; font-weight: 700;
+  }
+  .hud-item span { color: var(--muted); font-weight: 500; margin-right: 4px; }
+  .hud-val { color: var(--accent); }
+  .top-actions { display: flex; align-items: center; gap: 8px; }
+  .icon-btn {
+    background: #13202b; border: 1px solid var(--border); color: var(--text);
+    width: 32px; height: 32px; border-radius: 8px; font-weight: 700;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    font-size: 14px; transition: 0.15s;
+  }
+  .icon-btn:hover { border-color: var(--accent); color: var(--accent); }
+
+  .stage {
+    flex: 1; position: relative; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 10px; overflow: hidden;
+  }
+  .status-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    width: 100%; max-width: 440px; margin-bottom: 10px; gap: 10px;
+  }
+  .shields { display: flex; gap: 6px; align-items: center; font-size: 13px; font-weight: 600; }
+  .shield-dot {
+    width: 12px; height: 12px; border-radius: 50%; background: var(--accent);
+    box-shadow: 0 0 8px var(--accent-glow); transition: 0.2s;
+  }
+  .shield-dot.lost { background: #1e293b; box-shadow: none; }
+  .level-badge {
+    font-size: 12px; font-weight: 700; letter-spacing: 0.08em;
+    color: var(--accent); background: rgba(16,185,129,0.12);
+    padding: 4px 10px; border-radius: 999px; border: 1px solid rgba(16,185,129,0.3);
+  }
+  .mode-toggle {
+    display: flex; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 8px; overflow: hidden;
+  }
+  .mode-btn {
+    border: none; background: transparent; color: var(--muted);
+    padding: 5px 10px; font-size: 12px; font-weight: 700; cursor: pointer;
+  }
+  .mode-btn.active { background: var(--accent); color: #04130d; }
+
+  .board-wrap {
+    position: relative; background: var(--panel); padding: 12px;
+    border-radius: 14px; border: 1px solid var(--border);
+    box-shadow: 0 12px 32px rgba(0,0,0,0.45);
+    transition: transform 0.1s;
+  }
+  .board-wrap.shake { animation: shake 0.28s ease; }
+  @keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-6px); }
+    50% { transform: translateX(6px); }
+    75% { transform: translateX(-4px); }
+  }
+
+  .grid-container {
+    display: grid; gap: 4px; align-items: center; justify-items: center;
+  }
+  .clue-col {
+    display: flex; flex-direction: column; justify-content: flex-end;
+    align-items: center; gap: 2px; font-size: 12px; font-weight: 700;
+    color: var(--text); padding-bottom: 4px; min-height: 48px;
+    transition: color 0.2s, opacity 0.2s;
+  }
+  .clue-row {
+    display: flex; justify-content: flex-end; align-items: center;
+    gap: 5px; font-size: 12px; font-weight: 700; color: var(--text);
+    padding-right: 6px; min-width: 48px; transition: color 0.2s, opacity 0.2s;
+  }
+  .clue-done { color: var(--accent); opacity: 0.45; }
+
+  .cell {
+    width: 42px; height: 42px; background: #101b24;
+    border: 1px solid #1e3140; border-radius: 6px;
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    font-weight: 800; font-size: 18px; transition: transform 0.1s, background 0.15s, border-color 0.15s;
+    position: relative;
+  }
+  .cell:hover { border-color: var(--accent); }
+  .cell.cursor { outline: 2px solid #38bdf8; outline-offset: -2px; }
+  .cell.filled {
+    background: var(--accent); border-color: #34d399;
+    box-shadow: 0 0 12px var(--accent-glow);
+    animation: pop 0.18s ease;
+  }
+  .cell.marked { color: var(--muted); background: #0b1218; }
+  .cell.error { background: rgba(239, 68, 68, 0.25); border-color: var(--danger); color: var(--danger); }
+  @keyframes pop {
+    0% { transform: scale(0.75); }
+    70% { transform: scale(1.08); }
+    100% { transform: scale(1); }
+  }
+
+  .hint-bar {
+    margin-top: 12px; font-size: 12px; color: var(--muted);
+    text-align: center; max-width: 420px;
+  }
+
+  #fx-canvas {
+    position: absolute; inset: 0; pointer-events: none; z-index: 20;
+  }
+
+  .overlay {
+    position: absolute; inset: 0; background: rgba(7, 11, 15, 0.88);
+    backdrop-filter: blur(6px); display: flex; align-items: center;
+    justify-content: center; z-index: 30; padding: 20px;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 16px; padding: 24px; max-width: 380px; width: 100%;
+    text-align: center; box-shadow: 0 20px 50px rgba(0,0,0,0.6);
+  }
+  .card h1 { margin: 0 0 8px; font-size: 26px; color: var(--accent); }
+  .card h2 { margin: 0 0 10px; font-size: 22px; color: var(--text); }
+  .card p { margin: 0 0 16px; font-size: 14px; line-height: 1.5; color: #cbd5e1; }
+  .card ul { text-align: left; font-size: 13px; color: #cbd5e1; padding-left: 18px; margin: 0 0 18px; line-height: 1.6; }
+  .btn-primary {
+    background: var(--accent); color: #04130d; border: none;
+    padding: 12px 24px; border-radius: 10px; font-size: 15px;
+    font-weight: 800; cursor: pointer; width: 100%; transition: 0.15s;
+  }
+  .btn-primary:hover { filter: brightness(1.1); transform: translateY(-1px); }
+
+  @media (max-width: 480px) {
+    .cell { width: 34px; height: 34px; font-size: 15px; }
+    .clue-row { min-width: 38px; font-size: 11px; }
+    .clue-col { min-height: 40px; font-size: 11px; }
+  }
+</style>
+</head>
+<body>
+  <div class="topbar">
+    <a href="../../" class="back-btn">Back</a>
+    <div class="hud">
+      <div class="hud-item"><span>SCORE</span><b class="hud-val" id="score-el">0</b></div>
+      <div class="hud-item"><span>BEST</span><b class="hud-val" id="best-el">0</b></div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn" id="mute-btn" title="Toggle Sound">🔊</button>
+      <button class="icon-btn" id="help-btn" title="How to Play">?</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <canvas id="fx-canvas"></canvas>
+    <div class="status-bar">
+      <div class="shields">
+        <span>SHIELDS</span>
+        <div class="shield-dot" id="s1"></div>
+        <div class="shield-dot" id="s2"></div>
+        <div class="shield-dot" id="s3"></div>
+      </div>
+      <div class="level-badge" id="level-el">SECTOR 1</div>
+      <div class="mode-toggle">
+        <button class="mode-btn active" id="mode-fill">FILL</button>
+        <button class="mode-btn" id="mode-mark">MARK X</button>
+      </div>
+    </div>
+
+    <div class="board-wrap" id="board-wrap">
+      <div class="grid-container" id="grid"></div>
+    </div>
+
+    <div class="hint-bar">
+      Click/Tap to fill • Right-Click or Mark X to flag empty cells • Arrows + Space/X
+    </div>
+
+    <div class="overlay" id="start-overlay">
+      <div class="card">
+        <h1>Emerald Matrix</h1>
+        <p>Decode the row and column number clues to light up every emerald core without triggering hidden traps.</p>
+        <button class="btn-primary" id="start-btn">Initialize Matrix</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="help-overlay">
+      <div class="card">
+        <h2>How to Play</h2>
+        <ul>
+          <li><b>Numbers</b> show consecutive emerald cells in each row or column (e.g., <code>2 1</code> means a group of 2, at least one gap, then 1).</li>
+          <li><b>Left-Click / Tap</b> to fill a cell. A wrong cell costs 1 Shield.</li>
+          <li><b>Right-Click</b> (or switch to <b>MARK X</b>) to flag cells you know are empty.</li>
+          <li><b>Keyboard:</b> Arrow keys to move, <b>Space</b> to fill, <b>X</b> to flag.</li>
+        </ul>
+        <button class="btn-primary" id="close-help-btn">Got It</button>
+      </div>
+    </div>
+
+    <div class="overlay hidden" id="gameover-overlay">
+      <div class="card">
+        <h2 id="go-title">System Breach</h2>
+        <p id="go-msg">Your shields depleted. Final Score: <b id="final-score">0</b></p>
+        <button class="btn-primary" id="retry-btn">Play Again</button>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const SLUG = 'emerald-matrix';
+  const HS_KEY = 'fun_arcade_highscore_' + SLUG;
+
+  const scoreEl = document.getElementById('score-el');
+  const bestEl = document.getElementById('best-el');
+  const levelEl = document.getElementById('level-el');
+  const gridEl = document.getElementById('grid');
+  const boardWrap = document.getElementById('board-wrap');
+  const startOverlay = document.getElementById('start-overlay');
+  const helpOverlay = document.getElementById('help-overlay');
+  const goOverlay = document.getElementById('gameover-overlay');
+  const finalScoreEl = document.getElementById('final-score');
+  const modeFillBtn = document.getElementById('mode-fill');
+  const modeMarkBtn = document.getElementById('mode-mark');
+  const muteBtn = document.getElementById('mute-btn');
+  const fxCanvas = document.getElementById('fx-canvas');
+  const ctx = fxCanvas.getContext('2d');
+
+  let score = 0;
+  let best = parseInt(localStorage.getItem(HS_KEY) || '0', 10);
+  let level = 1;
+  let shields = 3;
+  let size = 5;
+  let solution = [];
+  let state = []; // 0: empty, 1: filled, 2: marked X, 3: error
+  let mode = 'fill'; // 'fill' | 'mark'
+  let muted = false;
+  let cursor = { r: 0, c: 0 };
+  let particles = [];
+  let audioCtx = null;
+
+  bestEl.textContent = best;
+
+  function resizeCanvas() {
+    fxCanvas.width = fxCanvas.parentElement.clientWidth;
+    fxCanvas.height = fxCanvas.parentElement.clientHeight;
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function playTone(freq, type = 'sine', dur = 0.12, vol = 0.12) {
+    if (muted) return;
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(); osc.stop(audioCtx.currentTime + dur);
+  }
+
+  function spawnParticles(x, y, color = '#10B981', count = 12) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 1.5 + Math.random() * 3.5;
+      particles.push({
+        x, y, vx: Math.cos(ang) * spd, vy: Math.sin(ang) * spd,
+        life: 1, color, r: 2 + Math.random() * 3
+      });
+    }
+  }
+
+  function animLoop() {
+    ctx.clearRect(0, 0, fxCanvas.width, fxCanvas.height);
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy; p.life -= 0.035;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(animLoop);
+  }
+  requestAnimationFrame(animLoop);
+
+  function getClues(line) {
+    const res = [];
+    let count = 0;
+    for (const v of line) {
+      if (v === 1) count++;
+      else if (count > 0) { res.push(count); count = 0; }
+    }
+    if (count > 0) res.push(count);
+    return res.length ? res : [0];
+  }
+
+  function generateBoard(n) {
+    const density = n === 5 ? 0.58 : n === 6 ? 0.54 : 0.5;
+    let board;
+    let total = 0;
+    do {
+      total = 0;
+      board = Array.from({ length: n }, () =>
+        Array.from({ length: n }, () => {
+          const v = Math.random() < density ? 1 : 0;
+          total += v;
+          return v;
+        })
+      );
+    } while (total < n * 1.5);
+    return board;
+  }
+
+  function updateShieldsUI() {
+    for (let i = 1; i <= 3; i++) {
+      document.getElementById('s' + i).classList.toggle('lost', i > shields);
+    }
+  }
+
+  function isLineComplete(rOrC, isRow) {
+    for (let i = 0; i < size; i++) {
+      const sol = isRow ? solution[rOrC][i] : solution[i][rOrC];
+      const st = isRow ? state[rOrC][i] : state[i][rOrC];
+      if (sol === 1 && st !== 1) return false;
+    }
+    return true;
+  }
+
+  function checkWin() {
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        if (solution[r][c] === 1 && state[r][c] !== 1) return false;
+      }
+    }
+    return true;
+  }
+
+  function renderBoard() {
+    gridEl.innerHTML = '';
+    gridEl.style.gridTemplateColumns = `auto repeat(${size}, auto)`;
+
+    // Top-left spacer
+    const corner = document.createElement('div');
+    gridEl.appendChild(corner);
+
+    // Column clues
+    for (let c = 0; c < size; c++) {
+      const col = solution.map(row => row[c]);
+      const clues = getClues(col);
+      const div = document.createElement('div');
+      div.className = 'clue-col' + (isLineComplete(c, false) ? ' clue-done' : '');
+      div.innerHTML = clues.map(n => `<span>${n}</span>`).join('');
+      gridEl.appendChild(div);
+    }
+
+    // Rows
+    for (let r = 0; r < size; r++) {
+      const clues = getClues(solution[r]);
+      const rDiv = document.createElement('div');
+      rDiv.className = 'clue-row' + (isLineComplete(r, true) ? ' clue-done' : '');
+      rDiv.innerHTML = clues.map(n => `<span>${n}</span>`).join('');
+      gridEl.appendChild(rDiv);
+
+      for (let c = 0; c < size; c++) {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        if (cursor.r === r && cursor.c === c) cell.classList.add('cursor');
+        const st = state[r][c];
+        if (st === 1) cell.classList.add('filled');
+        else if (st === 2) { cell.classList.add('marked'); cell.textContent = '×'; }
+        else if (st === 3) { cell.classList.add('error'); cell.textContent = '!'; }
+
+        cell.addEventListener('click', (e) => {
+          e.preventDefault();
+          cursor = { r, c };
+          handleCellAction(r, c, mode, cell);
+        });
+        cell.addEventListener('contextmenu', (e) => {
+          e.preventDefault();
+          cursor = { r, c };
+          handleCellAction(r, c, 'mark', cell);
+        });
+        gridEl.appendChild(cell);
+      }
+    }
+  }
+
+  function handleCellAction(r, c, action, cellEl) {
+    if (state[r][c] === 1 || state[r][c] === 3) return;
+    const rect = cellEl ? cellEl.getBoundingClientRect() : boardWrap.getBoundingClientRect();
+    const stageRect = fxCanvas.getBoundingClientRect();
+    const px = rect.left - stageRect.left + rect.width / 2;
+    const py = rect.top - stageRect.top + rect.height / 2;
+
+    if (action === 'mark') {
+      state[r][c] = state[r][c] === 2 ? 0 : 2;
+      playTone(320, 'triangle', 0.06, 0.06);
+      renderBoard();
+      return;
+    }
+
+    if (solution[r][c] === 1) {
+      state[r][c] = 1;
+      score += 10 * level;
+      playTone(520 + (r + c) * 25, 'sine', 0.1, 0.1);
+      spawnParticles(px, py, '#10B981', 10);
+
+      if (isLineComplete(r, true) || isLineComplete(c, false)) {
+        score += 25;
+        playTone(780, 'triangle', 0.16, 0.12);
+      }
+      updateScore();
+      renderBoard();
+
+      if (checkWin()) {
+        score += 100 * level;
+        updateScore();
+        playTone(660, 'sine', 0.12, 0.12);
+        setTimeout(() => playTone(880, 'sine', 0.2, 0.12), 110);
+        spawnParticles(fxCanvas.width / 2, fxCanvas.height / 2, '#34d399', 30);
+        level++;
+        setTimeout(startLevel, 550);
+      }
+    } else {
+      state[r][c] = 3;
+      shields--;
+      updateShieldsUI();
+      playTone(150, 'sawtooth', 0.22, 0.14);
+      spawnParticles(px, py, '#ef4444', 14);
+      boardWrap.classList.remove('shake');
+      void boardWrap.offsetWidth;
+      boardWrap.classList.add('shake');
+      renderBoard();
+
+      if (shields <= 0) {
+        setTimeout(gameOver, 350);
+      }
+    }
+  }
+
+  function updateScore() {
+    scoreEl.textContent = score;
+    if (score > best) {
+      best = score;
+      bestEl.textContent = best;
+      localStorage.setItem(HS_KEY, String(best));
+    }
+  }
+
+  function startLevel() {
+    size = level <= 2 ? 5 : level <= 5 ? 6 : 7;
+    levelEl.textContent = 'SECTOR ' + level;
+    solution = generateBoard(size);
+    state = Array.from({ length: size }, () => Array(size).fill(0));
+    cursor = { r: 0, c: 0 };
+    renderBoard();
+  }
+
+  function startGame() {
+    score = 0;
+    level = 1;
+    shields = 3;
+    updateScore();
+    updateShieldsUI();
+    startOverlay.classList.add('hidden');
+    goOverlay.classList.add('hidden');
+    startLevel();
+  }
+
+  function gameOver() {
+    finalScoreEl.textContent = score;
+    goOverlay.classList.remove('hidden');
+  }
+
+  modeFillBtn.addEventListener('click', () => {
+    mode = 'fill';
+    modeFillBtn.classList.add('active');
+    modeMarkBtn.classList.remove('active');
+  });
+  modeMarkBtn.addEventListener('click', () => {
+    mode = 'mark';
+    modeMarkBtn.classList.add('active');
+    modeFillBtn.classList.remove('active');
+  });
+
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+  });
+
+  document.getElementById('help-btn').addEventListener('click', () => {
+    helpOverlay.classList.toggle('hidden');
+  });
+  document.getElementById('close-help-btn').addEventListener('click', () => {
+    helpOverlay.classList.add('hidden');
+  });
+  document.getElementById('start-btn').addEventListener('click', startGame);
+  document.getElementById('retry-btn').addEventListener('click', startGame);
+
+  window.addEventListener('keydown', (e) => {
+    if (!startOverlay.classList.contains('hidden') || !goOverlay.classList.contains('hidden') || !helpOverlay.classList.contains('hidden')) return;
+    if (e.key === 'ArrowUp' || e.key === 'w') { cursor.r = (cursor.r - 1 + size) % size; renderBoard(); }
+    else if (e.key === 'ArrowDown' || e.key === 's') { cursor.r = (cursor.r + 1) % size; renderBoard(); }
+    else if (e.key === 'ArrowLeft' || e.key === 'a') { cursor.c = (cursor.c - 1 + size) % size; renderBoard(); }
+    else if (e.key === 'ArrowRight' || e.key === 'd') { cursor.c = (cursor.c + 1) % size; renderBoard(); }
+    else if (e.key === ' ' || e.key === 'Enter') { e.preventDefault(); handleCellAction(cursor.r, cursor.c, 'fill', null); }
+    else if (e.key === 'x' || e.key === 'X' || e.key === 'Shift') { handleCellAction(cursor.r, cursor.c, 'mark', null); }
+  });
+})();
+</script>
+</body>
+</html>

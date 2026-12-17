@@ -2558,5 +2558,13 @@
     "category": "Action",
     "accent": "#F59E0B",
     "addedAt": "2026-12-16T22:55:38Z"
+  },
+  {
+    "slug": "emerald-matrix",
+    "title": "Emerald Matrix",
+    "description": "Decode row and column clues to fill the neon grid without triggering system traps.",
+    "category": "Puzzle",
+    "accent": "#10B981",
+    "addedAt": "2026-12-17T03:00:27Z"
   }
 ]
