@@ -2582,5 +2582,13 @@
     "category": "Reflex",
     "accent": "#10B981",
     "addedAt": "2026-12-17T16:18:07Z"
+  },
+  {
+    "slug": "rhythm-relay-pulse",
+    "title": "Rhythm Relay Pulse",
+    "description": "Tap the corresponding lane when the rhythmic pulses hit the strike zone to build your combo and ignite Hyper Mode!",
+    "category": "Arcade",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-17T20:59:22Z"
   }
 ]
