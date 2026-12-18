@@ -2606,5 +2606,13 @@
     "category": "Puzzle",
     "accent": "#F59E0B",
     "addedAt": "2026-12-18T06:15:27Z"
+  },
+  {
+    "slug": "tidal-pop",
+    "title": "Tidal Pop",
+    "description": "Tap tiles to charge them; overload at 4 to fire 4-way color-converting shockwaves and trigger massive chain reactions!",
+    "category": "Puzzle",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-18T22:39:19Z"
   }
 ]

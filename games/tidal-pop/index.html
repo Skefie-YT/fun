@@ -1,0 +1,636 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Tidal Pop — Fun Arcade</title>
+<style>
+  :root {
+    --bg: #071116;
+    --panel: #0d1d24;
+    --border: rgba(20, 184, 166, 0.28);
+    --accent: #14B8A6;
+    --text: #ecfeff;
+    --muted: #7aa3ad;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    width: 100%; height: 100dvh; overflow: hidden;
+    background: radial-gradient(circle at 50% 20%, #0f2933 0%, var(--bg) 70%);
+    color: var(--text);
+    font-family: 'Inter', system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+    display: flex; flex-direction: column; user-select: none;
+  }
+  header {
+    height: 54px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 0 12px;
+    background: rgba(7, 17, 22, 0.85);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    z-index: 10;
+  }
+  .left-nav { display: flex; align-items: center; gap: 10px; }
+  .back-btn, .icon-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    height: 34px; padding: 0 12px; border-radius: 10px;
+    background: rgba(20, 184, 166, 0.12);
+    border: 1px solid var(--border);
+    color: var(--text); text-decoration: none;
+    font-size: 13px; font-weight: 600; cursor: pointer;
+    transition: transform 0.12s ease, background 0.15s ease;
+  }
+  .icon-btn { width: 34px; padding: 0; font-size: 15px; }
+  .back-btn:hover, .icon-btn:hover { background: rgba(20, 184, 166, 0.25); }
+  .back-btn:active, .icon-btn:active { transform: scale(0.95); }
+  .hud {
+    display: flex; align-items: center; gap: 14px;
+  }
+  .stat {
+    display: flex; flex-direction: column; align-items: flex-end; line-height: 1.1;
+  }
+  .stat-label { font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
+  .stat-val { font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .stat-val.accent { color: var(--accent); }
+  .right-nav { display: flex; align-items: center; gap: 8px; }
+
+  main {
+    flex: 1; position: relative;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    padding: 10px; overflow: hidden;
+  }
+  .status-bar {
+    width: 100%; max-width: 440px;
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 10px; padding: 8px 14px;
+    background: rgba(13, 29, 36, 0.8);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+  }
+  .moves-pill {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 14px; font-weight: 700;
+  }
+  .moves-count {
+    display: inline-flex; align-items: center; justify-content: center;
+    min-width: 30px; height: 26px; padding: 0 8px; border-radius: 8px;
+    background: var(--accent); color: #042f2e; font-weight: 900;
+    transition: transform 0.15s ease, background 0.2s ease;
+  }
+  .moves-count.low { background: #f43f5e; color: #fff; }
+  .chain-badge {
+    font-size: 13px; font-weight: 800; color: #fbbf24;
+    opacity: 0; transform: scale(0.85);
+    transition: opacity 0.18s ease, transform 0.18s ease;
+  }
+  .chain-badge.show { opacity: 1; transform: scale(1); }
+
+  .board-wrap {
+    position: relative;
+    width: min(92vw, 440px, calc(100dvh - 180px));
+    height: min(92vw, 440px, calc(100dvh - 180px));
+    border-radius: 18px;
+    background: rgba(10, 22, 28, 0.9);
+    border: 1px solid var(--border);
+    box-shadow: 0 18px 45px rgba(0, 0, 0, 0.55), inset 0 0 24px rgba(20, 184, 166, 0.08);
+    overflow: hidden;
+  }
+  canvas { width: 100%; height: 100%; display: block; cursor: pointer; touch-action: manipulation; }
+
+  .hint-bar {
+    margin-top: 10px; font-size: 12px; color: var(--muted); text-align: center;
+    letter-spacing: 0.02em;
+  }
+
+  .overlay {
+    position: absolute; inset: 0;
+    background: rgba(5, 13, 18, 0.86);
+    backdrop-filter: blur(8px);
+    display: flex; align-items: center; justify-content: center;
+    padding: 20px; z-index: 20;
+    opacity: 0; pointer-events: none;
+    transition: opacity 0.22s ease;
+  }
+  .overlay.active { opacity: 1; pointer-events: auto; }
+  .card {
+    width: 100%; max-width: 360px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 20px;
+    padding: 24px 22px;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+  }
+  .card h1 { font-size: 28px; font-weight: 900; letter-spacing: -0.02em; margin-bottom: 8px; }
+  .card h2 { font-size: 22px; font-weight: 800; margin-bottom: 10px; }
+  .card p { font-size: 14px; line-height: 1.5; color: #b6d5dc; margin-bottom: 16px; }
+  .rules-list {
+    text-align: left; font-size: 13px; color: #cbe6ec; line-height: 1.5;
+    background: rgba(7, 17, 22, 0.6); border-radius: 12px; padding: 12px 14px;
+    margin-bottom: 18px; border: 1px solid rgba(255,255,255,0.06);
+  }
+  .rules-list li { margin-left: 16px; margin-bottom: 6px; }
+  .rules-list li:last-child { margin-bottom: 0; }
+  .primary-btn {
+    width: 100%; height: 46px; border-radius: 12px; border: none;
+    background: linear-gradient(135deg, #14B8A6, #0d9488);
+    color: #032220; font-size: 15px; font-weight: 800; cursor: pointer;
+    box-shadow: 0 8px 20px rgba(20, 184, 166, 0.35);
+    transition: transform 0.12s ease, filter 0.15s ease;
+  }
+  .primary-btn:hover { filter: brightness(1.08); }
+  .primary-btn:active { transform: scale(0.97); }
+  .final-score {
+    font-size: 40px; font-weight: 900; color: var(--accent);
+    margin: 6px 0 4px; font-variant-numeric: tabular-nums;
+  }
+  .best-tag {
+    font-size: 12px; font-weight: 700; color: #fbbf24; margin-bottom: 16px;
+    text-transform: uppercase; letter-spacing: 0.08em;
+  }
+</style>
+</head>
+<body>
+  <header>
+    <div class="left-nav">
+      <a href="../../" class="back-btn">Back</a>
+    </div>
+    <div class="hud">
+      <div class="stat">
+        <span class="stat-label">Score</span>
+        <span class="stat-val accent" id="scoreVal">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Best</span>
+        <span class="stat-val" id="bestVal">0</span>
+      </div>
+    </div>
+    <div class="right-nav">
+      <button class="icon-btn" id="muteBtn" title="Toggle Sound" aria-label="Toggle Sound">🔊</button>
+      <button class="icon-btn" id="helpBtn" title="How to Play" aria-label="How to Play">?</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="status-bar">
+      <div class="moves-pill">
+        <span>Moves</span>
+        <span class="moves-count" id="movesVal">15</span>
+      </div>
+      <div class="chain-badge" id="chainBadge">CHAIN x2!</div>
+    </div>
+
+    <div class="board-wrap" id="boardWrap">
+      <canvas id="gameCanvas"></canvas>
+    </div>
+
+    <div class="hint-bar">Tap or click tiles (or Arrow keys + Space) • Chain 6+ for +1 Move</div>
+
+    <div class="overlay active" id="startOverlay">
+      <div class="card">
+        <h1>Tidal Pop</h1>
+        <p>Tap tiles to charge them up. Reach 4 charge to detonate 4-way color-converting shockwaves and ignite massive chain reactions!</p>
+        <button class="primary-btn" id="startBtn">Start Game</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="helpOverlay">
+      <div class="card">
+        <h2>How to Play</h2>
+        <ul class="rules-list">
+          <li><strong>Tap / Click</strong> any tile to add <strong>+1 charge</strong> (1–3 dots).</li>
+          <li>At <strong>4 charge</strong>, the tile <strong>detonates</strong>, firing 4-way shockwaves that convert adjacent tiles to its color and add +1 charge.</li>
+          <li>Chain reactions multiply your points!</li>
+          <li>Hit a <strong>6+ chain</strong> for <strong>+1 Move</strong>, or a <strong>12+ chain</strong> for <strong>+2 Moves</strong>.</li>
+          <li>Unify the entire board to one color for a <strong>+500 Harmony Bonus</strong>!</li>
+        </ul>
+        <button class="primary-btn" id="closeHelpBtn">Got It</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="gameOverOverlay">
+      <div class="card">
+        <h2>Out of Moves!</h2>
+        <div class="final-score" id="finalScoreVal">0</div>
+        <div class="best-tag" id="newBestTag" style="display:none;">New High Score!</div>
+        <p id="gameOverSummary">Great chain reactions! Ready for another run?</p>
+        <button class="primary-btn" id="restartBtn">Play Again</button>
+      </div>
+    </div>
+  </main>
+
+<script>
+(() => {
+  const SLUG = 'tidal-pop';
+  const HS_KEY = 'fun_arcade_highscore_' + SLUG;
+  const GRID_SIZE = 6;
+  const COLORS = [
+    { name: 'teal',   fill: '#14B8A6', glow: 'rgba(20, 184, 166, 0.55)', dark: '#0b4f48' },
+    { name: 'coral',  fill: '#F43F5E', glow: 'rgba(244, 63, 94, 0.55)',  dark: '#5e1424' },
+    { name: 'amber',  fill: '#F59E0B', glow: 'rgba(245, 158, 11, 0.55)', dark: '#5c3a04' },
+    { name: 'violet', fill: '#8B5CF6', glow: 'rgba(139, 92, 246, 0.55)', dark: '#371e6e' }
+  ];
+
+  const canvas = document.getElementById('gameCanvas');
+  const ctx = canvas.getContext('2d');
+  const boardWrap = document.getElementById('boardWrap');
+  const scoreVal = document.getElementById('scoreVal');
+  const bestVal = document.getElementById('bestVal');
+  const movesVal = document.getElementById('movesVal');
+  const chainBadge = document.getElementById('chainBadge');
+  const muteBtn = document.getElementById('muteBtn');
+  const helpBtn = document.getElementById('helpBtn');
+  const startOverlay = document.getElementById('startOverlay');
+  const helpOverlay = document.getElementById('helpOverlay');
+  const gameOverOverlay = document.getElementById('gameOverOverlay');
+  const finalScoreVal = document.getElementById('finalScoreVal');
+  const newBestTag = document.getElementById('newBestTag');
+
+  let dpr = Math.min(window.devicePixelRatio || 1, 2);
+  let size = 400;
+  let cellSize = size / GRID_SIZE;
+
+  let grid = [];
+  let particles = [];
+  let ripples = [];
+  let floaters = [];
+  let score = 0;
+  let bestScore = parseInt(localStorage.getItem(HS_KEY) || '0', 10) || 0;
+  let moves = 15;
+  let isResolving = false;
+  let gameActive = false;
+  let muted = false;
+  let shakeTime = 0;
+  let shakeMag = 0;
+  let cursor = { r: 2, c: 2, active: false };
+
+  bestVal.textContent = bestScore;
+
+  // Web Audio API synth
+  let audioCtx = null;
+  function ensureAudio() {
+    if (!audioCtx && !muted) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+  function playTone(freq, dur = 0.09, type = 'sine', vol = 0.14) {
+    if (muted || !audioCtx) return;
+    const now = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, now);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.15, now + dur);
+    gain.gain.setValueAtTime(vol, now);
+    gain.gain.exponentialRampToValueAtTime(0.001, now + dur);
+    osc.connect(gain); gain.connect(audioCtx.destination);
+    osc.start(now); osc.stop(now + dur);
+  }
+  function playChainSound(chainStep) {
+    const base = 260 * Math.pow(1.09, Math.min(chainStep, 14));
+    playTone(base, 0.13, 'triangle', 0.16);
+  }
+  function playBonusSound() {
+    playTone(523.25, 0.1, 'sine', 0.15);
+    setTimeout(() => playTone(659.25, 0.12, 'sine', 0.15), 70);
+    setTimeout(() => playTone(783.99, 0.18, 'sine', 0.16), 140);
+  }
+
+  function resize() {
+    const rect = boardWrap.getBoundingClientRect();
+    size = rect.width;
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    canvas.width = Math.round(size * dpr);
+    canvas.height = Math.round(size * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    cellSize = size / GRID_SIZE;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function initGrid() {
+    grid = [];
+    for (let r = 0; r < GRID_SIZE; r++) {
+      const row = [];
+      for (let c = 0; c < GRID_SIZE; c++) {
+        row.push({
+          color: Math.floor(Math.random() * COLORS.length),
+          charge: 1 + Math.floor(Math.random() * 3),
+          scale: 1,
+          pulse: 0
+        });
+      }
+      grid.push(row);
+    }
+  }
+
+  function updateHUD() {
+    scoreVal.textContent = score;
+    bestVal.textContent = bestScore;
+    movesVal.textContent = moves;
+    movesVal.classList.toggle('low', moves <= 3);
+  }
+
+  function addParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const ang = (Math.PI * 2 * i) / count + Math.random() * 0.4;
+      const spd = 1.6 + Math.random() * 3.4;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        r: 2.5 + Math.random() * 3,
+        color,
+        life: 1
+      });
+    }
+  }
+
+  function addFloater(x, y, text, color = '#ecfeff') {
+    floaters.push({ x, y, text, color, life: 1 });
+  }
+
+  function triggerShake(mag = 4, dur = 10) {
+    shakeMag = Math.max(shakeMag, mag);
+    shakeTime = Math.max(shakeTime, dur);
+  }
+
+  function startGame() {
+    ensureAudio();
+    score = 0;
+    moves = 15;
+    isResolving = false;
+    gameActive = true;
+    particles = [];
+    ripples = [];
+    floaters = [];
+    chainBadge.classList.remove('show');
+    initGrid();
+    updateHUD();
+    startOverlay.classList.remove('active');
+    gameOverOverlay.classList.remove('active');
+  }
+
+  function endGame() {
+    gameActive = false;
+    finalScoreVal.textContent = score;
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(HS_KEY, String(bestScore));
+      newBestTag.style.display = 'block';
+    } else {
+      newBestTag.style.display = 'none';
+    }
+    updateHUD();
+    gameOverOverlay.classList.add('active');
+  }
+
+  function checkHarmony() {
+    const first = grid[0][0].color;
+    for (let r = 0; r < GRID_SIZE; r++) {
+      for (let c = 0; c < GRID_SIZE; c++) {
+        if (grid[r][c].color !== first) return false;
+      }
+    }
+    return true;
+  }
+
+  async function handleTileTap(r, c) {
+    if (!gameActive || isResolving) return;
+    if (r < 0 || r >= GRID_SIZE || c < 0 || c >= GRID_SIZE) return;
+    ensureAudio();
+
+    isResolving = true;
+    moves--;
+    updateHUD();
+
+    const tile = grid[r][c];
+    tile.charge++;
+    tile.scale = 1.22;
+    playTone(320 + tile.charge * 55, 0.08, 'sine', 0.12);
+
+    let chainCount = 0;
+    let queue = [];
+    if (tile.charge >= 4) {
+      queue.push({ r, c, color: tile.color });
+    }
+
+    while (queue.length > 0) {
+      const nextWave = [];
+      chainCount++;
+      chainBadge.textContent = `CHAIN x${chainCount}!`;
+      chainBadge.classList.add('show');
+      playChainSound(chainCount);
+      triggerShake(Math.min(2 + chainCount * 0.6, 8), 8);
+
+      for (const item of queue) {
+        const t = grid[item.r][item.c];
+        if (t.charge < 4) continue;
+        t.charge = 1;
+        t.scale = 1.3;
+        const cx = (item.c + 0.5) * cellSize;
+        const cy = (item.r + 0.5) * cellSize;
+        const colObj = COLORS[item.color];
+        addParticles(cx, cy, colObj.fill, 14);
+        ripples.push({ x: cx, y: cy, r: 6, maxR: cellSize * 1.45, color: colObj.fill, life: 1 });
+
+        const pts = 25 * chainCount;
+        score += pts;
+        addFloater(cx, cy - 8, `+${pts}`, colObj.fill);
+
+        const dirs = [[-1,0],[1,0],[0,-1],[0,1]];
+        for (const [dr, dc] of dirs) {
+          const nr = item.r + dr;
+          const nc = item.c + dc;
+          if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE) {
+            const nt = grid[nr][nc];
+            nt.color = item.color;
+            nt.charge++;
+            nt.scale = 1.18;
+            if (nt.charge >= 4) {
+              nextWave.push({ r: nr, c: nc, color: nt.color });
+            }
+          }
+        }
+      }
+      updateHUD();
+      queue = nextWave;
+      if (queue.length > 0) {
+        await new Promise(res => setTimeout(res, 150));
+      }
+    }
+
+    if (chainCount >= 12) {
+      moves += 2;
+      playBonusSound();
+      addFloater(size / 2, size / 2, '+2 MOVES!', '#fbbf24');
+    } else if (chainCount >= 6) {
+      moves += 1;
+      playBonusSound();
+      addFloater(size / 2, size / 2, '+1 MOVE!', '#fbbf24');
+    }
+
+    if (checkHarmony()) {
+      score += 500;
+      moves += 2;
+      playBonusSound();
+      addFloater(size / 2, size / 2 - 24, 'HARMONY +500!', '#14B8A6');
+      initGrid();
+    }
+
+    updateHUD();
+    setTimeout(() => chainBadge.classList.remove('show'), 700);
+    isResolving = false;
+
+    if (moves <= 0) {
+      setTimeout(endGame, 320);
+    }
+  }
+
+  canvas.addEventListener('pointerdown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const c = Math.floor(x / cellSize);
+    const r = Math.floor(y / cellSize);
+    cursor = { r, c, active: false };
+    handleTileTap(r, c);
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (!gameActive || helpOverlay.classList.contains('active')) return;
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' '].includes(e.key)) {
+      e.preventDefault();
+      cursor.active = true;
+      if (e.key === 'ArrowUp') cursor.r = (cursor.r + GRID_SIZE - 1) % GRID_SIZE;
+      if (e.key === 'ArrowDown') cursor.r = (cursor.r + 1) % GRID_SIZE;
+      if (e.key === 'ArrowLeft') cursor.c = (cursor.c + GRID_SIZE - 1) % GRID_SIZE;
+      if (e.key === 'ArrowRight') cursor.c = (cursor.c + 1) % GRID_SIZE;
+      if (e.key === ' ') handleTileTap(cursor.r, cursor.c);
+    }
+  });
+
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.textContent = muted ? '🔇' : '🔊';
+  });
+  helpBtn.addEventListener('click', () => helpOverlay.classList.add('active'));
+  document.getElementById('closeHelpBtn').addEventListener('click', () => helpOverlay.classList.remove('active'));
+  document.getElementById('startBtn').addEventListener('click', startGame);
+  document.getElementById('restartBtn').addEventListener('click', startGame);
+
+  function draw() {
+    ctx.clearRect(0, 0, size, size);
+    ctx.save();
+    if (shakeTime > 0) {
+      const dx = (Math.random() - 0.5) * shakeMag;
+      const dy = (Math.random() - 0.5) * shakeMag;
+      ctx.translate(dx, dy);
+      shakeTime--;
+      if (shakeTime === 0) shakeMag = 0;
+    }
+
+    const pad = 5;
+    for (let r = 0; r < GRID_SIZE; r++) {
+      for (let c = 0; c < GRID_SIZE; c++) {
+        const t = grid[r][c];
+        if (!t) continue;
+        t.scale += (1 - t.scale) * 0.18;
+        const col = COLORS[t.color];
+        const x = c * cellSize + cellSize / 2;
+        const y = r * cellSize + cellSize / 2;
+        const w = (cellSize - pad * 2) * t.scale;
+        const rad = 12;
+
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.fillStyle = col.dark;
+        ctx.strokeStyle = col.fill;
+        ctx.lineWidth = t.charge === 3 ? 2.5 : 1.5;
+        ctx.beginPath();
+        ctx.roundRect(-w / 2, -w / 2, w, w, rad);
+        ctx.fill();
+        ctx.stroke();
+
+        // Charge pips
+        const pipCount = Math.min(t.charge, 3);
+        const pipR = Math.max(3.5, cellSize * 0.08);
+        const spacing = pipR * 2.6;
+        const startX = -((pipCount - 1) * spacing) / 2;
+        ctx.fillStyle = col.fill;
+        ctx.shadowColor = col.glow;
+        ctx.shadowBlur = t.charge === 3 ? 12 : 6;
+        for (let i = 0; i < pipCount; i++) {
+          ctx.beginPath();
+          ctx.arc(startX + i * spacing, 0, pipR, 0, Math.PI * 2);
+          ctx.fill();
+        }
+
+        if (cursor.active && cursor.r === r && cursor.c === c) {
+          ctx.strokeStyle = '#ffffff';
+          ctx.lineWidth = 2;
+          ctx.strokeRect(-w / 2 - 2, -w / 2 - 2, w + 4, w + 4);
+        }
+        ctx.restore();
+      }
+    }
+
+    // Ripples
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i];
+      rp.r += (rp.maxR - rp.r) * 0.18;
+      rp.life -= 0.06;
+      if (rp.life <= 0) { ripples.splice(i, 1); continue; }
+      ctx.save();
+      ctx.globalAlpha = rp.life;
+      ctx.strokeStyle = rp.color;
+      ctx.lineWidth = 3;
+      ctx.beginPath();
+      ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.restore();
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx; p.y += p.vy;
+      p.vx *= 0.94; p.vy *= 0.94;
+      p.life -= 0.04;
+      if (p.life <= 0) { particles.splice(i, 1); continue; }
+      ctx.save();
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r * p.life, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    // Floating text
+    for (let i = floaters.length - 1; i >= 0; i--) {
+      const f = floaters[i];
+      f.y -= 0.9;
+      f.life -= 0.025;
+      if (f.life <= 0) { floaters.splice(i, 1); continue; }
+      ctx.save();
+      ctx.globalAlpha = f.life;
+      ctx.fillStyle = f.color;
+      ctx.font = '800 14px Inter, system-ui, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText(f.text, f.x, f.y);
+      ctx.restore();
+    }
+
+    ctx.restore();
+    requestAnimationFrame(draw);
+  }
+
+  initGrid();
+  requestAnimationFrame(draw);
+})();
+</script>
+</body>
+</html>
