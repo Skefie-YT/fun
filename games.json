@@ -2590,5 +2590,13 @@
     "category": "Arcade",
     "accent": "#EF4444",
     "addedAt": "2026-12-17T20:59:22Z"
+  },
+  {
+    "slug": "prism-echo-tactic",
+    "title": "Prism Echo Tactic",
+    "description": "Watch the prism nodes flash, memorize the sequence, and tap them back as the board expands and accelerates!",
+    "category": "Puzzle",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-18T00:17:31Z"
   }
 ]
