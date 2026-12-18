@@ -2598,5 +2598,13 @@
     "category": "Puzzle",
     "accent": "#F59E0B",
     "addedAt": "2026-12-18T00:17:31Z"
+  },
+  {
+    "slug": "neuro-flick-duel",
+    "title": "Neuro Flick Duel",
+    "description": "Watch the neural path flash on the grid, then flick or swipe to recreate the sequence before the system reset!",
+    "category": "Puzzle",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-18T06:15:27Z"
   }
 ]
