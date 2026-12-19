@@ -2630,5 +2630,13 @@
     "category": "Physics",
     "accent": "#EC4899",
     "addedAt": "2026-12-19T07:28:44Z"
+  },
+  {
+    "slug": "rhythm-relay-vibe",
+    "title": "Rhythm Relay Vibe",
+    "description": "Tap the corresponding color zones as the beat-bars pass the strike line to keep the vibe alive and build your combo!",
+    "category": "Reflex",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-19T13:53:03Z"
   }
 ]
