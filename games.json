@@ -2646,5 +2646,13 @@
     "category": "Physics",
     "accent": "#E85D04",
     "addedAt": "2026-12-19T18:07:21Z"
+  },
+  {
+    "slug": "amber-surge",
+    "title": "Amber Surge",
+    "description": "Tap matching color clusters to ignite cascading chain reactions and fill your Surge Core before moves expire!",
+    "category": "Puzzle",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-19T21:55:07Z"
   }
 ]

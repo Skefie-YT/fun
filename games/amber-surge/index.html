@@ -1,0 +1,831 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Amber Surge - Fun Arcade</title>
+<style>
+  :root {
+    --accent: #F59E0B;
+    --accent-glow: rgba(245, 158, 11, 0.45);
+    --bg: #090B10;
+    --surface: #141824;
+    --surface-light: #1E2438;
+    --text: #F3F4F6;
+    --text-dim: #9CA3AF;
+  }
+  * {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+    -webkit-user-select: none;
+    touch-action: manipulation;
+  }
+  body, html {
+    width: 100%;
+    height: 100%;
+    height: 100dvh;
+    overflow: hidden;
+    background-color: var(--bg);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    color: var(--text);
+    display: flex;
+    flex-direction: column;
+  }
+  #app {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    position: relative;
+  }
+  header {
+    height: 56px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 0 16px;
+    background: rgba(20, 24, 36, 0.85);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+    z-index: 20;
+  }
+  .back-btn {
+    color: var(--text);
+    text-decoration: none;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 6px 12px;
+    border-radius: 8px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    transition: background 0.2s;
+  }
+  .back-btn:hover { background: rgba(255, 255, 255, 0.14); }
+  .stats-cluster {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+  }
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    line-height: 1.1;
+  }
+  .stat-label {
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    color: var(--text-dim);
+  }
+  .stat-val {
+    font-size: 16px;
+    font-weight: 700;
+    color: #FFF;
+    font-variant-numeric: tabular-nums;
+  }
+  .stat-val.accent { color: var(--accent); }
+  .hdr-btns {
+    display: flex;
+    gap: 8px;
+  }
+  .icon-btn {
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    color: var(--text);
+    width: 34px;
+    height: 34px;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: bold;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    transition: all 0.2s;
+  }
+  .icon-btn:hover { background: rgba(255, 255, 255, 0.14); }
+  #main-viewport {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    padding: 8px;
+  }
+  .core-bar-wrapper {
+    width: 100%;
+    max-width: 440px;
+    padding: 6px 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .core-bar-meta {
+    display: flex;
+    justify-content: space-between;
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .core-bar {
+    height: 10px;
+    background: rgba(255, 255, 255, 0.1);
+    border-radius: 6px;
+    overflow: hidden;
+    position: relative;
+    border: 1px solid rgba(255, 255, 255, 0.08);
+  }
+  .core-fill {
+    height: 100%;
+    width: 0%;
+    background: linear-gradient(90deg, #F59E0B, #FBBF24);
+    box-shadow: 0 0 12px var(--accent);
+    transition: width 0.3s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .canvas-container {
+    position: relative;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    width: 100%;
+    max-width: 440px;
+    aspect-ratio: 1 / 1;
+    max-height: calc(100dvh - 170px);
+  }
+  canvas {
+    width: 100%;
+    height: 100%;
+    border-radius: 12px;
+    background: #0D101A;
+    box-shadow: 0 8px 30px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.08);
+    cursor: pointer;
+  }
+  footer {
+    height: 38px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 12px;
+    color: var(--text-dim);
+    border-top: 1px solid rgba(255, 255, 255, 0.04);
+  }
+  .overlay {
+    position: absolute;
+    inset: 0;
+    background: rgba(9, 11, 16, 0.88);
+    backdrop-filter: blur(8px);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    z-index: 50;
+    text-align: center;
+  }
+  .overlay.hidden { display: none; }
+  .card {
+    background: var(--surface);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 16px;
+    padding: 24px;
+    max-width: 360px;
+    width: 100%;
+    box-shadow: 0 16px 36px rgba(0,0,0,0.6);
+  }
+  .card h2 {
+    font-size: 24px;
+    color: var(--accent);
+    margin-bottom: 8px;
+  }
+  .card p {
+    font-size: 14px;
+    color: #D1D5DB;
+    line-height: 1.5;
+    margin-bottom: 20px;
+  }
+  .btn-primary {
+    background: var(--accent);
+    color: #000;
+    border: none;
+    font-size: 15px;
+    font-weight: 700;
+    padding: 12px 24px;
+    border-radius: 10px;
+    cursor: pointer;
+    width: 100%;
+    transition: transform 0.15s, filter 0.2s;
+  }
+  .btn-primary:active { transform: scale(0.97); }
+  .btn-primary:hover { filter: brightness(1.1); }
+  .score-breakdown {
+    background: rgba(0,0,0,0.3);
+    border-radius: 8px;
+    padding: 12px;
+    margin-bottom: 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .breakdown-row {
+    display: flex;
+    justify-content: space-between;
+    font-size: 14px;
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <a href="../../" class="back-btn">Back</a>
+    <div class="stats-cluster">
+      <div class="stat">
+        <span class="stat-label">Score</span>
+        <span class="stat-val accent" id="score-el">0</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Moves</span>
+        <span class="stat-val" id="moves-el">20</span>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Best</span>
+        <span class="stat-val" id="best-el">0</span>
+      </div>
+    </div>
+    <div class="hdr-btns">
+      <button class="icon-btn" id="sound-btn" title="Toggle Sound">🔊</button>
+      <button class="icon-btn" id="help-btn" title="How to Play">?</button>
+    </div>
+  </header>
+
+  <div id="main-viewport">
+    <div class="core-bar-wrapper">
+      <div class="core-bar-meta">
+        <span style="color: var(--text-dim);">Surge Multiplier</span>
+        <span id="mult-label" style="color: var(--accent);">x1.0</span>
+      </div>
+      <div class="core-bar">
+        <div class="core-fill" id="core-fill"></div>
+      </div>
+    </div>
+
+    <div class="canvas-container">
+      <canvas id="game-canvas"></canvas>
+    </div>
+  </div>
+
+  <footer>Tap clusters to react • 4+ sparks Amber Orbs</footer>
+
+  <!-- Start Overlay -->
+  <div class="overlay" id="start-overlay">
+    <div class="card">
+      <h2>Amber Surge</h2>
+      <p>Tap connected clusters of 2+ matching nodes to trigger chain reactions! Clusters of 4+ spawn explosive Amber Catalysts to wipe the board.</p>
+      <button class="btn-primary" id="start-btn">Charge Grid</button>
+    </div>
+  </div>
+
+  <!-- Help Overlay -->
+  <div class="overlay hidden" id="help-overlay">
+    <div class="card">
+      <h2>How to Play</h2>
+      <p style="text-align: left; font-size: 13px; margin-bottom: 16px;">
+        • <strong>Match:</strong> Tap 2 or more adjacent gems of the same color.<br><br>
+        • <strong>Catalysts:</strong> Matches of 4+ spawn special Amber Spark Cores. Tap them to trigger a 4-way cross blast that clears entire rows and columns!<br><br>
+        • <strong>Surge Meter:</strong> Each pop charges the Surge Meter. Fill it up to unleash +3 bonus moves and elevate your score multiplier!<br><br>
+        • <strong>Goal:</strong> Rack up the highest score possible before your moves hit zero.
+      </p>
+      <button class="btn-primary" id="close-help-btn">Got It</button>
+    </div>
+  </div>
+
+  <!-- Game Over Overlay -->
+  <div class="overlay hidden" id="gameover-overlay">
+    <div class="card">
+      <h2>Power Depleted</h2>
+      <div class="score-breakdown">
+        <div class="breakdown-row"><span>Score</span><span id="final-score">0</span></div>
+        <div class="breakdown-row"><span>High Score</span><span id="final-best">0</span></div>
+        <div class="breakdown-row"><span>Max Chain</span><span id="final-chain">0</span></div>
+      </div>
+      <button class="btn-primary" id="restart-btn">Recharge & Play Again</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const SLUG = 'amber-surge';
+  const HIGH_KEY = 'fun_arcade_highscore_' + SLUG;
+  const GRID_SIZE = 7;
+  
+  // Audio context handling
+  let audioCtx = null;
+  let soundMuted = false;
+
+  function getAudioCtx() {
+    if (!audioCtx) {
+      const AudioContext = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new AudioContext();
+    }
+    if (audioCtx.state === 'suspended') {
+      audioCtx.resume();
+    }
+    return audioCtx;
+  }
+
+  function playTone(freq, type = 'sine', duration = 0.12, gainVal = 0.15) {
+    if (soundMuted) return;
+    try {
+      const ctx = getAudioCtx();
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, ctx.currentTime);
+      gain.gain.setValueAtTime(gainVal, ctx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + duration);
+    } catch (e) {}
+  }
+
+  function playPop(combo = 1) {
+    const base = 260 + (combo * 45);
+    playTone(Math.min(base, 800), 'triangle', 0.14, 0.2);
+  }
+
+  function playBlast() {
+    playTone(180, 'sawtooth', 0.25, 0.25);
+    setTimeout(() => playTone(360, 'sine', 0.2, 0.2), 50);
+  }
+
+  function playSurgeDing() {
+    playTone(523.25, 'sine', 0.1, 0.15); // C5
+    setTimeout(() => playTone(659.25, 'sine', 0.1, 0.15), 80); // E5
+    setTimeout(() => playTone(783.99, 'sine', 0.25, 0.2), 160); // G5
+  }
+
+  // Colors: 0: Amber, 1: Teal, 2: Rose, 3: Indigo, 4: Special Catalyst (Wild/Cross)
+  const COLORS = ['#F59E0B', '#14B8A6', '#F43F5E', '#8B5CF6'];
+  const CATALYST_TYPE = 99;
+
+  let score = 0;
+  let moves = 20;
+  let bestScore = parseInt(localStorage.getItem(HIGH_KEY) || '0', 10);
+  let surgeProgress = 0;
+  let surgeLevel = 1;
+  let maxChain = 0;
+  let isProcessing = false;
+  let isGameOver = false;
+
+  // Grid state
+  let grid = [];
+  let particles = [];
+  let animations = []; // For falling and animations
+  let shakeTime = 0;
+
+  const canvas = document.getElementById('game-canvas');
+  const ctx = canvas.getContext('2d');
+  
+  const scoreEl = document.getElementById('score-el');
+  const movesEl = document.getElementById('moves-el');
+  const bestEl = document.getElementById('best-el');
+  const coreFill = document.getElementById('core-fill');
+  const multLabel = document.getElementById('mult-label');
+  const soundBtn = document.getElementById('sound-btn');
+
+  bestEl.textContent = bestScore;
+
+  function resizeCanvas() {
+    const rect = canvas.parentElement.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = rect.width * dpr;
+    canvas.height = rect.height * dpr;
+    ctx.resetTransform?.();
+    ctx.scale(dpr, dpr);
+  }
+  window.addEventListener('resize', resizeCanvas);
+
+  function initGrid() {
+    grid = [];
+    for (let r = 0; r < GRID_SIZE; r++) {
+      const row = [];
+      for (let c = 0; c < GRID_SIZE; c++) {
+        row.push(Math.floor(Math.random() * COLORS.length));
+      }
+      grid.push(row);
+    }
+    ensureValidMoves();
+  }
+
+  function ensureValidMoves() {
+    let clusters = findClusters();
+    while (clusters.length === 0) {
+      initGrid();
+      clusters = findClusters();
+    }
+  }
+
+  function getConnected(r, c, val, visited = new Set()) {
+    const key = `${r},${c}`;
+    if (visited.has(key)) return [];
+    visited.add(key);
+    
+    const matches = [{r, c}];
+    const dirs = [[0,1], [0,-1], [1,0], [-1,0]];
+    
+    for (const [dr, dc] of dirs) {
+      const nr = r + dr;
+      const nc = c + dc;
+      if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE) {
+        if (grid[nr][nc] === val) {
+          matches.push(...getConnected(nr, nc, val, visited));
+        }
+      }
+    }
+    return matches;
+  }
+
+  function findClusters() {
+    const visited = new Set();
+    const clusters = [];
+    for (let r = 0; r < GRID_SIZE; r++) {
+      for (let c = 0; c < GRID_SIZE; c++) {
+        const key = `${r},${c}`;
+        if (!visited.has(key) && grid[r][c] !== null) {
+          if (grid[r][c] === CATALYST_TYPE) {
+            clusters.push([{r, c}]);
+          } else {
+            const cluster = getConnected(r, c, grid[r][c], visited);
+            if (cluster.length >= 2) {
+              clusters.push(cluster);
+            }
+          }
+        }
+      }
+    }
+    return clusters;
+  }
+
+  function handlePointer(clientX, clientY) {
+    if (isProcessing || isGameOver) return;
+    const rect = canvas.getBoundingClientRect();
+    const scaleX = canvas.width / (rect.width * (window.devicePixelRatio || 1));
+    const cellSize = (rect.width) / GRID_SIZE;
+    const c = Math.floor((clientX - rect.left) / cellSize);
+    const r = Math.floor((clientY - rect.top) / cellSize);
+
+    if (r >= 0 && r < GRID_SIZE && c >= 0 && c < GRID_SIZE) {
+      executeTap(r, c);
+    }
+  }
+
+  function executeTap(r, c) {
+    const val = grid[r][c];
+    if (val === null) return;
+
+    if (val === CATALYST_TYPE) {
+      // Trigger 4-way row/col blast
+      moves--;
+      movesEl.textContent = moves;
+      shakeTime = 12;
+      playBlast();
+      detonateCatalyst(r, c);
+      return;
+    }
+
+    const matches = getConnected(r, c, val);
+    if (matches.length < 2) {
+      playTone(140, 'sawtooth', 0.08, 0.1);
+      return;
+    }
+
+    moves--;
+    movesEl.textContent = moves;
+    processMatch(matches, val, r, c);
+  }
+
+  function detonateCatalyst(originR, originC) {
+    isProcessing = true;
+    const targets = new Set();
+    for (let c = 0; c < GRID_SIZE; c++) targets.add(`${originR},${c}`);
+    for (let r = 0; r < GRID_SIZE; r++) targets.add(`${r},${originC}`);
+
+    const rect = canvas.getBoundingClientRect();
+    const cellSize = rect.width / GRID_SIZE;
+
+    targets.forEach(key => {
+      const [r, c] = key.split(',').map(Number);
+      const currentVal = grid[r][c];
+      createTileExplosion(r, c, currentVal === CATALYST_TYPE ? '#FFF' : COLORS[currentVal % COLORS.length]);
+      grid[r][c] = null;
+    });
+
+    const points = targets.size * 50 * surgeLevel;
+    score += points;
+    scoreEl.textContent = score;
+    addSurge(targets.size * 4);
+
+    setTimeout(() => {
+      applyGravityAndRefill();
+    }, 200);
+  }
+
+  function processMatch(matches, val, hitR, hitC) {
+    isProcessing = true;
+    const count = matches.length;
+    playPop(Math.min(count, 8));
+    
+    if (count > maxChain) maxChain = count;
+
+    // Spawn catalyst if match was 4 or bigger
+    const spawnCatalyst = count >= 4;
+
+    matches.forEach(({r, c}) => {
+      createTileExplosion(r, c, COLORS[val]);
+      grid[r][c] = null;
+    });
+
+    if (spawnCatalyst) {
+      grid[hitR][hitC] = CATALYST_TYPE;
+      createCatalystSpawnEffect(hitR, hitC);
+    }
+
+    const pts = count * 20 * (count > 3 ? 1.5 : 1) * surgeLevel;
+    score += Math.round(pts);
+    scoreEl.textContent = score;
+
+    addSurge(count * 3);
+
+    setTimeout(() => {
+      applyGravityAndRefill();
+    }, 180);
+  }
+
+  function addSurge(amount) {
+    surgeProgress += amount;
+    if (surgeProgress >= 100) {
+      surgeProgress = surgeProgress % 100;
+      surgeLevel++;
+      moves += 3; // Bonus moves!
+      movesEl.textContent = moves;
+      playSurgeDing();
+      shakeTime = 8;
+    }
+    coreFill.style.width = `${Math.min(surgeProgress, 100)}%`;
+    multLabel.textContent = `x${surgeLevel}.0 (+3 Mv/Lv)`;
+  }
+
+  function applyGravityAndRefill() {
+    // Drop down
+    for (let c = 0; c < GRID_SIZE; c++) {
+      let emptyRow = GRID_SIZE - 1;
+      for (let r = GRID_SIZE - 1; r >= 0; r--) {
+        if (grid[r][c] !== null) {
+          if (emptyRow !== r) {
+            grid[emptyRow][c] = grid[r][c];
+            grid[r][c] = null;
+          }
+          emptyRow--;
+        }
+      }
+      // Refill from top
+      for (let r = emptyRow; r >= 0; r--) {
+        grid[r][c] = Math.floor(Math.random() * COLORS.length);
+      }
+    }
+
+    ensureValidMoves();
+    isProcessing = false;
+
+    // Check game over
+    if (moves <= 0) {
+      endGame();
+    }
+  }
+
+  function endGame() {
+    isGameOver = true;
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(HIGH_KEY, bestScore);
+      bestEl.textContent = bestScore;
+    }
+    document.getElementById('final-score').textContent = score;
+    document.getElementById('final-best').textContent = bestScore;
+    document.getElementById('final-chain').textContent = maxChain;
+    document.getElementById('gameover-overlay').classList.remove('hidden');
+  }
+
+  function createTileExplosion(r, c, color) {
+    const rect = canvas.getBoundingClientRect();
+    const cellSize = rect.width / GRID_SIZE;
+    const cx = c * cellSize + cellSize / 2;
+    const cy = r * cellSize + cellSize / 2;
+
+    for (let i = 0; i < 8; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 2 + Math.random() * 4;
+      particles.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1.0,
+        decay: 0.04 + Math.random() * 0.03,
+        size: 3 + Math.random() * 4,
+        color: color || '#F59E0B'
+      });
+    }
+  }
+
+  function createCatalystSpawnEffect(r, c) {
+    const rect = canvas.getBoundingClientRect();
+    const cellSize = rect.width / GRID_SIZE;
+    const cx = c * cellSize + cellSize / 2;
+    const cy = r * cellSize + cellSize / 2;
+    for (let i = 0; i < 14; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 4 + Math.random() * 5;
+      particles.push({
+        x: cx,
+        y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1.0,
+        decay: 0.03,
+        size: 4 + Math.random() * 3,
+        color: '#FFFFFF'
+      });
+    }
+  }
+
+  function render() {
+    const rect = canvas.getBoundingClientRect();
+    const width = rect.width;
+    const cellSize = width / GRID_SIZE;
+
+    ctx.clearRect(0, 0, width, width);
+
+    ctx.save();
+    if (shakeTime > 0) {
+      const shakeMagnitude = 4;
+      ctx.translate((Math.random() - 0.5) * shakeMagnitude, (Math.random() - 0.5) * shakeMagnitude);
+      shakeTime--;
+    }
+
+    // Draw grid background slots
+    for (let r = 0; r < GRID_SIZE; r++) {
+      for (let c = 0; c < GRID_SIZE; c++) {
+        const x = c * cellSize;
+        const y = r * cellSize;
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.03)';
+        ctx.fillRect(x + 3, y + 3, cellSize - 6, cellSize - 6);
+      }
+    }
+
+    // Draw gems
+    const now = Date.now() * 0.003;
+    for (let r = 0; r < GRID_SIZE; r++) {
+      for (let c = 0; c < GRID_SIZE; c++) {
+        const val = grid[r][c];
+        if (val === null) continue;
+
+        const cx = c * cellSize + cellSize / 2;
+        const cy = r * cellSize + cellSize / 2;
+        const radius = (cellSize / 2) - 6;
+
+        if (val === CATALYST_TYPE) {
+          // Amber Catalyst core rendering
+          const pulse = Math.sin(now * 3) * 2;
+          ctx.save();
+          ctx.shadowColor = '#F59E0B';
+          ctx.shadowBlur = 12;
+          ctx.fillStyle = '#FFFFFF';
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius + pulse, 0, Math.PI * 2);
+          ctx.fill();
+
+          ctx.strokeStyle = '#F59E0B';
+          ctx.lineWidth = 3;
+          ctx.beginPath();
+          ctx.arc(cx, cy, radius + pulse - 2, 0, Math.PI * 2);
+          ctx.stroke();
+
+          // Cross indicator
+          ctx.fillStyle = '#F59E0B';
+          ctx.fillRect(cx - 2, cy - radius + 4, 4, (radius - 4) * 2);
+          ctx.fillRect(cx - radius + 4, cy - 2, (radius - 4) * 2, 4);
+          ctx.restore();
+        } else {
+          // Standard color node
+          const col = COLORS[val];
+          ctx.save();
+          ctx.fillStyle = col;
+          ctx.beginPath();
+          
+          // Smooth squircle shape
+          const pad = 6;
+          const x = c * cellSize + pad;
+          const y = r * cellSize + pad;
+          const size = cellSize - pad * 2;
+          const rRadius = 8;
+          
+          ctx.roundRect ? ctx.roundRect(x, y, size, size, rRadius) : ctx.rect(x, y, size, size);
+          ctx.fill();
+
+          // Inner bevel highlight
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.22)';
+          ctx.beginPath();
+          ctx.ellipse(cx, y + size * 0.25, size * 0.35, size * 0.12, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+    }
+
+    // Render Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx;
+      p.y += p.vy;
+      p.life -= p.decay;
+
+      if (p.life <= 0) {
+        particles.splice(i, 1);
+        continue;
+      }
+
+      ctx.save();
+      ctx.globalAlpha = p.life;
+      ctx.fillStyle = p.color;
+      ctx.shadowColor = p.color;
+      ctx.shadowBlur = 6;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, Math.max(0, p.size * p.life), 0, Math.PI * 2);
+      ctx.fill();
+      ctx.restore();
+    }
+
+    ctx.restore();
+    requestAnimationFrame(render);
+  }
+
+  // Input Listeners
+  canvas.addEventListener('pointerdown', (e) => {
+    handlePointer(e.clientX, e.clientY);
+  });
+
+  // UI Triggers
+  document.getElementById('start-btn').addEventListener('click', () => {
+    document.getElementById('start-overlay').classList.add('hidden');
+    resetGame();
+  });
+
+  document.getElementById('restart-btn').addEventListener('click', () => {
+    document.getElementById('gameover-overlay').classList.add('hidden');
+    resetGame();
+  });
+
+  document.getElementById('help-btn').addEventListener('click', () => {
+    document.getElementById('help-overlay').classList.remove('hidden');
+  });
+
+  document.getElementById('close-help-btn').addEventListener('click', () => {
+    document.getElementById('help-overlay').classList.add('hidden');
+  });
+
+  soundBtn.addEventListener('click', () => {
+    soundMuted = !soundMuted;
+    soundBtn.textContent = soundMuted ? '🔇' : '🔊';
+  });
+
+  function resetGame() {
+    score = 0;
+    moves = 20;
+    surgeProgress = 0;
+    surgeLevel = 1;
+    maxChain = 0;
+    isGameOver = false;
+    isProcessing = false;
+
+    scoreEl.textContent = '0';
+    movesEl.textContent = '20';
+    coreFill.style.width = '0%';
+    multLabel.textContent = 'x1.0';
+
+    resizeCanvas();
+    initGrid();
+  }
+
+  // Start the render loop
+  resizeCanvas();
+  requestAnimationFrame(render);
+})();
+</script>
+</body>
+</html>
