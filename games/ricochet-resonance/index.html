@@ -1,0 +1,360 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ricochet Resonance</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --accent: #EC4899; --bg: #0f172a; --text: #f8fafc; }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; user-select: none; }
+        body { margin: 0; padding: 0; background-color: var(--bg); color: var(--text); font-family: 'Outfit', sans-serif; overflow: hidden; height: 100dvh; display: flex; flex-direction: column; }
+        
+        .header { height: 60px; padding: 0 16px; display: flex; align-items: center; justify-content: space-between; background: rgba(15, 23, 42, 0.8); border-bottom: 1px solid rgba(236, 72, 153, 0.3); z-index: 10; }
+        .back-btn { text-decoration: none; color: var(--text); font-weight: 700; background: rgba(255, 255, 255, 0.1); padding: 6px 12px; border-radius: 8px; border: 1px solid var(--accent); transition: 0.2s; }
+        .back-btn:hover { background: var(--accent); }
+        .stats { display: flex; gap: 20px; font-weight: 700; }
+        .info-btn { background: none; border: 2px solid var(--text); color: var(--text); width: 30px; height: 30px; border-radius: 50%; cursor: pointer; font-weight: 700; opacity: 0.7; }
+        
+        #game-container { flex: 1; position: relative; width: 100%; overflow: hidden; touch-action: none; }
+        canvas { display: block; width: 100%; height: 100%; }
+        
+        .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 20px; text-align: center; z-index: 20; }
+        h1 { font-size: 3rem; margin: 0; color: var(--accent); text-shadow: 0 0 20px rgba(236, 72, 153, 0.5); }
+        p { max-width: 400px; line-height: 1.6; margin: 15px 0; }
+        .btn { background: var(--accent); color: white; border: none; padding: 12px 30px; font-size: 1.2rem; font-weight: 700; border-radius: 50px; cursor: pointer; transition: 0.2s; }
+        .btn:hover { transform: scale(1.05); filter: brightness(1.1); }
+        
+        .hidden { display: none !important; }
+        .controls-hint { position: absolute; bottom: 20px; font-size: 0.8rem; opacity: 0.5; width: 100%; text-align: center; }
+        
+        #vfx-msg { position: absolute; top: 100px; left: 50%; transform: translateX(-50%); font-size: 2rem; font-weight: 700; color: var(--accent); pointer-events: none; opacity: 0; transition: 0.3s; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>SCORE: <span id="score">0</span></div>
+            <div>BEST: <span id="best">0</span></div>
+        </div>
+        <button class="info-btn" id="help-btn">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        <div id="vfx-msg">COMBO!</div>
+        
+        <div id="start-screen" class="overlay">
+            <h1>RICOCHET</h1>
+            <p>Pull back and launch the energy orb. Shatter nodes before they disappear. Wall bounces increase your score multiplier!</p>
+            <button class="btn" onclick="startGame()">START SESSION</button>
+            <div class="controls-hint">Drag and release to aim & fire • Mobile & Mouse friendly</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 style="font-size: 2.5rem;">CORE DEPLETED</h1>
+            <p id="final-stats"></p>
+            <button class="btn" onclick="startGame()">REBOOT SYSTEM</button>
+        </div>
+
+        <div id="how-to" class="overlay hidden">
+            <h1 style="font-size: 2rem;">HOW TO PLAY</h1>
+            <p>1. Pull back (slingshot) to aim your orb.<br>2. Hit nodes to gain points and extra shots.<br>3. Bank shots off walls to boost multiplier.<br>4. Don't run out of energy orbs!</p>
+            <button class="btn" onclick="toggleHelp()">GOT IT</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const vfxMsg = document.getElementById('vfx-msg');
+        const slug = 'ricochet-resonance';
+
+        let score = 0;
+        let ammo = 5;
+        let gameState = 'START';
+        let bestScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        bestEl.innerText = bestScore;
+
+        let ball = { x: 0, y: 0, r: 12, vx: 0, vy: 0, active: false };
+        let drag = { active: false, startX: 0, startY: 0, currentX: 0, currentY: 0 };
+        let targets = [];
+        let particles = [];
+        let multiplier = 1;
+        let wallBounces = 0;
+
+        function resize() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+            if (!ball.active) {
+                ball.x = canvas.width / 2;
+                ball.y = canvas.height - 80;
+            }
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function spawnTarget() {
+            const margin = 50;
+            targets.push({
+                x: margin + Math.random() * (canvas.width - margin * 2),
+                y: margin + Math.random() * (canvas.height * 0.5),
+                r: 15 + Math.random() * 10,
+                life: 1.0,
+                pulse: 0
+            });
+        }
+
+        function createParticles(x, y, color) {
+            for (let i = 0; i < 15; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * 10, 
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1.0,
+                    color: color
+                });
+            }
+        }
+
+        function showMsg(text) {
+            vfxMsg.innerText = text;
+            vfxMsg.style.opacity = 1;
+            setTimeout(() => vfxMsg.style.opacity = 0, 800);
+        }
+
+        function startGame() {
+            score = 0;
+            ammo = 5;
+            targets = [];
+            particles = [];
+            gameState = 'PLAY';
+            scoreEl.innerText = score;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over').classList.add('hidden');
+            for (let i = 0; i < 4; i++) spawnTarget();
+            resetBall();
+        }
+
+        function resetBall() {
+            ball.active = false;
+            ball.vx = 0;
+            ball.vy = 0;
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height - 80;
+            wallBounces = 0;
+            if (ammo <= 0 && gameState === 'PLAY') gameOver();
+        }
+
+        function gameOver() {
+            gameState = 'OVER';
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+                bestEl.innerText = bestScore;
+            }
+            document.getElementById('final-stats').innerText = `Final Score: ${score}`;
+            document.getElementById('game-over').classList.remove('hidden');
+        }
+
+        function toggleHelp() {
+            document.getElementById('how-to').classList.toggle('hidden');
+        }
+        document.getElementById('help-btn').onclick = toggleHelp;
+
+        // Input Handling
+        const getPos = (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: clientX - rect.left, y: clientY - rect.top };
+        };
+
+        canvas.addEventListener('mousedown', (e) => {
+            if (ball.active || gameState !== 'PLAY') return;
+            const pos = getPos(e);
+            if (Math.hypot(pos.x - ball.x, pos.y - ball.y) < 50) {
+                drag.active = true;
+                drag.startX = ball.x;
+                drag.startY = ball.y;
+            }
+        });
+
+        window.addEventListener('mousemove', (e) => {
+            if (drag.active) {
+                const pos = getPos(e);
+                drag.currentX = pos.x;
+                drag.currentY = pos.y;
+            }
+        });
+
+        window.addEventListener('mouseup', () => {
+            if (drag.active) {
+                const dx = drag.startX - drag.currentX;
+                const dy = drag.startY - drag.currentY;
+                ball.vx = dx * 0.15;
+                ball.vy = dy * 0.15;
+                ball.active = true;
+                drag.active = false;
+                ammo--;
+            }
+        });
+
+        canvas.addEventListener('touchstart', (e) => {
+            if (ball.active || gameState !== 'PLAY') return;
+            const pos = getPos(e);
+            drag.active = true;
+            drag.startX = ball.x;
+            drag.startY = ball.y;
+            drag.currentX = pos.x;
+            drag.currentY = pos.y;
+        }, {passive: false});
+        canvas.addEventListener('touchmove', (e) => {
+            if (drag.active) {
+                const pos = getPos(e);
+                drag.currentX = pos.x;
+                drag.currentY = pos.y;
+            }
+        }, {passive: false});
+        canvas.addEventListener('touchend', () => {
+            if (drag.active) {
+                const dx = drag.startX - drag.currentX;
+                const dy = drag.startY - drag.currentY;
+                ball.vx = dx * 0.15;
+                ball.vy = dy * 0.15;
+                ball.active = true;
+                drag.active = false;
+                ammo--;
+            }
+        });
+
+        function update() {
+            if (gameState !== 'PLAY') return;
+
+            if (ball.active) {
+                ball.x += ball.vx;
+                ball.y += ball.vy;
+
+                // Bounce Walls
+                if (ball.x < ball.r || ball.x > canvas.width - ball.r) {
+                    ball.vx *= -1;
+                    wallBounces++;
+                }
+                if (ball.y < ball.r) {
+                    ball.vy *= -1;
+                    wallBounces++;
+                }
+
+                // Out of bounds (bottom)
+                if (ball.y > canvas.height + 100) resetBall();
+
+                // Collision Detection
+                targets.forEach((t, index) => {
+                    const dist = Math.hypot(ball.x - t.x, ball.y - t.y);
+                    if (dist < ball.r + t.r) {
+                        createParticles(t.x, t.y, '#EC4899');
+                        targets.splice(index, 1);
+                        const gain = (100 * (1 + wallBounces));
+                        score += gain;
+                        scoreEl.innerText = score;
+                        ammo += 1;
+                        if (wallBounces > 0) showMsg(`x${wallBounces + 1} MULTIPLIER!`);
+                        spawnTarget();
+                        if (Math.random() > 0.7) spawnTarget();
+                    }
+                });
+
+                // Friction
+                ball.vx *= 0.995;
+                ball.vy *= 0.995;
+                
+                if (Math.abs(ball.vx) + Math.abs(ball.vy) < 0.2) resetBall();
+            }
+
+            // Particles
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+
+            // Target Pulsing
+            targets.forEach(t => t.pulse += 0.05);
+        }
+
+        function draw() {
+            ctx.fillStyle = '#0f172a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Guidelines
+            if (drag.active) {
+                ctx.setLineDash([5, 5]);
+                ctx.strokeStyle = 'rgba(236, 72, 153, 0.5)';
+                ctx.beginPath();
+                ctx.moveTo(drag.startX, drag.startY);
+                ctx.lineTo(drag.startX + (drag.startX - drag.currentX), drag.startY + (drag.startY - drag.currentY));
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Targets
+            targets.forEach(t => {
+                const s = 1 + Math.sin(t.pulse) * 0.1;
+                ctx.fillStyle = 'rgba(236, 72, 153, 0.3)';
+                ctx.beginPath();
+                ctx.arc(t.x, t.y, t.r * s * 1.5, 0, Math.PI * 2);
+                ctx.fill();
+                
+                ctx.fillStyle = '#EC4899';
+                ctx.beginPath();
+                ctx.arc(t.x, t.y, t.r * s, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.strokeStyle = 'white';
+                ctx.lineWidth = 2;
+                ctx.stroke();
+            });
+
+            // Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            });
+            ctx.globalAlpha = 1;
+
+            // Ammo Display
+            ctx.fillStyle = 'white';
+            ctx.font = '700 14px Outfit';
+            ctx.textAlign = 'center';
+            for(let i=0; i<ammo; i++) {
+                ctx.beginPath();
+                ctx.arc(20 + i * 20, canvas.height - 20, 6, 0, Math.PI*2);
+                ctx.fill();
+            }
+            ctx.fillText("ENERGY CORES", 60, canvas.height - 35);
+
+            // Ball
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#EC4899';
+            ctx.fillStyle = ball.active ? '#EC4899' : '#fff';
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        loop();
+    </script>
+</body>
+</html>

@@ -2622,5 +2622,13 @@
     "category": "Puzzle",
     "accent": "#F59E0B",
     "addedAt": "2026-12-19T01:54:08Z"
+  },
+  {
+    "slug": "ricochet-resonance",
+    "title": "Ricochet Resonance",
+    "description": "Launch energy orbs to hit target nodes. Use wall bounces to multiply your score and keep the beat alive!",
+    "category": "Physics",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-19T07:28:44Z"
   }
 ]
