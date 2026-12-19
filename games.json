@@ -2614,5 +2614,13 @@
     "category": "Puzzle",
     "accent": "#14B8A6",
     "addedAt": "2026-12-18T22:39:19Z"
+  },
+  {
+    "slug": "flare-mimic",
+    "title": "Flare Mimic",
+    "description": "Watch the AI's glowing solar sequence and mimic it back faster than the duel timer to shatter its firewall.",
+    "category": "Puzzle",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-19T01:54:08Z"
   }
 ]

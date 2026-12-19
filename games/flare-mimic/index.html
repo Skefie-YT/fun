@@ -1,0 +1,603 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Flare Mimic — Fun Arcade</title>
+<style>
+  :root {
+    --bg: #09090b;
+    --surface: #18181b;
+    --surface-2: #27272a;
+    --border: rgba(255, 255, 255, 0.1);
+    --text: #fafafa;
+    --muted: #a1a1aa;
+    --accent: #F59E0B;
+    --accent-glow: rgba(245, 158, 11, 0.45);
+    --danger: #ef4444;
+    --success: #10b981;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; user-select: none; }
+  html, body {
+    width: 100%; height: 100dvh; overflow: hidden;
+    background: radial-gradient(circle at 50% 25%, #1c1408 0%, var(--bg) 70%);
+    color: var(--text);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    display: flex; flex-direction: column;
+  }
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px; gap: 10px;
+    background: rgba(9, 9, 11, 0.85);
+    border-bottom: 1px solid var(--border);
+    backdrop-filter: blur(8px);
+    z-index: 20;
+  }
+  .back-btn {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 12px; border-radius: 8px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); text-decoration: none; font-size: 13px; font-weight: 600;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .back-btn:hover { border-color: var(--accent); background: var(--surface-2); }
+  .hud {
+    display: flex; align-items: center; gap: 14px;
+    font-size: 13px; font-weight: 700; letter-spacing: 0.03em;
+  }
+  .hud-item { display: flex; flex-direction: column; align-items: center; line-height: 1.1; }
+  .hud-label { font-size: 10px; color: var(--muted); text-transform: uppercase; }
+  .hud-val { font-size: 15px; color: var(--text); font-variant-numeric: tabular-nums; }
+  .hud-val.accent { color: var(--accent); }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
+  .icon-btn {
+    width: 34px; height: 34px; border-radius: 8px;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); font-size: 15px; font-weight: 700;
+    cursor: pointer; display: grid; place-items: center;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .icon-btn:hover { border-color: var(--accent); background: var(--surface-2); }
+  main {
+    flex: 1; position: relative; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; padding: 12px 16px 20px;
+    overflow: hidden;
+  }
+  .duel-status {
+    width: 100%; max-width: 380px; margin-bottom: 14px;
+    display: flex; flex-direction: column; gap: 8px;
+  }
+  .status-row {
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 13px; font-weight: 700;
+  }
+  .phase-pill {
+    padding: 4px 10px; border-radius: 999px; font-size: 11px;
+    text-transform: uppercase; letter-spacing: 0.08em;
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--muted); transition: all 0.2s;
+  }
+  .phase-pill.ai { color: #fbbf24; border-color: rgba(245, 158, 11, 0.5); background: rgba(245, 158, 11, 0.12); }
+  .phase-pill.player { color: #34d399; border-color: rgba(16, 185, 129, 0.5); background: rgba(16, 185, 129, 0.12); }
+  .phase-pill.error { color: #f87171; border-color: rgba(239, 68, 68, 0.5); background: rgba(239, 68, 68, 0.15); }
+  .shields {
+    display: flex; align-items: center; gap: 5px;
+  }
+  .shield-dot {
+    width: 12px; height: 12px; border-radius: 50%;
+    background: var(--accent); box-shadow: 0 0 8px var(--accent-glow);
+    transition: transform 0.2s, opacity 0.2s, background 0.2s;
+  }
+  .shield-dot.lost { background: var(--surface-2); box-shadow: none; opacity: 0.35; transform: scale(0.8); }
+  .timer-track {
+    width: 100%; height: 6px; border-radius: 999px;
+    background: var(--surface); overflow: hidden; border: 1px solid var(--border);
+  }
+  .timer-fill {
+    width: 100%; height: 100%; border-radius: 999px;
+    background: linear-gradient(90deg, var(--accent), #fbbf24);
+    transform-origin: left center; transition: background 0.2s;
+  }
+  .timer-fill.low { background: linear-gradient(90deg, var(--danger), #f97316); }
+  .grid-wrap {
+    position: relative; width: 100%; max-width: 360px; aspect-ratio: 1 / 1;
+    display: grid; gap: 10px; padding: 12px;
+    background: rgba(24, 24, 27, 0.75);
+    border: 1px solid var(--border); border-radius: 20px;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255,255,255,0.06);
+    transition: transform 0.08s;
+  }
+  .grid-wrap.g3 { grid-template-columns: repeat(3, 1fr); }
+  .grid-wrap.g4 { grid-template-columns: repeat(4, 1fr); gap: 8px; }
+  .grid-wrap.shake { animation: shake 0.32s cubic-bezier(.36,.07,.19,.97) both; }
+  @keyframes shake {
+    10%, 90% { transform: translate3d(-2px, 0, 0); }
+    20%, 80% { transform: translate3d(4px, 0, 0); }
+    30%, 50%, 70% { transform: translate3d(-5px, 0, 0); }
+    40%, 60% { transform: translate3d(5px, 0, 0); }
+  }
+  .pad {
+    position: relative; border-radius: 14px;
+    background: linear-gradient(145deg, #222227, #151518);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    cursor: pointer; display: flex; align-items: center; justify-content: center;
+    transition: transform 0.08s, border-color 0.12s, box-shadow 0.12s, background 0.12s;
+    overflow: hidden;
+  }
+  .pad:active { transform: scale(0.95); }
+  .pad-key {
+    font-size: 11px; font-weight: 700; color: rgba(255,255,255,0.18);
+    pointer-events: none; position: absolute; bottom: 6px; right: 8px;
+  }
+  .pad-core {
+    width: 34%; height: 34%; border-radius: 50%;
+    background: rgba(255, 255, 255, 0.06);
+    transition: transform 0.12s, background 0.12s, box-shadow 0.12s;
+    pointer-events: none;
+  }
+  .pad.lit {
+    background: radial-gradient(circle at center, rgba(245, 158, 11, 0.38), rgba(245, 158, 11, 0.12));
+    border-color: var(--accent);
+    box-shadow: 0 0 24px var(--accent-glow), inset 0 0 14px rgba(245, 158, 11, 0.35);
+    transform: scale(0.97);
+  }
+  .pad.lit .pad-core {
+    background: #fef3c7;
+    box-shadow: 0 0 16px #fff, 0 0 28px var(--accent);
+    transform: scale(1.35);
+  }
+  .pad.hit-ok {
+    background: radial-gradient(circle at center, rgba(16, 185, 129, 0.38), rgba(16, 185, 129, 0.12));
+    border-color: var(--success);
+    box-shadow: 0 0 22px rgba(16, 185, 129, 0.45);
+  }
+  .pad.hit-ok .pad-core {
+    background: #d1fae5; box-shadow: 0 0 16px #10b981; transform: scale(1.35);
+  }
+  .pad.hit-err {
+    background: radial-gradient(circle at center, rgba(239, 68, 68, 0.45), rgba(239, 68, 68, 0.15));
+    border-color: var(--danger);
+    box-shadow: 0 0 22px rgba(239, 68, 68, 0.5);
+  }
+  .pad.hit-err .pad-core {
+    background: #fee2e2; box-shadow: 0 0 16px #ef4444; transform: scale(1.25);
+  }
+  canvas#fx {
+    position: fixed; inset: 0; width: 100%; height: 100%;
+    pointer-events: none; z-index: 15;
+  }
+  .controls-hint {
+    margin-top: 14px; font-size: 12px; color: var(--muted);
+    text-align: center; opacity: 0.85;
+  }
+  .overlay {
+    position: fixed; inset: 0; z-index: 30;
+    background: rgba(9, 9, 11, 0.86); backdrop-filter: blur(10px);
+    display: flex; align-items: center; justify-content: center; padding: 20px;
+    transition: opacity 0.2s;
+  }
+  .overlay.hidden { opacity: 0; pointer-events: none; }
+  .card {
+    width: 100%; max-width: 380px; background: var(--surface);
+    border: 1px solid var(--border); border-radius: 20px;
+    padding: 26px 22px; text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.7);
+  }
+  .card h1 { font-size: 28px; font-weight: 800; margin-bottom: 8px; letter-spacing: -0.02em; }
+  .card h1 span { color: var(--accent); }
+  .card p { font-size: 14px; color: var(--muted); line-height: 1.5; margin-bottom: 18px; }
+  .stats-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 20px;
+  }
+  .stat-box {
+    background: var(--bg); border: 1px solid var(--border); border-radius: 12px; padding: 10px;
+  }
+  .stat-box .lbl { font-size: 11px; color: var(--muted); text-transform: uppercase; }
+  .stat-box .val { font-size: 22px; font-weight: 800; color: var(--accent); margin-top: 2px; }
+  .btn-primary {
+    width: 100%; padding: 13px 18px; border-radius: 12px; border: none;
+    background: var(--accent); color: #09090b; font-size: 15px; font-weight: 800;
+    cursor: pointer; transition: transform 0.1s, filter 0.15s;
+    box-shadow: 0 8px 24px var(--accent-glow);
+  }
+  .btn-primary:hover { filter: brightness(1.08); }
+  .btn-primary:active { transform: scale(0.98); }
+  .rules-list {
+    text-align: left; font-size: 13px; color: var(--muted);
+    display: flex; flex-direction: column; gap: 8px; margin-bottom: 20px;
+  }
+  .rules-list li { margin-left: 18px; line-height: 1.4; }
+  .rules-list strong { color: var(--text); }
+</style>
+</head>
+<body>
+  <header>
+    <a href="../../" class="back-btn">&#8592; Back</a>
+    <div class="hud">
+      <div class="hud-item">
+        <span class="hud-label">Round</span>
+        <span class="hud-val" id="hud-round">1</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">Score</span>
+        <span class="hud-val accent" id="hud-score">0</span>
+      </div>
+      <div class="hud-item">
+        <span class="hud-label">Best</span>
+        <span class="hud-val" id="hud-best">0</span>
+      </div>
+    </div>
+    <div class="header-actions">
+      <button class="icon-btn" id="mute-btn" title="Toggle Sound" aria-label="Toggle Sound">&#128266;</button>
+      <button class="icon-btn" id="help-btn" title="How to Play" aria-label="How to Play">?</button>
+    </div>
+  </header>
+
+  <main>
+    <div class="duel-status">
+      <div class="status-row">
+        <span class="phase-pill" id="phase-pill">READY</span>
+        <div class="shields" id="shields">
+          <span class="shield-dot"></span>
+          <span class="shield-dot"></span>
+          <span class="shield-dot"></span>
+        </div>
+      </div>
+      <div class="timer-track">
+        <div class="timer-fill" id="timer-fill"></div>
+      </div>
+    </div>
+
+    <div class="grid-wrap g3" id="grid"></div>
+
+    <div class="controls-hint">Tap / Click pads or press keys 1-9 (3x3) to mimic the AI</div>
+  </main>
+
+  <canvas id="fx"></canvas>
+
+  <div class="overlay" id="start-overlay">
+    <div class="card">
+      <h1>Flare <span>Mimic</span></h1>
+      <p>Watch the AI's glowing solar sequence and mimic it back before the duel timer drains. Speed builds your combo!</p>
+      <button class="btn-primary" id="start-btn">Start Duel</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="gameover-overlay">
+    <div class="card">
+      <h1>Firewall <span>Breached</span></h1>
+      <p id="go-msg">Your shields depleted! Ready for a rematch?</p>
+      <div class="stats-grid">
+        <div class="stat-box">
+          <div class="lbl">Final Score</div>
+          <div class="val" id="go-score">0</div>
+        </div>
+        <div class="stat-box">
+          <div class="lbl">Best Score</div>
+          <div class="val" id="go-best">0</div>
+        </div>
+      </div>
+      <button class="btn-primary" id="retry-btn">Play Again</button>
+    </div>
+  </div>
+
+  <div class="overlay hidden" id="help-overlay">
+    <div class="card">
+      <h1>How to <span>Play</span></h1>
+      <ul class="rules-list">
+        <li><strong>Watch:</strong> The AI lights up a sequence of solar pads.</li>
+        <li><strong>Mimic:</strong> Repeat the exact sequence before the timer bar runs out.</li>
+        <li><strong>Shields:</strong> You have 3 shields. A wrong pad or timeout costs 1 shield and replays the sequence.</li>
+        <li><strong>Controls:</strong> Tap/click any pad, or use number keys <strong>1-9</strong> on 3x3 rounds.</li>
+      </ul>
+      <button class="btn-primary" id="close-help-btn">Got It</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  const SLUG = 'flare-mimic';
+  const BEST_KEY = 'fun_arcade_highscore_' + SLUG;
+  const NOTES = [261.63, 293.66, 329.63, 392.00, 440.00, 523.25, 587.33, 659.25, 783.99, 880.00, 987.77, 1046.50, 1174.66, 1318.51, 1567.98, 1760.00];
+
+  const gridEl = document.getElementById('grid');
+  const hudRound = document.getElementById('hud-round');
+  const hudScore = document.getElementById('hud-score');
+  const hudBest = document.getElementById('hud-best');
+  const phasePill = document.getElementById('phase-pill');
+  const shieldsEl = document.getElementById('shields');
+  const timerFill = document.getElementById('timer-fill');
+  const muteBtn = document.getElementById('mute-btn');
+  const helpBtn = document.getElementById('help-btn');
+  const startOverlay = document.getElementById('start-overlay');
+  const gameoverOverlay = document.getElementById('gameover-overlay');
+  const helpOverlay = document.getElementById('help-overlay');
+  const goScore = document.getElementById('go-score');
+  const goBest = document.getElementById('go-best');
+
+  const canvas = document.getElementById('fx');
+  const ctx = canvas.getContext('2d');
+  let particles = [];
+
+  let audioCtx = null;
+  let muted = false;
+
+  let bestScore = parseInt(localStorage.getItem(BEST_KEY) || '0', 10) || 0;
+  hudBest.textContent = bestScore;
+
+  let state = 'idle'; // idle | ai | player | gameover
+  let round = 1;
+  let score = 0;
+  let shields = 3;
+  let gridSize = 3;
+  let sequence = [];
+  let playerIdx = 0;
+  let timeMax = 5000;
+  let timeLeft = 5000;
+  let lastTick = 0;
+  let aiTimer = null;
+
+  function resizeCanvas() {
+    canvas.width = window.innerWidth * devicePixelRatio;
+    canvas.height = window.innerHeight * devicePixelRatio;
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  }
+  window.addEventListener('resize', resizeCanvas);
+  resizeCanvas();
+
+  function initAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (AC) audioCtx = new AC();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+  }
+
+  function playTone(freq, duration = 0.16, type = 'sine', vol = 0.18) {
+    if (muted || !audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+  }
+
+  function spawnParticles(el, color) {
+    const rect = el.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    for (let i = 0; i < 14; i++) {
+      const angle = Math.random() * Math.PI * 2;
+      const speed = 1.5 + Math.random() * 4.5;
+      particles.push({
+        x: cx, y: cy,
+        vx: Math.cos(angle) * speed,
+        vy: Math.sin(angle) * speed,
+        life: 1, color, size: 2.5 + Math.random() * 3
+      });
+    }
+  }
+
+  function buildGrid(size) {
+    gridSize = size;
+    gridEl.className = 'grid-wrap ' + (size === 4 ? 'g4' : 'g3');
+    gridEl.innerHTML = '';
+    const total = size * size;
+    for (let i = 0; i < total; i++) {
+      const pad = document.createElement('button');
+      pad.className = 'pad';
+      pad.type = 'button';
+      pad.dataset.idx = i;
+      pad.innerHTML = '<span class="pad-core"></span>' + (size === 3 ? `<span class="pad-key">${i + 1}</span>` : '');
+      pad.addEventListener('pointerdown', (e) => {
+        e.preventDefault();
+        handlePadInput(i);
+      });
+      gridEl.appendChild(pad);
+    }
+  }
+
+  function updateHUD() {
+    hudRound.textContent = round;
+    hudScore.textContent = score;
+    if (score > bestScore) {
+      bestScore = score;
+      localStorage.setItem(BEST_KEY, String(bestScore));
+      hudBest.textContent = bestScore;
+    }
+    const dots = shieldsEl.querySelectorAll('.shield-dot');
+    dots.forEach((d, i) => d.classList.toggle('lost', i >= shields));
+  }
+
+  function setPhase(mode, text) {
+    phasePill.className = 'phase-pill ' + mode;
+    phasePill.textContent = text;
+  }
+
+  function startGame() {
+    initAudio();
+    clearTimeout(aiTimer);
+    round = 1;
+    score = 0;
+    shields = 3;
+    sequence = [];
+    buildGrid(3);
+    updateHUD();
+    startOverlay.classList.add('hidden');
+    gameoverOverlay.classList.add('hidden');
+    nextRound();
+  }
+
+  function nextRound() {
+    if (round === 6 && gridSize !== 4) {
+      buildGrid(4);
+      sequence = [];
+    }
+    const total = gridSize * gridSize;
+    const targetLen = Math.min(2 + round, 12);
+    while (sequence.length < targetLen) {
+      sequence.push(Math.floor(Math.random() * total));
+    }
+    playAISequence();
+  }
+
+  function playAISequence() {
+    state = 'ai';
+    playerIdx = 0;
+    setPhase('ai', 'AI TRANSMITTING');
+    timerFill.style.transform = 'scaleX(1)';
+    timerFill.classList.remove('low');
+
+    const stepMs = Math.max(240, 520 - round * 22);
+    const litMs = Math.max(150, stepMs * 0.62);
+    let i = 0;
+
+    function step() {
+      if (state !== 'ai') return;
+      if (i >= sequence.length) {
+        startPlayerTurn();
+        return;
+      }
+      const idx = sequence[i];
+      const pad = gridEl.children[idx];
+      if (pad) {
+        pad.classList.add('lit');
+        playTone(NOTES[idx % NOTES.length], litMs / 1000, 'triangle', 0.16);
+        setTimeout(() => pad.classList.remove('lit'), litMs);
+      }
+      i++;
+      aiTimer = setTimeout(step, stepMs);
+    }
+    aiTimer = setTimeout(step, 420);
+  }
+
+  function startPlayerTurn() {
+    state = 'player';
+    playerIdx = 0;
+    setPhase('player', 'YOUR TURN');
+    timeMax = Math.max(2800, 1800 + sequence.length * 750 - round * 60);
+    timeLeft = timeMax;
+    lastTick = performance.now();
+  }
+
+  function handlePadInput(idx) {
+    if (state !== 'player') return;
+    initAudio();
+    const pad = gridEl.children[idx];
+    if (!pad) return;
+
+    if (idx === sequence[playerIdx]) {
+      pad.classList.add('hit-ok');
+      playTone(NOTES[idx % NOTES.length], 0.14, 'sine', 0.2);
+      spawnParticles(pad, '#10b981');
+      setTimeout(() => pad.classList.remove('hit-ok'), 160);
+      playerIdx++;
+
+      if (playerIdx >= sequence.length) {
+        const speedBonus = Math.round((timeLeft / timeMax) * 100);
+        score += sequence.length * 25 + speedBonus;
+        round++;
+        updateHUD();
+        state = 'ai';
+        setPhase('ai', 'FIREWALL HIT!');
+        playTone(880, 0.2, 'triangle', 0.15);
+        aiTimer = setTimeout(nextRound, 550);
+      }
+    } else {
+      triggerMistake(pad);
+    }
+  }
+
+  function triggerMistake(pad) {
+    state = 'ai';
+    shields--;
+    updateHUD();
+    setPhase('error', shields > 0 ? 'SHIELD HIT! RETRYING' : 'FIREWALL BREACHED');
+    playTone(130, 0.3, 'sawtooth', 0.2);
+    gridEl.classList.remove('shake');
+    void gridEl.offsetWidth;
+    gridEl.classList.add('shake');
+
+    if (pad) {
+      pad.classList.add('hit-err');
+      spawnParticles(pad, '#ef4444');
+      setTimeout(() => pad.classList.remove('hit-err'), 260);
+    }
+
+    if (shields <= 0) {
+      aiTimer = setTimeout(endGame, 500);
+    } else {
+      aiTimer = setTimeout(playAISequence, 750);
+    }
+  }
+
+  function endGame() {
+    state = 'gameover';
+    goScore.textContent = score;
+    goBest.textContent = bestScore;
+    gameoverOverlay.classList.remove('hidden');
+  }
+
+  function loop(now) {
+    if (state === 'player') {
+      const dt = now - lastTick;
+      lastTick = now;
+      timeLeft -= dt;
+      const ratio = Math.max(0, timeLeft / timeMax);
+      timerFill.style.transform = `scaleX(${ratio})`;
+      timerFill.classList.toggle('low', ratio < 0.3);
+      if (timeLeft <= 0) {
+        triggerMistake(null);
+      }
+    }
+
+    if (particles.length > 0) {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.035;
+        if (p.life <= 0) {
+          particles.splice(i, 1);
+          continue;
+        }
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.beginPath();
+        ctx.arc(p.x, p.y, p.size, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    } else {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  window.addEventListener('keydown', (e) => {
+    if (state !== 'player' || gridSize !== 3) return;
+    const n = parseInt(e.key, 10);
+    if (n >= 1 && n <= 9) handlePadInput(n - 1);
+  });
+
+  muteBtn.addEventListener('click', () => {
+    muted = !muted;
+    muteBtn.innerHTML = muted ? '&#128263;' : '&#128266;';
+  });
+  helpBtn.addEventListener('click', () => helpOverlay.classList.remove('hidden'));
+  document.getElementById('close-help-btn').addEventListener('click', () => helpOverlay.classList.add('hidden'));
+  document.getElementById('start-btn').addEventListener('click', startGame);
+  document.getElementById('retry-btn').addEventListener('click', startGame);
+
+  buildGrid(3);
+})();
+</script>
+</body>
+</html>
