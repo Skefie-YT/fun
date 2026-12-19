@@ -2638,5 +2638,13 @@
     "category": "Reflex",
     "accent": "#EC4899",
     "addedAt": "2026-12-19T13:53:03Z"
+  },
+  {
+    "slug": "grav-ricochet-clash",
+    "title": "Grav Ricochet Clash",
+    "description": "Slingshot your gravity-bending orb to shatter target nodes using tactical ricochets and orbital momentum!",
+    "category": "Physics",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-19T18:07:21Z"
   }
 ]
