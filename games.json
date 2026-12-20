@@ -2686,5 +2686,13 @@
     "category": "Reflex",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-20T16:50:05Z"
+  },
+  {
+    "slug": "swing-drift-velocity",
+    "title": "Swing Drift Velocity",
+    "description": "Hook into gravity anchors, build momentum, and slingshot through hazardous energy rings to reach the highest altitude!",
+    "category": "Physics",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-20T20:29:35Z"
   }
 ]

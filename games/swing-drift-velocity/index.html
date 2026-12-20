@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Swing Drift Velocity</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --accent: #EF4444; --bg: #0a0a0c; --text: #ffffff; }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: 'Orbitron', sans-serif; overflow: hidden; height: 100dvh; }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+        
+        .ui-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(0,0,0,0.85); z-index: 100; text-align: center; padding: 20px; transition: opacity 0.3s; }
+        .hidden { opacity: 0; pointer-events: none; }
+        
+        .hud { position: fixed; top: 0; left: 0; width: 100%; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; z-index: 50; pointer-events: none; }
+        .hud > * { pointer-events: auto; }
+        .back-btn { color: #fff; text-decoration: none; font-size: 14px; opacity: 0.8; padding: 5px 10px; border: 1px solid rgba(255,255,255,0.3); border-radius: 4px; }
+        .stats { text-align: right; font-size: 18px; }
+        
+        h1 { font-size: 2.5rem; margin: 0 0 10px; color: var(--accent); text-transform: uppercase; letter-spacing: 2px; }
+        p { max-width: 400px; line-height: 1.6; margin-bottom: 25px; color: #ccc; }
+        .btn { padding: 15px 40px; font-size: 1.2rem; font-family: inherit; background: var(--accent); border: none; color: white; cursor: pointer; border-radius: 50px; transition: transform 0.2s, box-shadow 0.2s; text-transform: uppercase; font-weight: bold; }
+        .btn:hover { transform: scale(1.05); box-shadow: 0 0 20px rgba(239, 68, 68, 0.4); }
+
+        .help-btn { background: rgba(255,255,255,0.1); border: none; color: white; width: 40px; height: 40px; border-radius: 50%; cursor: pointer; font-size: 20px; }
+        .controls-hint { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); opacity: 0.6; font-size: 12px; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>Score: <span id="scoreText">0</span></div>
+            <div style="font-size: 12px; opacity: 0.7;">Best: <span id="bestText">0</span></div>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <div id="startOverlay" class="ui-overlay">
+        <h1>Swing Drift</h1>
+        <p>Hold to grapple onto nearby anchors and swing. Release at peak momentum to launch yourself upward through the gates!</p>
+        <button class="btn" onclick="startGame()">Launch</button>
+    </div>
+
+    <div id="gameOverOverlay" class="ui-overlay hidden">
+        <h1 style="color:#fff">System Crash</h1>
+        <p>You fell into the void. Your energy signature reached <span id="finalScore">0</span>m.</p>
+        <button class="btn" onclick="startGame()">Retry</button>
+    </div>
+
+    <div id="helpOverlay" class="ui-overlay hidden" onclick="toggleHelp()">
+        <h1>How to Play</h1>
+        <p>Click and Hold anywhere to latch onto the nearest anchor point within range. Use physics momentum to swing like a pendulum. Release to fly upwards. Pass through red rings for bonus speed!</p>
+        <button class="btn">Got it</button>
+    </div>
+
+    <div class="controls-hint">Hold Mouse/Touch to Grapple</div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'swing-drift-velocity';
+        
+        let state = 'start';
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        document.getElementById('bestText').innerText = best;
+
+        // Game Constants
+        const GRAVITY = 0.22;
+        const DRAG = 0.992;
+        const GRAPPLE_RANGE = 280;
+        const ANCHOR_SPACING = 250;
+        const GATE_CHANCE = 0.4;
+
+        let player = {
+            x: 0, y: 0,
+            vx: 0, vy: 0,
+            radius: 12,
+            grappledTo: null,
+            angle: 0,
+            ropeLen: 0,
+            angularVel: 0
+        };
+
+        let anchors = [];
+        let gates = [];
+        let particles = [];
+        let viewY = 0;
+        let maxReachedY = 0;
+        let screenShake = 0;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            if(state === 'start') initGame();
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        function initGame() {
+            score = 0;
+            player.x = canvas.width / 2;
+            player.y = canvas.height - 100;
+            player.vx = 0;
+            player.vy = -10;
+            player.grappledTo = null;
+            viewY = player.y - canvas.height * 0.7;
+            maxReachedY = player.y;
+            anchors = [];
+            gates = [];
+            particles = [];
+            
+            // Initial anchors
+            for(let i=0; i<10; i++) {
+                spawnAnchor(canvas.height - i * ANCHOR_SPACING);
+            }
+            updateHUD();
+        }
+
+        function spawnAnchor(y) {
+            anchors.push({
+                x: 50 + Math.random() * (canvas.width - 100),
+                y: y,
+                active: true
+            });
+            if(Math.random() < GATE_CHANCE && y < canvas.height - 500) {
+                gates.push({
+                    x: Math.random() * canvas.width,
+                    y: y - ANCHOR_SPACING / 2,
+                    r: 45,
+                    collected: false
+                });
+            }
+        }
+
+        function startGame() {
+            state = 'playing';
+            document.getElementById('startOverlay').classList.add('hidden');
+            document.getElementById('gameOverOverlay').classList.add('hidden');
+            initGame();
+        }
+
+        function gameOver() {
+            state = 'gameOver';
+            document.getElementById('finalScore').innerText = score;
+            document.getElementById('gameOverOverlay').classList.remove('hidden');
+            if(score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, best);
+                document.getElementById('bestText').innerText = best;
+            }
+        }
+
+        function toggleHelp() {
+            document.getElementById('helpOverlay').classList.toggle('hidden');
+        }
+
+        function updateHUD() {
+            document.getElementById('scoreText').innerText = score;
+        }
+
+        // Input
+        let isPressing = false;
+        window.addEventListener('mousedown', () => isPressing = true);
+        window.addEventListener('mouseup', () => isPressing = false);
+        window.addEventListener('touchstart', (e) => { isPressing = true; e.preventDefault(); }, {passive: false});
+        window.addEventListener('touchend', () => isPressing = false);
+
+        function createExplosion(x, y, color, count) {
+            for(let i=0; i<count; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random()-0.5)*10,
+                    vy: (Math.random()-0.5)*10,
+                    life: 1.0,
+                    color: color
+                });
+            }
+        }
+
+        function update() {
+            if(state !== 'playing') return;
+
+            // Grapple Logic
+            if (isPressing && !player.grappledTo) {
+                let closest = null;
+                let minDist = GRAPPLE_RANGE;
+                anchors.forEach(a => {
+                    let d = Math.hypot(player.x - a.x, player.y - a.y);
+                    if (d < minDist) {
+                        minDist = d;
+                        closest = a;
+                    }
+                });
+                if (closest) {
+                    player.grappledTo = closest;
+                    player.ropeLen = minDist;
+                    player.angle = Math.atan2(player.y - closest.y, player.x - closest.x);
+                    // Transfer linear velocity to angular
+                    let speed = Math.hypot(player.vx, player.vy);
+                    let velAngle = Math.atan2(player.vy, player.vx);
+                    player.angularVel = (speed / player.ropeLen) * Math.sin(velAngle - player.angle);
+                }
+            } else if (!isPressing && player.grappledTo) {
+                // Release
+                let speed = player.angularVel * player.ropeLen;
+                player.vx = -speed * Math.sin(player.angle);
+                player.vy = speed * Math.cos(player.angle);
+                player.grappledTo = null;
+            }
+
+            if (player.grappledTo) {
+                // Swinging physics
+                let gravityEff = (GRAVITY / player.ropeLen) * Math.cos(player.angle);
+                player.angularVel -= gravityEff;
+                player.angularVel *= 0.998; // Friction
+                player.angle += player.angularVel;
+                player.x = player.grappledTo.x + Math.cos(player.angle) * player.ropeLen;
+                player.y = player.grappledTo.y + Math.sin(player.angle) * player.ropeLen;
+                player.vx = 0; player.vy = 0;
+            } else {
+                // Freefall physics
+                player.vy += GRAVITY;
+                player.vx *= DRAG;
+                player.vy *= DRAG;
+                player.x += player.vx;
+                player.y += player.vy;
+            }
+
+            // Boundaries
+            if (player.x < 0 || player.x > canvas.width) player.vx *= -0.8;
+            player.x = Math.max(0, Math.min(canvas.width, player.x));
+
+            // Score & Viewport
+            if (player.y < maxReachedY) {
+                maxReachedY = player.y;
+                let newScore = Math.floor((canvas.height - 100 - maxReachedY) / 10);
+                if(newScore > score) {
+                    score = newScore;
+                    updateHUD();
+                }
+            }
+
+            let targetViewY = player.y - canvas.height * 0.6;
+            viewY += (targetViewY - viewY) * 0.1;
+
+            // Gates collision
+            gates.forEach(g => {
+                if(!g.collected && Math.hypot(player.x - g.x, player.y - g.y) < g.r + player.radius) {
+                    g.collected = true;
+                    player.vy -= 12; // Boost
+                    screenShake = 10;
+                    createExplosion(g.x, g.y, '#EF4444', 15);
+                }
+            });
+
+            // Spawn infinite content
+            let highestAnchorY = anchors.length ? anchors[anchors.length-1].y : canvas.height;
+            if(highestAnchorY > viewY - 200) {
+                spawnAnchor(highestAnchorY - ANCHOR_SPACING);
+            }
+
+            // Cleanup
+            if(anchors.length > 20) anchors.shift();
+            if(gates.length > 10) gates.shift();
+
+            // Particles
+            particles.forEach(p => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+            });
+            particles = particles.filter(p => p.life > 0);
+
+            // Death condition
+            if (player.y > viewY + canvas.height + 100) {
+                gameOver();
+            }
+
+            if(screenShake > 0) screenShake *= 0.9;
+        }
+
+        function draw() {
+            ctx.fillStyle = '#0a0a0c';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            ctx.save();
+            if(screenShake > 1) {
+                ctx.translate((Math.random()-0.5)*screenShake, (Math.random()-0.5)*screenShake);
+            }
+            ctx.translate(0, -viewY);
+
+            // Draw Grid Lines
+            ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+            ctx.lineWidth = 1;
+            for(let i=0; i<20; i++) {
+                let gy = Math.floor(viewY / 100) * 100 + i*100;
+                ctx.beginPath();
+                ctx.moveTo(0, gy); ctx.lineTo(canvas.width, gy);
+                ctx.stroke();
+            }
+
+            // Draw Rope
+            if (player.grappledTo) {
+                ctx.strokeStyle = '#fff';
+                ctx.lineWidth = 2;
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.moveTo(player.x, player.y);
+                ctx.lineTo(player.grappledTo.x, player.grappledTo.y);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Draw Anchors
+            anchors.forEach(a => {
+                ctx.fillStyle = 'rgba(255,255,255,0.2)';
+                ctx.beginPath();
+                ctx.arc(a.x, a.y, 6, 0, Math.PI*2);
+                ctx.fill();
+                
+                let dist = Math.hypot(player.x - a.x, player.y - a.y);
+                if(dist < GRAPPLE_RANGE) {
+                    ctx.strokeStyle = `rgba(239, 68, 68, ${1 - dist/GRAPPLE_RANGE})`;
+                    ctx.lineWidth = 2;
+                    ctx.beginPath();
+                    ctx.arc(a.x, a.y, 10, 0, Math.PI*2);
+                    ctx.stroke();
+                }
+            });
+
+            // Draw Gates
+            gates.forEach(g => {
+                if(g.collected) return;
+                ctx.strokeStyle = '#EF4444';
+                ctx.lineWidth = 4;
+                ctx.beginPath();
+                ctx.arc(g.x, g.y, g.r, 0, Math.PI*2);
+                ctx.stroke();
+                ctx.fillStyle = 'rgba(239, 68, 68, 0.1)';
+                ctx.fill();
+            });
+
+            // Draw Particles
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            });
+            ctx.globalAlpha = 1.0;
+
+            // Draw Player
+            ctx.fillStyle = '#fff';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#EF4444';
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI*2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            ctx.restore();
+
+            requestAnimationFrame(() => {
+                update();
+                draw();
+            });
+        }
+
+        initGame();
+        draw();
+    </script>
+</body>
+</html>
