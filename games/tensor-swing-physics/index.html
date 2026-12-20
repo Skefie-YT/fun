@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Tensor Swing</title>
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0a0a0f;
+            --white: #f0f0f0;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: var(--white);
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+            touch-action: none;
+        }
+        .top-bar {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: linear-gradient(to bottom, rgba(0,0,0,0.8), transparent);
+            z-index: 10;
+        }
+        .back-btn {
+            color: var(--white);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: bold;
+            opacity: 0.8;
+        }
+        .stats {
+            text-align: center;
+        }
+        .score-val { font-size: 24px; font-weight: bold; color: var(--accent); }
+        .best-val { font-size: 12px; opacity: 0.6; }
+        .help-btn {
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            border: 2px solid var(--white);
+            background: transparent;
+            color: var(--white);
+            cursor: pointer;
+            font-weight: bold;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            text-align: center;
+            padding: 20px;
+            backdrop-filter: blur(5px);
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin: 0 0 10px 0; letter-spacing: 2px; }
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 18px;
+            font-weight: bold;
+            border-radius: 30px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.2s;
+        }
+        .btn:active { transform: scale(0.95); }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            font-size: 12px;
+            opacity: 0.5;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div class="top-bar">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                <div class="score-val" id="score">0</div>
+                <div class="best-val">BEST: <span id="best-score">0</span></div>
+            </div>
+            <button class="help-btn" onclick="toggleHelp()">?</button>
+        </div>
+
+        <canvas id="canvas"></canvas>
+
+        <div id="start-overlay" class="overlay">
+            <h1>TENSOR SWING</h1>
+            <p>Hook onto gravity nodes to climb.<br>Release to launch. Don't let the void catch you!</p>
+            <button class="btn" onclick="startGame()">START MISSION</button>
+        </div>
+
+        <div id="gameover-overlay" class="overlay hidden">
+            <h1 style="color: #ff4444;">CORE COLLAPSE</h1>
+            <p id="final-score-text">Height Reached: 0m</p>
+            <button class="btn" onclick="startGame()">REBOOT SYSTEM</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+            <h1>HOW TO PLAY</h1>
+            <ul style="text-align: left; line-height: 1.6;">
+                <li><b>Touch/Click:</b> Fire grapple to nearest node</li>
+                <li><b>Hold:</b> Swing and build momentum</li>
+                <li><b>Release:</b> Launch upward</li>
+                <li><b>Goal:</b> Climb as high as possible</li>
+            </ul>
+            <p style="font-size: 12px; margin-top: 20px;">(Tap anywhere to resume)</p>
+        </div>
+
+        <div class="controls-hint">DRAG OR HOLD TO SWING</div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best-score');
+        const startOverlay = document.getElementById('start-overlay');
+        const gameoverOverlay = document.getElementById('gameover-overlay');
+        const helpOverlay = document.getElementById('help-overlay');
+
+        let state = 'start';
+        let score = 0;
+        let bestScore = localStorage.getItem('fun_arcade_highscore_tensor-swing-physics') || 0;
+        bestEl.textContent = bestScore;
+
+        let player, nodes, particles, cameraY, voidY, lastNodeY, frame;
+        const ACCENT = '#E85D04';
+        const VOID_SPEED_BASE = 0.8;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        class Player {
+            constructor() {
+                this.x = canvas.width / 2;
+                this.y = canvas.height - 100;
+                this.vx = 0;
+                this.vy = 0;
+                this.radius = 8;
+                this.hookedNode = null;
+                this.hookLen = 0;
+                this.angle = 0;
+                this.angleV = 0;
+            }
+
+            update() {
+                if (this.hookedNode) {
+                    // Pendulum Physics
+                    let dx = this.x - this.hookedNode.x;
+                    let dy = this.y - this.hookedNode.y;
+                    this.angle = Math.atan2(dy, dx);
+                    
+                    let gravity = 0.25;
+                    let force = -gravity * Math.sin(this.angle);
+                    this.angleV += force / 40;
+                    this.angleV *= 0.995; // friction
+                    this.angle += this.angleV;
+
+                    this.x = this.hookedNode.x + Math.cos(this.angle) * this.hookLen;
+                    this.y = this.hookedNode.y + Math.sin(this.angle) * this.hookLen;
+
+                    this.vx = -this.angleV * this.hookLen * Math.sin(this.angle);
+                    this.vy = this.angleV * this.hookLen * Math.cos(this.angle);
+                } else {
+                    this.vy += 0.22; // Gravity
+                    this.vx *= 0.99; 
+                    this.x += this.vx;
+                    this.y += this.vy;
+                }
+
+                // Screen wrap X
+                if (this.x < 0) this.x = canvas.width;
+                if (this.x > canvas.width) this.x = 0;
+            }
+
+            draw() {
+                if (this.hookedNode) {
+                    ctx.beginPath();
+                    ctx.strokeStyle = ACCENT;
+                    ctx.lineWidth = 2;
+                    ctx.moveTo(this.x, this.y - cameraY);
+                    ctx.lineTo(this.hookedNode.x, this.hookedNode.y - cameraY);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+                ctx.fillStyle = '#fff';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = ACCENT;
+                ctx.beginPath();
+                ctx.arc(this.x, this.y - cameraY, this.radius, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        class Node {
+            constructor(y) {
+                this.x = 50 + Math.random() * (canvas.width - 100);
+                this.y = y;
+                this.radius = 12 + Math.random() * 8;
+                this.rot = 0;
+                this.rotS = (Math.random() - 0.5) * 0.05;
+            }
+            update() { this.rot += this.rotS; }
+            draw() {
+                ctx.save();
+                ctx.translate(this.x, this.y - cameraY);
+                ctx.rotate(this.rot);
+                ctx.strokeStyle = ACCENT;
+                ctx.lineWidth = 2;
+                ctx.strokeRect(-this.radius, -this.radius, this.radius*2, this.radius*2);
+                ctx.fillStyle = 'rgba(232, 93, 4, 0.2)';
+                ctx.fillRect(-4, -4, 8, 8);
+                ctx.restore();
+            }
+        }
+
+        function spawnNodes() {
+            while (lastNodeY > cameraY - canvas.height) {
+                lastNodeY -= 150 + Math.random() * 100;
+                nodes.push(new Node(lastNodeY));
+            }
+            if (nodes.length > 30) nodes.shift();
+        }
+
+        function startGame() {
+            player = new Player();
+            nodes = [new Node(canvas.height - 300), new Node(canvas.height - 550)];
+            particles = [];
+            cameraY = 0;
+            voidY = canvas.height + 200;
+            score = 0;
+            lastNodeY = canvas.height - 550;
+            state = 'playing';
+            startOverlay.classList.add('hidden');
+            gameoverOverlay.classList.add('hidden');
+            scoreEl.textContent = '0';
+            animate();
+        }
+
+        function gameOver() {
+            state = 'gameover';
+            gameoverOverlay.classList.remove('hidden');
+            document.getElementById('final-score-text').textContent = `Height Reached: ${score}m`;
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('fun_arcade_highscore_tensor-swing-physics', bestScore);
+                bestEl.textContent = bestScore;
+            }
+            cancelAnimationFrame(frame);
+        }
+
+        function toggleHelp() {
+            helpOverlay.classList.toggle('hidden');
+        }
+
+        function handleInput(down) {
+            if (state !== 'playing') return;
+            if (down) {
+                let bestDist = 300;
+                let target = null;
+                nodes.forEach(n => {
+                    let d = Math.hypot(player.x - n.x, player.y - n.y);
+                    if (d < bestDist) {
+                        bestDist = d;
+                        target = n;
+                    }
+                });
+                if (target) {
+                    player.hookedNode = target;
+                    player.hookLen = bestDist;
+                    let dx = player.x - target.x;
+                    let dy = player.y - target.y;
+                    player.angle = Math.atan2(dy, dx);
+                    // Calculate initial angular velocity from linear velocity
+                    let tangentialV = (-player.vx * Math.sin(player.angle) + player.vy * Math.cos(player.angle));
+                    player.angleV = tangentialV / player.hookLen;
+                }
+            } else {
+                player.hookedNode = null;
+            }
+        }
+
+        window.addEventListener('mousedown', () => handleInput(true));
+        window.addEventListener('mouseup', () => handleInput(false));
+        window.addEventListener('touchstart', (e) => { e.preventDefault(); handleInput(true); }, {passive: false});
+        window.addEventListener('touchend', (e) => { e.preventDefault(); handleInput(false); }, {passive: false});
+
+        function animate() {
+            if (state !== 'playing') return;
+            ctx.fillStyle = '#0a0a0f';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            // Smooth camera
+            let targetCam = player.y - canvas.height * 0.6;
+            cameraY += (targetCam - cameraY) * 0.1;
+
+            // Void Logic
+            let voidSpeed = VOID_SPEED_BASE + (score / 2000);
+            voidY -= voidSpeed;
+            if (voidY > cameraY + canvas.height + 200) voidY = cameraY + canvas.height + 200;
+
+            // Draw Void
+            ctx.fillStyle = 'rgba(232, 93, 4, 0.15)';
+            ctx.fillRect(0, voidY - cameraY, canvas.width, canvas.height);
+            ctx.strokeStyle = ACCENT;
+            ctx.lineWidth = 4;
+            ctx.beginPath();
+            for(let i=0; i<canvas.width; i+=20) {
+                ctx.lineTo(i, voidY - cameraY + Math.sin(Date.now()*0.005 + i*0.05)*10);
+            }
+            ctx.stroke();
+
+            spawnNodes();
+
+            nodes.forEach(n => {
+                n.update();
+                n.draw();
+            });
+
+            player.update();
+            player.draw();
+
+            // Update Score
+            let curHeight = Math.floor(Math.abs(player.y - (canvas.height - 100)) / 10);
+            if (curHeight > score) {
+                score = curHeight;
+                scoreEl.textContent = score;
+            }
+
+            // Fail check
+            if (player.y > voidY || player.y > cameraY + canvas.height + 200) {
+                gameOver();
+            }
+
+            frame = requestAnimationFrame(animate);
+        }
+    </script>
+</body>
+</html>

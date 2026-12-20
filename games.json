@@ -2662,5 +2662,13 @@
     "category": "Physics",
     "accent": "#10B981",
     "addedAt": "2026-12-20T00:29:59Z"
+  },
+  {
+    "slug": "tensor-swing-physics",
+    "title": "Tensor Swing",
+    "description": "Fling your energy hook between rotating nodes to escape the rising static storm and reach the digital zenith!",
+    "category": "Physics",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-20T05:55:13Z"
   }
 ]
