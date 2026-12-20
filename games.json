@@ -2678,5 +2678,13 @@
     "category": "Puzzle",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-20T11:40:19Z"
+  },
+  {
+    "slug": "orbit-slice-reflex",
+    "title": "Orbit Slice",
+    "description": "Tap to slice through energy cores exactly as they pass the orbiting blade to build your combo and survive the acceleration!",
+    "category": "Reflex",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-20T16:50:05Z"
   }
 ]
