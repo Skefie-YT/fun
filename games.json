@@ -2670,5 +2670,13 @@
     "category": "Physics",
     "accent": "#E85D04",
     "addedAt": "2026-12-20T05:55:13Z"
+  },
+  {
+    "slug": "logic-grid-fuse",
+    "title": "Logic Grid Fuse",
+    "description": "Place directional nodes on the grid to route the energy fuse and ignite every power core in a single continuous chain!",
+    "category": "Puzzle",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-20T11:40:19Z"
   }
 ]

@@ -1,0 +1,273 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Logic Grid Fuse</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #0EA5E9;
+            --bg: #0f172a;
+            --tile: #1e293b;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0; padding: 0; background: var(--bg);
+            color: var(--text); font-family: 'Outfit', sans-serif;
+            overflow: hidden; height: 100dvh; display: flex; flex-direction: column;
+        }
+        #ui-bar {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 20px; background: rgba(0,0,0,0.3); z-index: 10;
+        }
+        .back-btn { color: var(--text); text-decoration: none; font-weight: bold; font-size: 14px; }
+        .stats { display: flex; gap: 20px; font-size: 18px; font-weight: 700; }
+        .btn-icon { background: none; border: 1px solid var(--text); color: var(--text); 
+                    cursor: pointer; padding: 2px 10px; border-radius: 4px; }
+
+        #game-container {
+            flex: 1; position: relative; display: flex; justify-content: center; align-items: center;
+            padding: 10px; touch-action: none;
+        }
+
+        #grid {
+            display: grid; gap: 6px; position: relative;
+        }
+        .tile {
+            width: 60px; height: 60px; background: var(--tile); border-radius: 8px;
+            display: flex; justify-content: center; align-items: center;
+            cursor: pointer; position: relative; transition: transform 0.1s;
+        }
+        .tile:active { transform: scale(0.95); }
+        .tile.core { background: #334155; border: 2px solid var(--accent); box-shadow: 0 0 10px rgba(14, 165, 233, 0.4); }
+        .tile.active-path { background: var(--accent); }
+        .tile.ignited { background: #f59e0b; box-shadow: 0 0 15px #f59e0b; }
+        
+        .arrow { width: 0; height: 0; border-left: 10px solid transparent; border-right: 10px solid transparent; border-bottom: 20px solid var(--text); opacity: 0.3; }
+        .tile.placed .arrow { opacity: 1; border-bottom-color: var(--accent); }
+        .tile.ignited .arrow { border-bottom-color: white; }
+
+        .overlay {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9);
+            display: flex; flex-direction: column; justify-content: center; align-items: center;
+            z-index: 100; text-align: center; padding: 20px;
+        }
+        .hidden { display: none !important; }
+        h1 { margin: 0 0 10px; color: var(--accent); }
+        .menu-btn { 
+            background: var(--accent); border: none; color: white; padding: 12px 30px;
+            font-size: 18px; border-radius: 8px; cursor: pointer; font-weight: bold;
+            margin-top: 20px; transition: 0.2s;
+        }
+        .menu-btn:hover { opacity: 0.9; transform: translateY(-2px); }
+
+        .controls-hint { font-size: 12px; opacity: 0.6; margin-top: 20px; }
+    </style>
+</head>
+<body>
+
+    <div id="ui-bar">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <span>Level: <span id="cur-level">1</span></span>
+            <span>Best: <span id="best-score">0</span></span>
+        </div>
+        <button class="btn-icon" onclick="toggleHelp()">?</button>
+    </div>
+
+    <div id="game-container">
+        <div id="grid"></div>
+
+        <div id="start-overlay" class="overlay">
+            <h1>Logic Grid Fuse</h1>
+            <p>Click tiles to set direction arrows. Create a path that visits all Core nodes to trigger the Fuse!</p>
+            <button class="menu-btn" onclick="startGame()">Start System</button>
+            <div class="controls-hint">Click/Tap to rotate • Connect all Blue Cores</div>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h1>How to Play</h1>
+            <p>1. Tap grey tiles to change their arrow direction.<br>
+               2. The fuse starts from the Pulsing Source.<br>
+               3. You must route the energy through every Blue Core node.<br>
+               4. The level ends when the fuse creates a complete chain.</p>
+            <button class="menu-btn" onclick="toggleHelp()">Got it</button>
+        </div>
+
+        <div id="win-overlay" class="overlay hidden">
+            <h1 id="win-title">System Ignited!</h1>
+            <p id="win-desc">All cores stabilized.</p>
+            <button class="menu-btn" onclick="nextLevel()">Next Sector</button>
+        </div>
+    </div>
+
+    <script>
+        const SLUG = 'logic-grid-fuse';
+        const gridEl = document.getElementById('grid');
+        const levelDisplay = document.getElementById('cur-level');
+        const bestDisplay = document.getElementById('best-score');
+        
+        let state = {
+            level: 1,
+            gridSize: 4,
+            tiles: [],
+            cores: [],
+            startTile: {x: 0, y: 0},
+            isAnimating: false
+        };
+
+        function init() {
+            const saved = localStorage.getItem('fun_arcade_highscore_' + SLUG);
+            bestDisplay.innerText = saved || 0;
+        }
+
+        function startGame() {
+            document.getElementById('start-overlay').classList.add('hidden');
+            loadLevel(state.level);
+        }
+
+        function loadLevel(lvl) {
+            gridEl.innerHTML = '';
+            state.tiles = [];
+            state.cores = [];
+            state.isAnimating = false;
+            
+            // Increase complexity
+            state.gridSize = lvl < 5 ? 4 : (lvl < 12 ? 5 : 6);
+            gridEl.style.gridTemplateColumns = `repeat(${state.gridSize}, 60px)`;
+
+            state.startTile = { x: 0, y: Math.floor(Math.random() * state.gridSize) };
+            
+            // Generate Level Seed
+            const coreCount = Math.min(3 + Math.floor(lvl / 3), state.gridSize * 2);
+            const potentialCores = [];
+            
+            for (let y = 0; y < state.gridSize; y++) {
+                for (let x = 0; x < state.gridSize; x++) {
+                    const isStart = x === state.startTile.x && y === state.startTile.y;
+                    const tile = {
+                        x, y, 
+                        dir: -1, // -1: none, 0: top, 1: right, 2: bottom, 3: left
+                        isCore: false,
+                        isStart: isStart
+                    };
+                    
+                    if (!isStart) potentialCores.push(tile);
+                    state.tiles.push(tile);
+                }
+            }
+
+            // Pick random cores
+            for(let i=0; i<coreCount; i++) {
+                const idx = Math.floor(Math.random() * potentialCores.length);
+                const c = potentialCores.splice(idx, 1)[0];
+                c.isCore = true;
+                state.cores.push(c);
+            }
+
+            renderGrid();
+            levelDisplay.innerText = lvl;
+        }
+
+        function renderGrid() {
+            gridEl.innerHTML = '';
+            state.tiles.forEach(t => {
+                const div = document.createElement('div');
+                div.className = `tile ${t.isCore ? 'core' : ''} ${t.isStart ? 'active-path' : ''}`;
+                if (t.isStart) div.innerHTML = '<span>S</span>';
+                
+                if (t.dir !== -1) {
+                    const arrow = document.createElement('div');
+                    arrow.className = 'arrow';
+                    arrow.style.transform = `rotate(${t.dir * 90}deg)`;
+                    div.classList.add('placed');
+                    div.appendChild(arrow);
+                }
+
+                div.onclick = () => handleTileClick(t);
+                gridEl.appendChild(div);
+            });
+        }
+
+        function handleTileClick(tile) {
+            if (state.isAnimating) return;
+            // Cycle direction: 0-up, 1-right, 2-down, 3-left
+            tile.dir = (tile.dir + 1) % 4;
+            renderGrid();
+            checkPath();
+        }
+
+        function checkPath() {
+            let current = state.tiles.find(t => t.x === state.startTile.x && t.y === state.startTile.y);
+            let visited = new Set();
+            let path = [current];
+            
+            while (current) {
+                let nextX = current.x;
+                let nextY = current.y;
+                
+                if (current.dir === 0) nextY--;
+                else if (current.dir === 1) nextX++;
+                else if (current.dir === 2) nextY++;
+                else if (current.dir === 3) nextX--;
+                else break;
+
+                const next = state.tiles.find(t => t.x === nextX && t.y === nextY);
+                if (next && !visited.has(next)) {
+                    visited.add(next);
+                    path.push(next);
+                    current = next;
+                } else {
+                    break;
+                }
+            }
+
+            // Visual check if all cores are in the path
+            const coresHit = state.cores.filter(c => path.includes(c));
+            if (coresHit.length === state.cores.length) {
+                triggerWin(path);
+            }
+        }
+
+        function triggerWin(path) {
+            state.isAnimating = true;
+            let i = 0;
+            const interval = setInterval(() => {
+                const idx = path[i].y * state.gridSize + path[i].x;
+                gridEl.children[idx].classList.add('ignited');
+                
+                i++;
+                if (i >= path.length) {
+                    clearInterval(interval);
+                    setTimeout(() => {
+                        document.getElementById('win-overlay').classList.remove('hidden');
+                        updateHighScore();
+                    }, 500);
+                }
+            }, 100);
+        }
+
+        function nextLevel() {
+            state.level++;
+            document.getElementById('win-overlay').classList.add('hidden');
+            loadLevel(state.level);
+        }
+
+        function updateHighScore() {
+            const saved = parseInt(localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0);
+            if (state.level > saved) {
+                localStorage.setItem('fun_arcade_highscore_' + SLUG, state.level);
+                bestDisplay.innerText = state.level;
+            }
+        }
+
+        function toggleHelp() {
+            document.getElementById('help-overlay').classList.toggle('hidden');
+        }
+
+        init();
+    </script>
+</body>
+</html>
