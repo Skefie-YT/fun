@@ -2654,5 +2654,13 @@
     "category": "Puzzle",
     "accent": "#F59E0B",
     "addedAt": "2026-12-19T21:55:07Z"
+  },
+  {
+    "slug": "orbit-lever-stack",
+    "title": "Orbit Lever Stack",
+    "description": "Pivot a floating neon beam to catch falling geometric shapes and stack them high without tipping into the void!",
+    "category": "Physics",
+    "accent": "#10B981",
+    "addedAt": "2026-12-20T00:29:59Z"
   }
 ]

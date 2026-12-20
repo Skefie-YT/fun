@@ -1,0 +1,330 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Orbit Lever Stack</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #10B981;
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; touch-action: none; }
+        body {
+            margin: 0; padding: 0; background: var(--bg);
+            color: var(--text); font-family: 'Outfit', sans-serif;
+            overflow: hidden; display: flex; flex-direction: column;
+            height: 100dvh;
+        }
+        .top-bar {
+            height: 60px; padding: 0 20px; display: flex; align-items: center;
+            justify-content: space-between; background: rgba(15, 23, 42, 0.8);
+            border-bottom: 1px solid rgba(255, 255, 255, 0.1); z-index: 10;
+        }
+        .back-btn {
+            text-decoration: none; color: var(--text); font-weight: 700;
+            background: rgba(255, 255, 255, 0.1); padding: 8px 16px; border-radius: 8px;
+        }
+        .stats { display: flex; gap: 20px; font-weight: 700; }
+        .score-val { color: var(--accent); }
+        .btn-help {
+            width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--text);
+            background: none; color: var(--text); cursor: pointer; font-weight: 700;
+        }
+        #game-container {
+            flex: 1; position: relative; width: 100%; overflow: hidden;
+        }
+        canvas { width: 100%; height: 100%; display: block; }
+        .overlay {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, 0.95);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            text-align: center; padding: 20px; z-index: 20;
+        }
+        .hidden { display: none !important; }
+        h1 { font-size: 3rem; margin: 0 0 10px; color: var(--accent); }
+        .play-btn {
+            background: var(--accent); color: white; border: none; padding: 15px 40px;
+            font-size: 1.5rem; font-weight: 700; border-radius: 12px; cursor: pointer;
+            margin-top: 20px; transition: transform 0.2s;
+        }
+        .play-btn:active { transform: scale(0.95); }
+        .controls-hint {
+            position: absolute; bottom: 20px; left: 0; right: 0; text-align: center;
+            opacity: 0.6; font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="top-bar">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>Score: <span id="score-display" class="score-val">0</span></div>
+            <div>Best: <span id="best-display" class="score-val">0</span></div>
+        </div>
+        <button class="btn-help" onclick="toggleHelp()">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>ORBIT LEVER</h1>
+            <p>Pivot the floating beam to catch falling shapes.<br>Balance the weight to stack them into the neon sky.</p>
+            <button class="play-btn" onclick="startGame()">START MISSION</button>
+            <div class="controls-hint">Move Mouse or Touch to pivot the beam</div>
+        </div>
+
+        <div id="help-screen" class="overlay hidden">
+            <h2>How to Play</h2>
+            <p>1. Move your finger/mouse left and right to tilt the central beam.<br>
+               2. Catch falling neon shapes to earn points.<br>
+               3. If a shape falls off the beam, it's Game Over!<br>
+               4. Watch out: as the stack grows, the physics get heavier!</p>
+            <button class="play-btn" onclick="toggleHelp()">GOT IT</button>
+        </div>
+
+        <div id="game-over-screen" class="overlay hidden">
+            <h2 style="color: #ef4444;">MISSION FAILED</h2>
+            <p id="final-score-text"></p>
+            <button class="play-btn" onclick="startGame()">TRY AGAIN</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreDisplay = document.getElementById('score-display');
+        const bestDisplay = document.getElementById('best-display');
+        
+        let score = 0;
+        let bestScore = localStorage.getItem('fun_arcade_highscore_orbit-lever-stack') || 0;
+        let gameState = 'START';
+        let mouseX = 0;
+        
+        // Physics constants
+        const GRAVITY = 0.15;
+        const FRICTION = 0.98;
+        const BEAM_WIDTH = 240;
+        const BEAM_HEIGHT = 15;
+
+        let beam = {
+            x: 0, y: 0, angle: 0, targetAngle: 0,
+            rotationSpeed: 0
+        };
+
+        let blocks = [];
+        let particles = [];
+        let spawnTimer = 0;
+
+        bestDisplay.innerText = bestScore;
+
+        function resize() {
+            canvas.width = canvas.offsetWidth;
+            canvas.height = canvas.offsetHeight;
+            beam.x = canvas.width / 2;
+            beam.y = canvas.height * 0.75;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        canvas.addEventListener('mousemove', (e) => {
+            mouseX = e.clientX;
+            updateBeamTarget();
+        });
+
+        canvas.addEventListener('touchmove', (e) => {
+            mouseX = e.touches[0].clientX;
+            updateBeamTarget();
+        });
+
+        function updateBeamTarget() {
+            // Map mouse X to angle (-45 to 45 degrees)
+            let ratio = (mouseX / window.innerWidth) - 0.5;
+            beam.targetAngle = ratio * Math.PI * 0.5;
+        }
+
+        function startGame() {
+            score = 0;
+            blocks = [];
+            particles = [];
+            spawnTimer = 0;
+            beam.angle = 0;
+            beam.targetAngle = 0;
+            scoreDisplay.innerText = "0";
+            gameState = 'PLAYING';
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over-screen').classList.add('hidden');
+        }
+
+        function toggleHelp() {
+            document.getElementById('help-screen').classList.toggle('hidden');
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('fun_arcade_highscore_orbit-lever-stack', bestScore);
+                bestDisplay.innerText = bestScore;
+            }
+            document.getElementById('final-score-text').innerText = "You stacked " + score + " units!";
+            document.getElementById('game-over-screen').classList.remove('hidden');
+        }
+
+        function createBlock() {
+            const size = 30 + Math.random() * 20;
+            return {
+                x: Math.random() * (canvas.width - 100) + 50,
+                y: -50,
+                width: size,
+                height: size,
+                vx: (Math.random() - 0.5) * 2,
+                vy: 0,
+                angle: Math.random() * Math.PI,
+                va: (Math.random() - 0.5) * 0.1,
+                color: `hsl(${Math.random() * 60 + 140}, 80%, 60%)`,
+                onBeam: false,
+                offsetX: 0 // Position relative to beam pivot when landed
+            };
+        }
+
+        function createExplosion(x, y, color) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * 6, 
+                    vy: (Math.random() - 0.5) * 6, 
+                    life: 1.0,
+                    color
+                });
+            }
+        }
+
+        function update() {
+            if (gameState !== 'PLAYING') return;
+
+            // Smoothly tilt beam
+            beam.angle += (beam.targetAngle - beam.angle) * 0.1;
+
+            spawnTimer++;
+            if (spawnTimer > 120 - Math.min(score, 60)) {
+                blocks.push(createBlock());
+                spawnTimer = 0;
+            }
+
+            for (let i = blocks.length - 1; i >= 0; i--) {
+                let b = blocks[i];
+                
+                if (!b.onBeam) {
+                    b.vy += GRAVITY;
+                    b.x += b.vx;
+                    b.y += b.vy;
+                    b.angle += b.va;
+
+                    // Collision with beam
+                    // Simplified point-to-rotated-line collision
+                    let dx = b.x - beam.x;
+                    let dy = b.y - beam.y;
+                    // Rotate point back to beam local space
+                    let localY = dx * Math.sin(-beam.angle) + dy * Math.cos(-beam.angle);
+                    let localX = dx * Math.cos(-beam.angle) - dy * Math.sin(-beam.angle);
+
+                    if (Math.abs(localY) < 15 && Math.abs(localX) < BEAM_WIDTH/2 && b.vy > 0) {
+                        b.onBeam = true;
+                        b.offsetX = localX;
+                        score++;
+                        scoreDisplay.innerText = score;
+                        createExplosion(b.x, b.y, b.color);
+                    }
+                } else {
+                    // Physics for blocks already on the beam
+                    // Slide based on angle
+                    let slideAcc = Math.sin(beam.angle) * 0.4;
+                    b.offsetX += slideAcc * 5; 
+                    
+                    // Global position based on beam rotation
+                    b.x = beam.x + b.offsetX * Math.cos(beam.angle);
+                    b.y = beam.y + b.offsetX * Math.sin(beam.angle) - 10;
+                    b.angle = beam.angle;
+
+                    // Fall off edge
+                    if (Math.abs(b.offsetX) > BEAM_WIDTH / 2 + 10) {
+                        b.onBeam = false;
+                        b.vy = 2;
+                    }
+                }
+
+                if (b.y > canvas.height + 100) {
+                    gameOver();
+                }
+            }
+
+            // Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Beam
+            ctx.save();
+            ctx.translate(beam.x, beam.y);
+            ctx.rotate(beam.angle);
+            
+            // Glow
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#10B981';
+            
+            ctx.fillStyle = '#10B981';
+            ctx.fillRect(-BEAM_WIDTH/2, -BEAM_HEIGHT/2, BEAM_WIDTH, BEAM_HEIGHT);
+            
+            // Pivot point
+            ctx.fillStyle = '#fff';
+            ctx.beginPath();
+            ctx.arc(0, 0, 5, 0, Math.PI*2);
+            ctx.fill();
+            ctx.restore();
+
+            // Draw Blocks
+            blocks.forEach(b => {
+                ctx.save();
+                ctx.translate(b.x, b.y);
+                ctx.rotate(b.angle);
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = b.color;
+                ctx.fillStyle = b.color;
+                ctx.fillRect(-b.width/2, -b.height/2, b.width, b.height);
+                ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+                ctx.strokeRect(-b.width/2, -b.height/2, b.width, b.height);
+                ctx.restore();
+            });
+
+            // Draw Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            });
+            ctx.globalAlpha = 1;
+        }
+
+        function loop() {
+            update();
+            draw();
+            requestAnimationFrame(loop);
+        }
+
+        loop();
+    </script>
+</body>
+</html>
