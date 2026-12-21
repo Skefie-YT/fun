@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kinetic Drift</title>
+    <style>
+        :root {
+            --accent: #EF4444;
+            --bg: #0f172a;
+            --ui: #1e293b;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0; background: var(--bg); color: white; font-family: 'Segoe UI', system-ui, sans-serif;
+            overflow: hidden; height: 100dvh; display: flex; flex-direction: column;
+        }
+        #ui-bar {
+            height: 60px; padding: 0 20px; display: flex; align-items: center; justify-content: space-between;
+            background: rgba(15, 23, 42, 0.8); backdrop-filter: blur(5px); z-index: 10;
+        }
+        .back-btn {
+            color: white; text-decoration: none; font-weight: bold; background: var(--ui); padding: 8px 16px; border-radius: 6px;
+        }
+        .stats { display: flex; gap: 20px; font-weight: 600; }
+        #game-container {
+            flex: 1; position: relative; width: 100%; overflow: hidden;
+        }
+        canvas {
+            width: 100%; height: 100%; display: block; background: #0b1121;
+        }
+        .overlay {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, 0.95);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 20px; text-align: center; z-index: 20;
+        }
+        .hidden { display: none !important; }
+        h1 { margin-top: 0; color: var(--accent); font-size: 2.5rem; }
+        p { max-width: 400px; line-height: 1.5; color: #94a3b8; }
+        button {
+            background: var(--accent); border: none; color: white; padding: 12px 32px;
+            border-radius: 8px; font-size: 1.2rem; cursor: pointer; font-weight: bold;
+            margin-top: 20px; transition: transform 0.1s;
+        }
+        button:active { transform: scale(0.95); }
+        .how-to-btn { background: var(--ui); margin-left: 10px; width: 40px; height: 40px; border-radius: 50%; padding: 0; }
+        .controls-hint {
+            position: absolute; bottom: 20px; left: 0; right: 0; text-align: center;
+            color: #475569; font-size: 0.9rem;
+        }
+    </style>
+</head>
+<body>
+
+<div id="ui-bar">
+    <a href="../../" class="back-btn">Back</a>
+    <div class="stats">
+        <div>SCORE: <span id="score-display">0</span></div>
+        <div>BEST: <span id="best-display">0</span></div>
+    </div>
+    <button class="how-to-btn" onclick="toggleHelp()">?</button>
+</div>
+
+<div id="game-container">
+    <canvas id="gameCanvas"></canvas>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="overlay">
+        <h1>KINETIC DRIFT</h1>
+        <p>Hold the screen or press Space to orbit the nearest anchor point. Use centrifugal force to sling yourself through gaps and avoid the plasma shards!</p>
+        <button onclick="startGame()">START MISSION</button>
+        <div class="controls-hint">Space or Hold to Drift</div>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="game-over-screen" class="overlay hidden">
+        <h1 id="over-title">CRITICAL ERROR</h1>
+        <p>Your core was shattered by the energy storm.</p>
+        <div style="font-size: 2rem; margin: 10px 0;" id="final-score">0</div>
+        <button onclick="startGame()">RETRY</button>
+    </div>
+
+    <!-- Help Overlay -->
+    <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+        <h1>HOW TO PLAY</h1>
+        <p>1. You are a glowing core drifting through space.<br>2. HOLD to activate your kinetic tether to the nearest anchor.<br>3. RELEASE to sling yourself away.<br>4. Avoid red plasma shards.<br>5. Collect yellow energy bits for bonus points.</p>
+        <button>GOT IT</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const slug = 'kinetic-drift-survival';
+    
+    let score = 0;
+    let best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+    document.getElementById('best-display').innerText = best;
+
+    let animationId;
+    let gameState = 'START';
+    let isPressing = false;
+
+    const player = {
+        x: 0, y: 0,
+        vx: 0, vy: 0,
+        radius: 8,
+        color: '#60A5FA',
+        trail: []
+    };
+
+    let anchors = [];
+    let shards = [];
+    let pickups = [];
+    let particles = [];
+    let camera = { x: 0, y: 0 };
+    let frameCount = 0;
+
+    function resize() {
+        canvas.width = canvas.clientWidth;
+        canvas.height = canvas.clientHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Input handling
+    const handleDown = (e) => { e.preventDefault(); isPressing = true; };
+    const handleUp = (e) => { e.preventDefault(); isPressing = false; };
+
+    window.addEventListener('mousedown', handleDown);
+    window.addEventListener('mouseup', handleUp);
+    window.addEventListener('touchstart', handleDown, {passive: false});
+    window.addEventListener('touchend', handleUp, {passive: false});
+    window.addEventListener('keydown', (e) => { if(e.code === 'Space') isPressing = true; });
+    window.addEventListener('keyup', (e) => { if(e.code === 'Space') isPressing = false; });
+
+    function toggleHelp() {
+        document.getElementById('help-overlay').classList.toggle('hidden');
+    }
+
+    function startGame() {
+        gameState = 'PLAY';
+        score = 0;
+        frameCount = 0;
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-over-screen').classList.add('hidden');
+        document.getElementById('score-display').innerText = '0';
+        
+        player.x = canvas.width / 2;
+        player.y = canvas.height / 2;
+        player.vx = 2;
+        player.vy = 0;
+        player.trail = [];
+        
+        anchors = [];
+        shards = [];
+        pickups = [];
+        particles = [];
+        
+        // Initial anchors
+        spawnAnchor(player.x + 100, player.y);
+        spawnAnchor(player.x - 100, player.y + 150);
+
+        if (animationId) cancelAnimationFrame(animationId);
+        update();
+    }
+
+    function spawnAnchor(x, y) {
+        anchors.push({ x, y, id: Math.random() });
+    }
+
+    function spawnShard() {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 600;
+        shards.push({
+            x: player.x + Math.cos(angle) * dist,
+            y: player.y + Math.sin(angle) * dist,
+            vx: (Math.random() - 0.5) * 4,
+            vy: (Math.random() - 0.5) * 4,
+            size: 15 + Math.random() * 10
+        });
+    }
+
+    function spawnPickup() {
+        const angle = Math.random() * Math.PI * 2;
+        const dist = 200 + Math.random() * 300;
+        pickups.push({
+            x: player.x + Math.cos(angle) * dist,
+            y: player.y + Math.sin(angle) * dist,
+            size: 6
+        });
+    }
+
+    function gameOver() {
+        gameState = 'OVER';
+        document.getElementById('game-over-screen').classList.remove('hidden');
+        document.getElementById('final-score').innerText = Math.floor(score);
+        if (score > best) {
+            best = Math.floor(score);
+            localStorage.setItem('fun_arcade_highscore_' + slug, best);
+            document.getElementById('best-display').innerText = best;
+        }
+    }
+
+    function update() {
+        if (gameState !== 'PLAY') return;
+        frameCount++;
+
+        // Gravity/Centripetal Force Logic
+        let nearest = null;
+        let minDist = Infinity;
+
+        anchors.forEach(a => {
+            let d = Math.hypot(player.x - a.x, player.y - a.y);
+            if (d < minDist) {
+                minDist = d;
+                nearest = a;
+            }
+        });
+
+        if (isPressing && nearest) {
+            let dx = nearest.x - player.x;
+            let dy = nearest.y - player.y;
+            let dist = Math.hypot(dx, dy);
+            let force = 0.45;
+            player.vx += (dx / dist) * force;
+            player.vy += (dy / dist) * force;
+        }
+
+        // Drag for stability
+        player.vx *= 0.99;
+        player.vy *= 0.99;
+        
+        player.x += player.vx;
+        player.y += player.vy;
+
+        // Trail
+        if (frameCount % 3 === 0) {
+            player.trail.push({x: player.x, y: player.y, alpha: 1});
+            if (player.trail.length > 20) player.trail.shift();
+        }
+
+        // Camera follow
+        camera.x += (player.x - canvas.width / 2 - camera.x) * 0.1;
+        camera.y += (player.y - canvas.height / 2 - camera.y) * 0.1;
+
+        // Spawning logic
+        if (frameCount % 120 === 0) spawnAnchor(player.x + (Math.random()-0.5)*800, player.y + (Math.random()-0.5)*800);
+        if (frameCount % 60 === 0) spawnShard();
+        if (frameCount % 180 === 0) spawnPickup();
+
+        // Scoring
+        score += 0.05;
+        document.getElementById('score-display').innerText = Math.floor(score);
+
+        // Cleanup far away entities
+        anchors = anchors.filter(a => Math.hypot(player.x - a.x, player.y - a.y) < 1500);
+        shards = shards.filter(s => Math.hypot(player.x - s.x, player.y - s.y) < 1500);
+
+        // Update Shards and Check Collision
+        shards.forEach(s => {
+            s.x += s.vx;
+            s.y += s.vy;
+            if (Math.hypot(player.x - s.x, player.y - s.y) < player.radius + s.size * 0.7) {
+                gameOver();
+            }
+        });
+
+        // Pickups
+        pickups = pickups.filter(p => {
+            if (Math.hypot(player.x - p.x, player.y - p.y) < player.radius + p.size) {
+                score += 50;
+                return false;
+            }
+            return true;
+        });
+
+        draw();
+        animationId = requestAnimationFrame(update);
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        ctx.save();
+        ctx.translate(-camera.x, -camera.y);
+
+        // Grid lines
+        ctx.strokeStyle = '#1e293b';
+        ctx.lineWidth = 1;
+        const grid = 100;
+        const startX = Math.floor(camera.x / grid) * grid;
+        const startY = Math.floor(camera.y / grid) * grid;
+        for(let x = startX; x < startX + canvas.width + grid; x += grid) {
+            ctx.beginPath(); ctx.moveTo(x, camera.y); ctx.lineTo(x, camera.y + canvas.height); ctx.stroke();
+        }
+        for(let y = startY; y < startY + canvas.height + grid; y += grid) {
+            ctx.beginPath(); ctx.moveTo(camera.x, y); ctx.lineTo(camera.x + canvas.width, y); ctx.stroke();
+        }
+
+        // Draw Anchors
+        anchors.forEach(a => {
+            ctx.fillStyle = '#334155';
+            ctx.beginPath();
+            ctx.arc(a.x, a.y, 12, 0, Math.PI*2);
+            ctx.fill();
+            ctx.strokeStyle = '#64748b';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            // Visual connection if pressing
+            if (isPressing) {
+                let dist = Math.hypot(player.x - a.x, player.y - a.y);
+                // Find nearest again for line drawing
+                let active = anchors.reduce((prev, curr) => 
+                    Math.hypot(player.x - curr.x, player.y - curr.y) < Math.hypot(player.x - prev.x, player.y - prev.y) ? curr : prev
+                );
+                if (a === active) {
+                    ctx.setLineDash([5, 5]);
+                    ctx.beginPath();
+                    ctx.moveTo(player.x, player.y);
+                    ctx.lineTo(a.x, a.y);
+                    ctx.stroke();
+                    ctx.setLineDash([]);
+                }
+            }
+        });
+
+        // Draw Pickups
+        pickups.forEach(p => {
+            ctx.fillStyle = '#fbbf24';
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, p.size, 0, Math.PI*2);
+            ctx.fill();
+            ctx.shadowBlur = 10; ctx.shadowColor = '#fbbf24';
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        });
+
+        // Draw Player Trail
+        player.trail.forEach((t, i) => {
+            ctx.globalAlpha = i / player.trail.length * 0.5;
+            ctx.fillStyle = player.color;
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, player.radius * (i / player.trail.length), 0, Math.PI * 2);
+            ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+
+        // Draw Player
+        ctx.fillStyle = player.color;
+        ctx.beginPath();
+        ctx.arc(player.x, player.y, player.radius, 0, Math.PI*2);
+        ctx.fill();
+        ctx.shadowBlur = 15; ctx.shadowColor = player.color;
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Draw Shards
+        shards.forEach(s => {
+            ctx.fillStyle = '#EF4444';
+            ctx.beginPath();
+            // Hexagonal look
+            for(let i=0; i<6; i++) {
+                let ang = i * Math.PI / 3 + frameCount * 0.05;
+                let px = s.x + Math.cos(ang) * s.size;
+                let py = s.y + Math.sin(ang) * s.size;
+                if(i===0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+            }
+            ctx.closePath();
+            ctx.fill();
+            ctx.shadowBlur = 5; ctx.shadowColor = '#EF4444';
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        });
+
+        ctx.restore();
+    }
+
+</script>
+</body>
+</html>

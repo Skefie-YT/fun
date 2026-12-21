@@ -2694,5 +2694,13 @@
     "category": "Physics",
     "accent": "#EF4444",
     "addedAt": "2026-12-20T20:29:35Z"
+  },
+  {
+    "slug": "kinetic-drift-survival",
+    "title": "Kinetic Drift",
+    "description": "Drift around energy anchors to build momentum and dodge a tightening storm of lethal plasma shards!",
+    "category": "Reflex",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-21T00:13:51Z"
   }
 ]
