@@ -1,0 +1,390 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Chroma Link Cascade</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg: #0f172a;
+            --accent: #EF4444;
+            --card: #1e293b;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        .header {
+            height: 60px;
+            padding: 0 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(0,0,0,0.3);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            z-index: 50;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: bold;
+            padding: 8px 12px;
+            border-radius: 8px;
+            background: rgba(255,255,255,0.1);
+        }
+        .scores {
+            display: flex;
+            gap: 20px;
+            font-size: 0.9rem;
+        }
+        .score-val {
+            color: var(--accent);
+            font-weight: bold;
+            display: block;
+        }
+        #game-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+        }
+        #board {
+            display: grid;
+            gap: 8px;
+            max-width: 100%;
+            max-height: 100%;
+            transition: opacity 0.3s;
+        }
+        .tile {
+            width: 60px;
+            height: 60px;
+            background: var(--card);
+            border-radius: 12px;
+            position: relative;
+            cursor: pointer;
+            transition: transform 0.2s cubic-bezier(0.175, 0.885, 0.32, 1.275), background 0.2s;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            overflow: hidden;
+        }
+        .tile:active {
+            transform: scale(0.9);
+        }
+        .tile-line {
+            position: absolute;
+            width: 100%;
+            height: 12px;
+            border-radius: 6px;
+            background: var(--line-color, #475569);
+            transform-origin: center;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+            padding: 2rem;
+            text-align: center;
+        }
+        .hidden {
+            display: none !important;
+        }
+        h1 {
+            color: var(--accent);
+            margin: 0 0 1rem;
+            font-size: 2.5rem;
+        }
+        p {
+            line-height: 1.6;
+            margin-bottom: 2rem;
+            max-width: 400px;
+        }
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 12px 32px;
+            border-radius: 50px;
+            font-weight: bold;
+            font-size: 1.1rem;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(239, 68, 68, 0.3);
+        }
+        .btn:hover { transform: scale(1.05); }
+        .btn:active { transform: scale(0.95); }
+        
+        #vfx-layer {
+            position: absolute;
+            top: 0; left: 0; pointer-events: none;
+            width: 100%; height: 100%;
+        }
+
+        @media (max-height: 600px) {
+            .tile { width: 45px; height: 45px; }
+            h1 { font-size: 1.8rem; }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="scores">
+            <div>Score: <span id="score-current" class="score-val">0</span></div>
+            <div>Best: <span id="score-best" class="score-val">0</span></div>
+        </div>
+        <button id="help-btn" style="background:none; border: 1px solid white; color: white; border-radius: 50%; width: 30px; height: 30px; cursor: pointer;">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="vfx-layer"></canvas>
+        <div id="board"></div>
+
+        <!-- Screens -->
+        <div id="start-screen" class="overlay">
+            <h1>CHROMA LINK</h1>
+            <p>Rotate tiles to align colored lines. When same-colored lines connect, they explode in a chain reaction! Clear the board to earn moves.</p>
+            <div style="margin-bottom: 20px; font-weight: bold;" id="moves-left-start">Moves: 25</div>
+            <button class="btn" onclick="game.init()">START GAME</button>
+        </div>
+
+        <div id="game-over-screen" class="overlay hidden">
+            <h1 id="game-over-title">GRID LOCKED</h1>
+            <p id="game-over-msg">No moves remaining.</p>
+            <div style="font-size: 1.5rem; margin-bottom: 1rem;">Final Score: <span id="final-score">0</span></div>
+            <button class="btn" onclick="game.init()">PLAY AGAIN</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>1. Tap a tile to rotate it 90&deg;.<br>2. Align matching colored lines between adjacent tiles.<br>3. Connected colors pulse and then explode, giving you bonus moves and score.<br>4. Don't run out of moves!</p>
+            <button class="btn" onclick="document.getElementById('help-overlay').classList.add('hidden')">GOT IT</button>
+        </div>
+    </div>
+
+    <script>
+        const COLORS = ['#EF4444', '#3B82F6', '#10B981', '#F59E0B', '#A855F7'];
+        const GRID_SIZE = 6;
+        const INITIAL_MOVES = 20;
+
+        class Game {
+            constructor() {
+                this.score = 0;
+                this.bestScore = parseInt(localStorage.getItem('fun_arcade_highscore_chroma-link-cascade')) || 0;
+                this.moves = INITIAL_MOVES;
+                this.board = [];
+                this.isAnimating = false;
+                this.ctx = document.getElementById('vfx-layer').getContext('2d');
+                this.particles = [];
+                
+                document.getElementById('score-best').textContent = this.bestScore;
+                document.getElementById('help-btn').onclick = () => document.getElementById('help-overlay').classList.toggle('hidden');
+                this.resizeCanvas();
+                window.onresize = () => this.resizeCanvas();
+                this.loop();
+            }
+
+            resizeCanvas() {
+                const c = document.getElementById('vfx-layer');
+                c.width = window.innerWidth;
+                c.height = window.innerHeight;
+            }
+
+            init() {
+                this.score = 0;
+                this.moves = INITIAL_MOVES;
+                this.updateHUD();
+                this.isAnimating = false;
+                document.getElementById('start-screen').classList.add('hidden');
+                document.getElementById('game-over-screen').classList.add('hidden');
+                this.createBoard();
+            }
+
+            createBoard() {
+                const boardEl = document.getElementById('board');
+                boardEl.innerHTML = '';
+                boardEl.style.gridTemplateColumns = `repeat(${GRID_SIZE}, 1fr)`;
+                this.board = [];
+
+                for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
+                    const tile = {
+                        id: i,
+                        rotation: Math.floor(Math.random() * 4) * 90,
+                        colorIndex: Math.floor(Math.random() * COLORS.length),
+                        element: null
+                    };
+                    
+                    const div = document.createElement('div');
+                    div.className = 'tile';
+                    div.style.setProperty('--line-color', COLORS[tile.colorIndex]);
+                    
+                    const line = document.createElement('div');
+                    line.className = 'tile-line';
+                    line.style.transform = `rotate(${tile.rotation}deg)`;
+                    div.appendChild(line);
+                    
+                    div.onclick = () => this.rotateTile(i);
+                    
+                    boardEl.appendChild(div);
+                    tile.element = div;
+                    tile.lineEl = line;
+                    this.board.push(tile);
+                }
+                this.checkChain(false); // Initial check without deduction
+            }
+
+            rotateTile(index) {
+                if (this.isAnimating || this.moves <= 0) return;
+                
+                this.moves--;
+                this.board[index].rotation += 90;
+                this.board[index].lineEl.style.transform = `rotate(${this.board[index].rotation}deg)`;
+                this.updateHUD();
+                
+                setTimeout(() => this.checkChain(true), 250);
+            }
+
+            checkChain(deductMoves) {
+                this.isAnimating = true;
+                let toExplode = new Set();
+
+                for (let i = 0; i < this.board.length; i++) {
+                    const neighbors = this.getConnectedNeighbors(i);
+                    if (neighbors.length > 0) {
+                        toExplode.add(i);
+                        neighbors.forEach(n => toExplode.add(n));
+                    }
+                }
+
+                if (toExplode.size > 0) {
+                    this.explodeTiles(Array.from(toExplode));
+                } else {
+                    this.isAnimating = false;
+                    if (this.moves <= 0) this.gameOver();
+                }
+            }
+
+            getConnectedNeighbors(idx) {
+                const row = Math.floor(idx / GRID_SIZE);
+                const col = idx % GRID_SIZE;
+                const tile = this.board[idx];
+                const normRot = (tile.rotation % 180) === 0 ? 'H' : 'V';
+                
+                const found = [];
+                const directions = [];
+                if (normRot === 'H') directions.push({r:0, c:-1}, {r:0, c:1});
+                else directions.push({r:-1, c:0}, {r:1, c:0});
+
+                directions.forEach(d => {
+                    const nr = row + d.r, nc = col + d.c;
+                    if (nr >= 0 && nr < GRID_SIZE && nc >= 0 && nc < GRID_SIZE) {
+                        const nIdx = nr * GRID_SIZE + nc;
+                        const nTile = this.board[nIdx];
+                        const nNormRot = (nTile.rotation % 180) === 0 ? 'H' : 'V';
+                        if (tile.colorIndex === nTile.colorIndex && normRot === nNormRot) {
+                            found.push(nIdx);
+                        }
+                    }
+                });
+                return found;
+            }
+
+            explodeTiles(indices) {
+                indices.forEach(idx => {
+                    const t = this.board[idx];
+                    const rect = t.element.getBoundingClientRect();
+                    this.createParticles(rect.left + rect.width/2, rect.top + rect.height/2, COLORS[t.colorIndex]);
+                    
+                    t.element.style.transform = 'scale(0)';
+                    t.element.style.opacity = '0';
+                });
+
+                this.score += indices.length * 10;
+                if (indices.length > 3) this.moves += Math.floor(indices.length / 2);
+                this.updateHUD();
+
+                setTimeout(() => {
+                    indices.forEach(idx => {
+                        const t = this.board[idx];
+                        t.colorIndex = Math.floor(Math.random() * COLORS.length);
+                        t.rotation = Math.floor(Math.random() * 4) * 90;
+                        t.element.style.setProperty('--line-color', COLORS[t.colorIndex]);
+                        t.lineEl.style.transform = `rotate(${t.rotation}deg)`;
+                        t.element.style.transform = 'scale(1)';
+                        t.element.style.opacity = '1';
+                    });
+                    
+                    setTimeout(() => this.checkChain(false), 300);
+                }, 500);
+            }
+
+            updateHUD() {
+                document.getElementById('score-current').textContent = this.score;
+                document.getElementById('moves-left-start').textContent = `Moves: ${this.moves}`;
+                if (this.score > this.bestScore) {
+                    this.bestScore = this.score;
+                    document.getElementById('score-best').textContent = this.bestScore;
+                    localStorage.setItem('fun_arcade_highscore_chroma-link-cascade', this.bestScore);
+                }
+            }
+
+            gameOver() {
+                document.getElementById('game-over-screen').classList.remove('hidden');
+                document.getElementById('final-score').textContent = this.score;
+            }
+
+            createParticles(x, y, color) {
+                for (let i = 0; i < 12; i++) {
+                    this.particles.push({
+                        x, y,
+                        vx: (Math.random() - 0.5) * 10,
+                        vy: (Math.random() - 0.5) * 10,
+                        life: 1.0,
+                        color
+                    });
+                }
+            }
+
+            loop() {
+                this.ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+                this.particles.forEach((p, i) => {
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    p.vy += 0.2;
+                    p.life -= 0.02;
+                    if (p.life <= 0) this.particles.splice(i, 1);
+                    
+                    this.ctx.globalAlpha = p.life;
+                    this.ctx.fillStyle = p.color;
+                    this.ctx.beginPath();
+                    this.ctx.arc(p.x, p.y, 4, 0, Math.PI * 2);
+                    this.ctx.fill();
+                });
+                requestAnimationFrame(() => this.loop());
+            }
+        }
+
+        const game = new Game();
+    </script>
+</body>
+</html>

@@ -2702,5 +2702,13 @@
     "category": "Reflex",
     "accent": "#EF4444",
     "addedAt": "2026-12-21T00:13:51Z"
+  },
+  {
+    "slug": "chroma-link-cascade",
+    "title": "Chroma Link Cascade",
+    "description": "Tap tiles to rotate them and create chain-reacting color links. Align matching colors to trigger explosive cascades!",
+    "category": "Puzzle",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-21T06:53:53Z"
   }
 ]
