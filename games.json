@@ -2710,5 +2710,13 @@
     "category": "Puzzle",
     "accent": "#EF4444",
     "addedAt": "2026-12-21T06:53:53Z"
+  },
+  {
+    "slug": "teal-torrent",
+    "title": "Teal Torrent",
+    "description": "Charge colored tiles to 4 to detonate 4-way color-converting waves and trigger massive chain reactions before moves run out.",
+    "category": "Puzzle",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-21T23:28:01Z"
   }
 ]
