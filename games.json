@@ -2726,5 +2726,13 @@
     "category": "Physics",
     "accent": "#F59E0B",
     "addedAt": "2026-12-22T05:36:06Z"
+  },
+  {
+    "slug": "prism-sentry-defense",
+    "title": "Prism Sentry",
+    "description": "Rotate your defensive prism and fire pulse bursts to protect your core from waves of void invaders.",
+    "category": "Action",
+    "accent": "#E85D04",
+    "addedAt": "2026-12-22T13:31:38Z"
   }
 ]

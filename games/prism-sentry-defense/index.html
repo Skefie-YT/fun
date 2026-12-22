@@ -1,0 +1,428 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Prism Sentry</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0a0a0c;
+            --text: #ffffff;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            touch-action: none;
+        }
+        body {
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #game-container {
+            position: relative;
+            flex-grow: 1;
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            overflow: hidden;
+            background: radial-gradient(circle, #1a1a20 0%, #0a0a0c 100%);
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .hud-item {
+            font-size: 14px;
+            letter-spacing: 1px;
+        }
+        .back-btn, .help-btn, .mute-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid var(--accent);
+            color: var(--text);
+            padding: 8px 12px;
+            cursor: pointer;
+            pointer-events: auto;
+            text-decoration: none;
+            font-size: 12px;
+            border-radius: 4px;
+            transition: background 0.2s;
+        }
+        .back-btn:hover, .help-btn:hover {
+            background: var(--accent);
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            text-align: center;
+            z-index: 100;
+        }
+        .overlay h1 {
+            color: var(--accent);
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            text-shadow: 0 0 10px var(--accent);
+        }
+        .overlay p {
+            margin: 10px 0 25px;
+            line-height: 1.5;
+            max-width: 400px;
+        }
+        .btn-main {
+            background: var(--accent);
+            border: none;
+            color: white;
+            padding: 15px 40px;
+            font-family: inherit;
+            font-size: 1.2rem;
+            font-weight: bold;
+            cursor: pointer;
+            border-radius: 50px;
+            box-shadow: 0 0 15px var(--accent);
+        }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            width: 100%;
+            text-align: center;
+            font-size: 10px;
+            opacity: 0.6;
+            pointer-events: none;
+        }
+        .hidden {
+            display: none !important;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <div class="hud">
+            <a href="../../" class="back-btn">Back</a>
+            <div class="hud-item">SCORE: <span id="score">0</span></div>
+            <div class="hud-item">BEST: <span id="best">0</span></div>
+            <div>
+                <button class="mute-btn" id="muteBtn">🔊</button>
+                <button class="help-btn" id="helpBtn">?</button>
+            </div>
+        </div>
+
+        <canvas id="canvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>PRISM SENTRY</h1>
+            <p>The Void Swarm is approaching. Rotate your orbital turret and fire pulses to incinerate enemies before they reach your core.</p>
+            <button class="btn-main" id="startBtn">START MISSION</button>
+            <div class="controls-hint">MOUSE/TOUCH TO AIM & FIRE | SPACE TO SHOOT</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1>CORE BREACHED</h1>
+            <p>Your defense has collapsed. The system is offline.</p>
+            <div style="font-size: 24px; margin-bottom: 20px;">SCORE: <span id="final-score">0</span></div>
+            <button class="btn-main" id="restartBtn">REBOOT SENTRY</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>1. Move mouse or touch to rotate your turret.<br>2. Click, tap, or press Space to fire pulse beams.<br>3. Don't let the void particles touch your central core.<br>4. Multipliers increase as you destroy enemies in quick succession.</p>
+            <button class="btn-main" id="closeHelpBtn">RESUME</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const finalScoreEl = document.getElementById('final-score');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over');
+        const helpOverlay = document.getElementById('help-overlay');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const helpBtn = document.getElementById('helpBtn');
+        const closeHelpBtn = document.getElementById('closeHelpBtn');
+        const muteBtn = document.getElementById('muteBtn');
+
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_prism-sentry-defense') || 0;
+        let gameActive = false;
+        let angle = 0;
+        let lastTime = 0;
+        let spawnTimer = 0;
+        let particles = [];
+        let enemies = [];
+        let projectiles = [];
+        let mouse = { x: 0, y: 0 };
+        let isMuted = false;
+
+        bestEl.innerText = best;
+
+        // Sfx via Web Audio
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSfx(freq, type, duration) {
+            if (isMuted) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(10, audioCtx.currentTime + duration);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.linearRampToValueAtTime(0, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function resize() {
+            canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+            canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function spawnEnemy() {
+            const dist = Math.max(canvas.width, canvas.height) / 2 + 50;
+            const theta = Math.random() * Math.PI * 2;
+            enemies.push({
+                x: canvas.offsetWidth / 2 + Math.cos(theta) * dist,
+                y: canvas.offsetHeight / 2 + Math.sin(theta) * dist,
+                speed: 1.2 + (score / 1000),
+                radius: 8 + Math.random() * 6
+            });
+        }
+
+        function spawnParticle(x, y, color) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    life: 1.0,
+                    color
+                });
+            }
+        }
+
+        function fire() {
+            if (!gameActive) return;
+            playSfx(400, 'square', 0.1);
+            projectiles.push({
+                x: canvas.offsetWidth / 2 + Math.cos(angle) * 35,
+                y: canvas.offsetHeight / 2 + Math.sin(angle) * 35,
+                vx: Math.cos(angle) * 8,
+                vy: Math.sin(angle) * 8,
+                radius: 4
+            });
+        }
+
+        const updateControls = (e) => {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            mouse.x = clientX - rect.left;
+            mouse.y = clientY - rect.top;
+            angle = Math.atan2(mouse.y - canvas.offsetHeight / 2, mouse.x - canvas.offsetWidth / 2);
+        };
+
+        canvas.addEventListener('mousemove', updateControls);
+        canvas.addEventListener('touchmove', updateControls);
+        canvas.addEventListener('mousedown', (e) => { updateControls(e); fire(); });
+        canvas.addEventListener('touchstart', (e) => { updateControls(e); fire(); });
+        window.addEventListener('keydown', (e) => { if (e.code === 'Space') fire(); });
+
+        muteBtn.onclick = () => {
+            isMuted = !isMuted;
+            muteBtn.innerText = isMuted ? '🔇' : '🔊';
+        };
+
+        startBtn.onclick = () => {
+            startScreen.classList.add('hidden');
+            initGame();
+        };
+
+        restartBtn.onclick = () => {
+            gameOverScreen.classList.add('hidden');
+            initGame();
+        };
+
+        helpBtn.onclick = () => helpOverlay.classList.toggle('hidden');
+        closeHelpBtn.onclick = () => helpOverlay.classList.add('hidden');
+
+        function initGame() {
+            score = 0;
+            scoreEl.innerText = score;
+            enemies = [];
+            projectiles = [];
+            particles = [];
+            gameActive = true;
+            spawnTimer = 0;
+            requestAnimationFrame(gameLoop);
+            if (audioCtx.state === 'suspended') audioCtx.resume();
+        }
+
+        function gameOver() {
+            gameActive = false;
+            finalScoreEl.innerText = score;
+            gameOverScreen.classList.remove('hidden');
+            if (score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_prism-sentry-defense', best);
+                bestEl.innerText = best;
+            }
+            playSfx(100, 'sawtooth', 0.5);
+        }
+
+        function gameLoop(time) {
+            if (!gameActive) return;
+            const dt = (time - lastTime) / 16;
+            lastTime = time;
+
+            ctx.clearRect(0, 0, canvas.offsetWidth, canvas.offsetHeight);
+
+            const centerX = canvas.offsetWidth / 2;
+            const centerY = canvas.offsetHeight / 2;
+
+            // Spawn
+            spawnTimer += dt;
+            if (spawnTimer > Math.max(15, 60 - (score / 50))) {
+                spawnEnemy();
+                spawnTimer = 0;
+            }
+
+            // Core
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 20, 0, Math.PI * 2);
+            ctx.fillStyle = '#111';
+            ctx.strokeStyle = '#E85D04';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fill();
+            // Core Inner
+            ctx.beginPath();
+            ctx.arc(centerX, centerY, 10 + Math.sin(time/200)*3, 0, Math.PI * 2);
+            ctx.fillStyle = '#E85D04';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#E85D04';
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            // Turret
+            ctx.save();
+            ctx.translate(centerX, centerY);
+            ctx.rotate(angle);
+            ctx.fillStyle = '#fff';
+            ctx.fillRect(20, -5, 20, 10);
+            ctx.strokeStyle = '#E85D04';
+            ctx.lineWidth = 2;
+            ctx.strokeRect(20, -5, 20, 10);
+            ctx.restore();
+
+            // Enemies
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                const dx = centerX - e.x;
+                const dy = centerY - e.y;
+                const dist = Math.sqrt(dx*dx + dy*dy);
+                
+                e.x += (dx / dist) * e.speed * dt;
+                e.y += (dy / dist) * e.speed * dt;
+
+                ctx.beginPath();
+                ctx.arc(e.x, e.y, e.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#444';
+                ctx.strokeStyle = '#ff3333';
+                ctx.lineWidth = 2;
+                ctx.fill();
+                ctx.stroke();
+
+                if (dist < 25) {
+                    gameOver();
+                }
+            }
+
+            // Projectiles
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                p.x += p.vx * dt;
+                p.y += p.vy * dt;
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fillStyle = '#fff';
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#fff';
+                ctx.fill();
+                ctx.shadowBlur = 0;
+
+                // Collision
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const e = enemies[j];
+                    const ex = p.x - e.x;
+                    const ey = p.y - e.y;
+                    if (Math.sqrt(ex*ex + ey*ey) < e.radius + p.radius) {
+                        spawnParticle(e.x, e.y, '#ff3333');
+                        playSfx(800 + Math.random()*200, 'sine', 0.05);
+                        enemies.splice(j, 1);
+                        projectiles.splice(i, 1);
+                        score += 10;
+                        scoreEl.innerText = score;
+                        break;
+                    }
+                }
+
+                if (p.x < 0 || p.x > canvas.offsetWidth || p.y < 0 || p.y > canvas.offsetHeight) {
+                    projectiles.splice(i, 1);
+                }
+            }
+
+            // Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02 * dt;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 3, 3);
+            }
+            ctx.globalAlpha = 1.0;
+
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
