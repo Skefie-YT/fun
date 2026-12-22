@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ricochet Glitch Shot</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #F59E0B;
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; touch-action: none; }
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100%;
+            background: var(--bg); color: var(--text);
+            font-family: 'Orbitron', sans-serif; overflow: hidden;
+        }
+        #game-container {
+            position: relative; width: 100vw; height: 100vh; 
+            display: flex; flex-direction: column;
+        }
+        header {
+            display: flex; justify-content: space-between; align-items: center;
+            padding: 10px 20px; background: rgba(0,0,0,0.3); z-index: 10;
+        }
+        .back-btn {
+            color: var(--text); text-decoration: none; border: 1px solid var(--text);
+            padding: 5px 12px; border-radius: 4px; font-size: 0.8rem;
+        }
+        .stats { display: flex; gap: 15px; font-size: 0.9rem; }
+        .accent-text { color: var(--accent); font-weight: bold; }
+        
+        canvas {
+            flex-grow: 1; width: 100%; height: 100%; display: block;
+            cursor: crosshair;
+        }
+
+        .overlay {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.9); display: flex;
+            flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; text-align: center; padding: 20px;
+        }
+        .overlay h1 { color: var(--accent); margin-bottom: 10px; font-size: 2.5rem; }
+        .overlay p { max-width: 400px; line-height: 1.6; margin-bottom: 20px; }
+        button {
+            background: var(--accent); border: none; color: white;
+            padding: 12px 30px; font-family: inherit; font-weight: bold;
+            border-radius: 4px; cursor: pointer; font-size: 1.2rem;
+            box-shadow: 0 4px 0 #b45309; transition: transform 0.1s;
+        }
+        button:active { transform: translateY(4px); box-shadow: none; }
+        .hidden { display: none !important; }
+        .ctrl-hint { position: absolute; bottom: 20px; font-size: 0.7rem; opacity: 0.6; }
+        #mute-btn { background: none; box-shadow: none; padding: 5px; font-size: 1.2rem; cursor: pointer; }
+        .help-btn { cursor: pointer; border: 1px solid var(--accent); color: var(--accent); padding: 2px 8px; border-radius: 50%; font-weight: bold; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <header>
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>Score: <span id="score-val" class="accent-text">0</span></div>
+            <div>Shots: <span id="shots-val" class="accent-text">5</span></div>
+            <div>Best: <span id="best-val">0</span></div>
+        </div>
+        <div style="display: flex; gap: 10px; align-items: center;">
+            <span class="help-btn" id="help-trigger">?</span>
+            <span id="mute-btn">🔊</span>
+        </div>
+    </header>
+
+    <canvas id="canvas"></canvas>
+
+    <!-- Start Screen -->
+    <div id="start-screen" class="overlay">
+        <h1>GLITCH SHOT</h1>
+        <p>Pull back and launch your glitch-orb to shatter all nodes. Use wall bounces to find tricky angles. Clear the board to gain more shots!</p>
+        <button id="start-btn">INITIALIZE</button>
+        <div class="ctrl-hint">DRAG TO AIM & RELEASE TO FIRE</div>
+    </div>
+
+    <!-- Help Screen -->
+    <div id="help-screen" class="overlay hidden">
+        <h2>HOW TO PLAY</h2>
+        <p>1. Drag anywhere to aim the trajectory.<br>2. Release to fire your energy orb.<br>3. Shatter all <b>ORANGE NODES</b> to advance.<br>4. Don't let your shots hit 0!<br>5. Bouncing preserves momentum and score.</p>
+        <button id="close-help">GOT IT</button>
+    </div>
+
+    <!-- Game Over Screen -->
+    <div id="game-over" class="overlay hidden">
+        <h2 style="color:#ef4444">SYSTEM FAILURE</h2>
+        <p>Your energy core has depleted. All data nodes were not cleared.</p>
+        <div style="margin-bottom: 20px;">Final Score: <span id="final-score" class="accent-text">0</span></div>
+        <button id="restart-btn">REBOOT</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score-val');
+const shotsEl = document.getElementById('shots-val');
+const bestEl = document.getElementById('best-val');
+const startScreen = document.getElementById('start-screen');
+const helpScreen = document.getElementById('help-screen');
+const gameOverScreen = document.getElementById('game-over');
+
+let width, height, dpr;
+let score = 0;
+let bestScore = localStorage.getItem('fun_arcade_highscore_ricochet-glitch-shot') || 0;
+let shots = 5;
+let level = 1;
+let gameState = 'START';
+let isMuted = false;
+
+// Game Objects
+let ball = { x: 0, y: 0, vx: 0, vy: 0, radius: 10, active: false };
+let nodes = [];
+let particles = [];
+let aimStart = null;
+let aimEnd = null;
+
+// Audio context
+let audioCtx = null;
+function playTone(freq, type = 'sine', duration = 0.1, vol = 0.1) {
+    if (isMuted || !audioCtx) return;
+    const osc = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+    gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start();
+    osc.stop(audioCtx.currentTime + duration);
+}
+
+function resize() {
+    dpr = window.devicePixelRatio || 1;
+    width = canvas.clientWidth;
+    height = canvas.clientHeight;
+    canvas.width = width * dpr;
+    canvas.height = height * dpr;
+    ctx.scale(dpr, dpr);
+    if (gameState === 'PLAYING' && !ball.active) centerBall();
+}
+
+window.addEventListener('resize', resize);
+resize();
+
+function centerBall() {
+    ball.x = width / 2;
+    ball.y = height - 50;
+    ball.vx = 0;
+    ball.vy = 0;
+    ball.active = false;
+}
+
+function spawnLevel() {
+    nodes = [];
+    const count = 3 + Math.floor(level * 0.8);
+    const padding = 60;
+    for (let i = 0; i < count; i++) {
+        nodes.push({
+            x: padding + Math.random() * (width - padding * 2),
+            y: padding + Math.random() * (height * 0.5),
+            radius: 15 + Math.random() * 10,
+            pulse: Math.random() * Math.PI
+        });
+    }
+}
+
+function createExplosion(x, y, color) {
+    for (let i = 0; i < 12; i++) {
+        particles.push({
+            x, y, 
+            vx: (Math.random() - 0.5) * 6,
+            vy: (Math.random() - 0.5) * 6,
+            life: 1.0,
+            color: color
+        });
+    }
+    playTone(200 + Math.random() * 400, 'square', 0.15, 0.05);
+}
+
+function update() {
+    if (gameState !== 'PLAYING') return;
+
+    if (ball.active) {
+        ball.x += ball.vx;
+        ball.y += ball.vy;
+
+        // Wall Collisions
+        if (ball.x < ball.radius || ball.x > width - ball.radius) {
+            ball.vx *= -1;
+            ball.x = ball.x < ball.radius ? ball.radius : width - ball.radius;
+            playTone(300, 'sine', 0.05, 0.02);
+        }
+        if (ball.y < ball.radius) {
+            ball.vy *= -1;
+            ball.y = ball.radius;
+            playTone(300, 'sine', 0.05, 0.02);
+        }
+
+        // Out of bounds bottom
+        if (ball.y > height + 100) {
+            ball.active = false;
+            centerBall();
+            if (nodes.length > 0) {
+                shots--;
+                shotsEl.innerText = shots;
+                if (shots <= 0) endGame();
+            }
+        }
+
+        // Node collision
+        for (let i = nodes.length - 1; i >= 0; i--) {
+            const n = nodes[i];
+            const dx = ball.x - n.x;
+            const dy = ball.y - n.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            if (dist < ball.radius + n.radius) {
+                createExplosion(n.x, n.y, '#F59E0B');
+                nodes.splice(i, 1);
+                score += 100 * level;
+                scoreEl.innerText = score;
+                
+                // Simple ricochet math
+                const normalX = dx / dist;
+                const normalY = dy / dist;
+                const dot = ball.vx * normalX + ball.vy * normalY;
+                ball.vx -= 2 * dot * normalX;
+                ball.vy -= 2 * dot * normalY;
+            }
+        }
+
+        if (nodes.length === 0) {
+            level++;
+            shots = Math.min(10, shots + 2);
+            shotsEl.innerText = shots;
+            playTone(800, 'triangle', 0.3, 0.1);
+            spawnLevel();
+            ball.active = false;
+            centerBall();
+        }
+    }
+
+    // Particles
+    for (let i = particles.length - 1; i >= 0; i--) {
+        const p = particles[i];
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.02;
+        if (p.life <= 0) particles.splice(i, 1);
+    }
+}
+
+function draw() {
+    ctx.clearRect(0, 0, width, height);
+
+    // Aiming line
+    if (aimStart && aimEnd && !ball.active) {
+        const dx = aimStart.x - aimEnd.x;
+        const dy = aimStart.y - aimEnd.y;
+        ctx.setLineDash([5, 5]);
+        ctx.strokeStyle = 'rgba(245, 158, 11, 0.5)';
+        ctx.beginPath();
+        ctx.moveTo(ball.x, ball.y);
+        ctx.lineTo(ball.x + dx, ball.y + dy);
+        ctx.stroke();
+        ctx.setLineDash([]);
+    }
+
+    // Draw Nodes
+    nodes.forEach(n => {
+        n.pulse += 0.05;
+        const s = Math.sin(n.pulse) * 3;
+        ctx.fillStyle = '#F59E0B';
+        ctx.shadowBlur = 15 + s;
+        ctx.shadowColor = '#F59E0B';
+        ctx.beginPath();
+        ctx.arc(n.x, n.y, n.radius + s/2, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+    });
+
+    // Draw Ball
+    if (gameState !== 'START') {
+        ctx.fillStyle = '#fff';
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = '#fff';
+        ctx.beginPath();
+        ctx.arc(ball.x, ball.y, ball.radius, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.shadowBlur = 0;
+    }
+
+    // Draw Particles
+    particles.forEach(p => {
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 4, 4);
+    });
+    ctx.globalAlpha = 1;
+
+    update();
+    requestAnimationFrame(draw);
+}
+
+function startGame() {
+    if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    score = 0;
+    level = 1;
+    shots = 5;
+    scoreEl.innerText = score;
+    shotsEl.innerText = shots;
+    bestEl.innerText = bestScore;
+    gameState = 'PLAYING';
+    startScreen.classList.add('hidden');
+    gameOverScreen.classList.add('hidden');
+    spawnLevel();
+    centerBall();
+}
+
+function endGame() {
+    gameState = 'GAMEOVER';
+    gameOverScreen.classList.remove('hidden');
+    document.getElementById('final-score').innerText = score;
+    if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem('fun_arcade_highscore_ricochet-glitch-shot', bestScore);
+    }
+}
+
+// Input Handling
+function handleStart(e) {
+    if (ball.active || gameState !== 'PLAYING') return;
+    const pos = getPos(e);
+    aimStart = pos;
+}
+
+function handleMove(e) {
+    if (!aimStart) return;
+    aimEnd = getPos(e);
+}
+
+function handleEnd() {
+    if (!aimStart || !aimEnd) {
+        aimStart = null;
+        return;
+    }
+    const dx = (aimStart.x - aimEnd.x) * 0.15;
+    const dy = (aimStart.y - aimEnd.y) * 0.15;
+    
+    const speed = Math.sqrt(dx*dx + dy*dy);
+    if (speed > 1) {
+        ball.vx = dx;
+        ball.vy = dy;
+        ball.active = true;
+        playTone(400, 'sine', 0.1, 0.05);
+    }
+    aimStart = null;
+    aimEnd = null;
+}
+
+function getPos(e) {
+    const t = e.touches ? e.touches[0] : e;
+    const rect = canvas.getBoundingClientRect();
+    return { x: t.clientX - rect.left, y: t.clientY - rect.top };
+}
+
+canvas.addEventListener('mousedown', handleStart);
+window.addEventListener('mousemove', handleMove);
+window.addEventListener('mouseup', handleEnd);
+canvas.addEventListener('touchstart', handleStart);
+window.addEventListener('touchmove', handleMove);
+window.addEventListener('touchend', handleEnd);
+
+document.getElementById('start-btn').addEventListener('click', startGame);
+document.getElementById('restart-btn').addEventListener('click', startGame);
+document.getElementById('help-trigger').addEventListener('click', () => helpScreen.classList.remove('hidden'));
+document.getElementById('close-help').addEventListener('click', () => helpScreen.classList.add('hidden'));
+document.getElementById('mute-btn').addEventListener('click', () => {
+    isMuted = !isMuted;
+    document.getElementById('mute-btn').innerText = isMuted ? '🔇' : '🔊';
+});
+
+// Init Loop
+bestEl.innerText = bestScore;
+requestAnimationFrame(draw);
+</script>
+</body>
+</html>
