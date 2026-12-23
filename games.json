@@ -2750,5 +2750,13 @@
     "category": "Reflex",
     "accent": "#EC4899",
     "addedAt": "2026-12-23T08:21:04Z"
+  },
+  {
+    "slug": "rhythm-reflex-pulse",
+    "title": "Rhythm Reflex Pulse",
+    "description": "Tap the pulsing beat-zones in sync with the shrinking rings to keep the synthwave rhythm alive!",
+    "category": "Reflex",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-23T16:19:19Z"
   }
 ]

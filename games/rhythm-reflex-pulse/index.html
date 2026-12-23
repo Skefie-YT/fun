@@ -1,0 +1,376 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rhythm Reflex Pulse</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #0EA5E9;
+            --bg: #020617;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #game-container {
+            position: relative;
+            flex-grow: 1;
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            overflow: hidden;
+            background: radial-gradient(circle at center, #0f172a 0%, #020617 100%);
+        }
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 1rem;
+            background: rgba(0, 0, 0, 0.4);
+            backdrop-filter: blur(5px);
+            z-index: 100;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 0.9rem;
+            padding: 0.4rem 0.8rem;
+            border: 1px solid rgba(255,255,255,0.2);
+            border-radius: 6px;
+        }
+        .stats {
+            text-align: center;
+        }
+        .score-val { font-weight: 700; color: var(--accent); }
+        .btn-icon {
+            background: none;
+            border: 1px solid rgba(255,255,255,0.2);
+            color: var(--text);
+            width: 32px;
+            height: 32px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(2, 6, 23, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 200;
+            text-align: center;
+            padding: 2rem;
+        }
+        .hidden { display: none !important; }
+        h1 { font-size: 2.5rem; margin-bottom: 0.5rem; color: var(--accent); text-shadow: 0 0 15px var(--accent); }
+        .start-btn, .retry-btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            font-size: 1.2rem;
+            font-weight: 700;
+            border-radius: 12px;
+            cursor: pointer;
+            margin-top: 1.5rem;
+            transition: transform 0.1s;
+        }
+        .start-btn:active, .retry-btn:active { transform: scale(0.95); }
+        .about-text { font-size: 0.95rem; line-height: 1.6; max-width: 350px; opacity: 0.8; }
+        .combo-counter {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 5rem;
+            font-weight: 900;
+            opacity: 0.05;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<div class="top-bar">
+    <a href="../../" class="back-btn">Back</a>
+    <div class="stats">
+        <div>Score: <span id="score" class="score-val">0</span></div>
+        <div style="font-size: 0.7rem">Best: <span id="best-score">0</span></div>
+    </div>
+    <button id="info-btn" class="btn-icon">?</button>
+</div>
+
+<div id="game-container">
+    <div id="combo" class="combo-counter">0</div>
+    <canvas id="canvas"></canvas>
+
+    <!-- Screens -->
+    <div id="start-screen" class="overlay">
+        <h1>Rhythm Pulse</h1>
+        <p class="about-text">Tap the circular beat zones when the shrinking rings overlap the target boundary!</p>
+        <button class="start-btn">SYNC UP</button>
+        <p style="margin-top: 1rem; font-size: 0.7rem; opacity: 0.5">Use [1, 2, 3] keys or touch pads</p>
+    </div>
+
+    <div id="how-to-play" class="overlay hidden">
+        <h2>How to Play</h2>
+        <p class="about-text">Watch the shrinking rings. Tap the corresponding zone exactly when the ring matches the inner target circle. Timing is everything.</p>
+        <button id="close-info" class="retry-btn">GOT IT</button>
+    </div>
+
+    <div id="game-over" class="overlay hidden">
+        <h2 style="color:#ef4444">Pulse Lost</h2>
+        <p id="final-score-msg" style="margin: 1rem 0">Score: 0</p>
+        <button class="retry-btn">RETRY</button>
+    </div>
+</div>
+
+<script>
+    const slug = 'rhythm-reflex-pulse';
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const comboEl = document.getElementById('combo');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best-score');
+    const startScreen = document.getElementById('start-screen');
+    const gameOverScreen = document.getElementById('game-over');
+    const howToPlay = document.getElementById('how-to-play');
+
+    let score = 0;
+    let combo = 0;
+    let gameState = 'START';
+    let rings = [];
+    let lastSpawn = 0;
+    let spawnRate = 1800;
+    let speed = 0.015;
+    let targets = [];
+
+    // Audio Context Init
+    let audioCtx;
+    function initAudio() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    function playTone(freq, type = 'sine', duration = 0.1) {
+        if (!audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function resize() {
+        const box = canvas.parentElement.getBoundingClientRect();
+        canvas.width = box.width;
+        canvas.height = box.height;
+        setupTargets();
+    }
+
+    function setupTargets() {
+        const padding = canvas.width * 0.2;
+        const y = canvas.height * 0.75;
+        targets = [
+            { x: canvas.width * 0.25, y: y, id: 0, key: '1' },
+            { x: canvas.width * 0.5, y: y, id: 1, key: '2' },
+            { x: canvas.width * 0.75, y: y, id: 2, key: '3' }
+        ];
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    function spawnRing() {
+        const targetIdx = Math.floor(Math.random() * 3);
+        rings.push({
+            targetIdx,
+            progress: 1.0, // Shrinking from outer to inner
+            dead: false
+        });
+    }
+
+    function update(time) {
+        if (gameState !== 'PLAY') return;
+
+        if (time - lastSpawn > spawnRate) {
+            spawnRing();
+            lastSpawn = time;
+            spawnRate = Math.max(600, spawnRate * 0.98);
+            speed += 0.0001;
+        }
+
+        rings.forEach(ring => {
+            ring.progress -= speed;
+            if (ring.progress < 0.2) {
+                // Missed
+                endGame();
+            }
+        });
+
+        rings = rings.filter(r => !r.dead);
+    }
+
+    function draw() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+        // Draw targets
+        targets.forEach(t => {
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, 40, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(14, 165, 233, 0.3)';
+            ctx.lineWidth = 2;
+            ctx.stroke();
+
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, 30, 0, Math.PI * 2);
+            ctx.fillStyle = 'rgba(14, 165, 233, 0.1)';
+            ctx.fill();
+        });
+
+        // Draw rings
+        rings.forEach(ring => {
+            const t = targets[ring.targetIdx];
+            const size = 40 + (ring.progress * 150);
+            ctx.beginPath();
+            ctx.arc(t.x, t.y, size, 0, Math.PI * 2);
+            ctx.strokeStyle = `rgba(14, 165, 233, ${ring.progress + 0.2})`;
+            ctx.lineWidth = 4;
+            ctx.stroke();
+        });
+
+        requestAnimationFrame((t) => {
+            update(t);
+            draw();
+        });
+    }
+
+    function handleInput(idx) {
+        if (gameState !== 'PLAY') return;
+
+        // Find earliest ring for this target
+        const activeRings = rings.filter(r => r.targetIdx === idx);
+        if (activeRings.length === 0) {
+            endGame(); // Missed tap
+            return;
+        }
+
+        const ring = activeRings[0];
+        // Ideal timing is progress near 0.3-0.4 (when it hits the 40px radius circle)
+        const diff = Math.abs(ring.progress - 0.35);
+
+        if (diff < 0.15) {
+            // Success
+            ring.dead = true;
+            const points = diff < 0.05 ? 100 : 50;
+            score += points * (1 + Math.floor(combo/10));
+            combo++;
+            scoreEl.innerText = score;
+            comboEl.innerText = combo;
+            playTone(200 + (idx * 100) + (combo * 2), 'square', 0.05);
+        } else {
+            endGame();
+        }
+    }
+
+    function endGame() {
+        gameState = 'GAMEOVER';
+        playTone(100, 'sawtooth', 0.3);
+        document.getElementById('final-score-msg').innerText = `Final Score: ${score}`;
+        gameOverScreen.classList.remove('hidden');
+        
+        const best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        if (score > best) {
+            localStorage.setItem('fun_arcade_highscore_' + slug, score);
+            bestEl.innerText = score;
+        }
+    }
+
+    function startGame() {
+        initAudio();
+        score = 0;
+        combo = 0;
+        rings = [];
+        spawnRate = 1800;
+        speed = 0.015;
+        lastSpawn = performance.now();
+        scoreEl.innerText = '0';
+        comboEl.innerText = '0';
+        gameState = 'PLAY';
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+    }
+
+    // Input Listeners
+    window.addEventListener('keydown', (e) => {
+        if (e.key === '1') handleInput(0);
+        if (e.key === '2') handleInput(1);
+        if (e.key === '3') handleInput(2);
+    });
+
+    canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const touch = e.touches[0];
+        const rect = canvas.getBoundingClientRect();
+        const tx = touch.clientX - rect.left;
+        const segment = Math.floor((tx / canvas.width) * 3);
+        handleInput(Math.min(2, Math.max(0, segment)));
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+        const rect = canvas.getBoundingClientRect();
+        const tx = e.clientX - rect.left;
+        const segment = Math.floor((tx / canvas.width) * 3);
+        handleInput(Math.min(2, Math.max(0, segment)));
+    });
+
+    document.querySelectorAll('.start-btn, .retry-btn').forEach(btn => {
+        btn.addEventListener('click', startGame);
+    });
+
+    document.getElementById('info-btn').addEventListener('click', () => {
+        howToPlay.classList.remove('hidden');
+    });
+
+    document.getElementById('close-info').addEventListener('click', (e) => {
+        e.stopPropagation();
+        howToPlay.classList.add('hidden');
+    });
+
+    bestEl.innerText = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+    draw();
+</script>
+</body>
+</html>
