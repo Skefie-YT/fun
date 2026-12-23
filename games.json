@@ -2758,5 +2758,13 @@
     "category": "Reflex",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-23T16:19:19Z"
+  },
+  {
+    "slug": "snap-pulse-sync",
+    "title": "Snap Pulse Sync",
+    "description": "Tap the moment the spinning needle hits the target zone. Stay focused as the sectors shift and the tempo accelerates!",
+    "category": "Reflex",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-23T21:50:43Z"
   }
 ]
