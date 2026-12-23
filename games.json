@@ -2742,5 +2742,13 @@
     "category": "Physics",
     "accent": "#14B8A6",
     "addedAt": "2026-12-23T01:03:23Z"
+  },
+  {
+    "slug": "flux-pulse-rhythm",
+    "title": "Flux Pulse Rhythm",
+    "description": "Tap the screen or press Space when the expanding flux ring matches the target zone to sync the rhythm and climb the levels!",
+    "category": "Reflex",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-23T08:21:04Z"
   }
 ]
