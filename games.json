@@ -2782,5 +2782,13 @@
     "category": "Reflex",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-24T17:02:02Z"
+  },
+  {
+    "slug": "kinetic-rebound-surge",
+    "title": "Kinetic Rebound Surge",
+    "description": "Fling your energy orb to shatter all target nodes using physics ricochets before your surge energy runs out!",
+    "category": "Physics",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-24T22:31:12Z"
   }
 ]

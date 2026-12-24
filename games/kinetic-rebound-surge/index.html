@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kinetic Rebound Surge</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #0EA5E9;
+            --bg: #030712;
+            --panel: rgba(15, 23, 42, 0.9);
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100dvh;
+            background: var(--bg);
+            color: white;
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            touch-action: none;
+        }
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            pointer-events: none;
+            z-index: 10;
+        }
+        .hud-content {
+            display: flex;
+            gap: 20px;
+            pointer-events: auto;
+        }
+        .back-btn, .icon-btn {
+            background: var(--panel);
+            color: white;
+            text-decoration: none;
+            padding: 8px 16px;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.1);
+            font-weight: bold;
+            cursor: pointer;
+            pointer-events: auto;
+        }
+        .stats {
+            text-align: right;
+            line-height: 1.2;
+        }
+        .stat-label { font-size: 10px; opacity: 0.6; text-transform: uppercase; }
+        .stat-val { font-size: 18px; font-weight: 700; color: var(--accent); }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(0,0,0,0.85);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            padding: 20px;
+            text-align: center;
+        }
+        .overlay.hidden { display: none; }
+        h1 { font-size: 3rem; margin: 0; color: var(--accent); text-shadow: 0 0 20px var(--accent); }
+        p { max-width: 400px; margin: 15px 0 30px; line-height: 1.5; opacity: 0.8; }
+        button.main-btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            border-radius: 50px;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        button.main-btn:hover { transform: scale(1.05); }
+        .controls-hint {
+            position: absolute;
+            bottom: 30px;
+            font-size: 0.9rem;
+            opacity: 0.5;
+        }
+    </style>
+</head>
+<body>
+
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="hud-content">
+            <div class="icon-btn" id="howToBtn">?</div>
+            <div class="stats">
+                <div class="stat-label">Score</div>
+                <div class="stat-val" id="scoreDisplay">0</div>
+            </div>
+            <div class="stats">
+                <div class="stat-label">Best</div>
+                <div class="stat-val" id="bestDisplay">0</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="startOverlay" class="overlay">
+        <h1>KINETIC SURGE</h1>
+        <p>Pull back and release to sling your energy orb. Bounce off walls to shatter every node. Use the rebound to keep the surge alive!</p>
+        <button class="main-btn" id="startBtn">START MISSION</button>
+        <div class="controls-hint">Drag to Aim • Release to Fire</div>
+    </div>
+
+    <div id="howToOverlay" class="overlay hidden">
+        <h1>HOW TO PLAY</h1>
+        <p>1. Drag anywhere to aim your shot.<br>2. Destroy all target nodes to advance.<br>3. Bouncing off walls adds to your combo.<br>4. You have limited shots per level!</p>
+        <button class="main-btn" id="closeHowTo">GOT IT</button>
+    </div>
+
+    <div id="gameOverOverlay" class="overlay hidden">
+        <h1 id="gameOverTitle">OUT OF ENERGY</h1>
+        <p id="gameOverDesc">You ran out of shots! Final Score: <span id="finalScore">0</span></p>
+        <button class="main-btn" id="restartBtn">RETRY</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'kinetic-rebound-surge';
+        
+        let score = 0;
+        let bestScore = parseInt(localStorage.getItem('fun_arcade_highscore_' + slug)) || 0;
+        let gameState = 'START';
+        let level = 1;
+        let shotsLeft = 3;
+        
+        let ball = { x: 0, y: 0, r: 12, vx: 0, vy: 0, active: false };
+        let dragStart = null;
+        let dragEnd = null;
+        let targets = [];
+        let particles = [];
+        let wallBounces = 0;
+
+        function init() {
+            resize();
+            document.getElementById('bestDisplay').innerText = bestScore;
+            window.addEventListener('resize', resize);
+            
+            canvas.addEventListener('mousedown', startDrag);
+            canvas.addEventListener('mousemove', moveDrag);
+            canvas.addEventListener('mouseup', endDrag);
+            canvas.addEventListener('touchstart', (e) => startDrag(e.touches[0]));
+            canvas.addEventListener('touchmove', (e) => moveDrag(e.touches[0]));
+            canvas.addEventListener('touchend', (e) => endDrag(e.changedTouches[0]));
+
+            document.getElementById('startBtn').onclick = startGame;
+            document.getElementById('restartBtn').onclick = startGame;
+            document.getElementById('howToBtn').onclick = () => document.getElementById('howToOverlay').classList.remove('hidden');
+            document.getElementById('closeHowTo').onclick = () => document.getElementById('howToOverlay').classList.add('hidden');
+
+            requestAnimationFrame(update);
+        }
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = window.innerHeight;
+            if (!ball.active) resetBall();
+        }
+
+        function startGame() {
+            score = 0;
+            level = 1;
+            shotsLeft = 5;
+            gameState = 'PLAY';
+            document.querySelectorAll('.overlay').forEach(o => o.classList.add('hidden'));
+            nextLevel();
+        }
+
+        function resetBall() {
+            ball.x = canvas.width / 2;
+            ball.y = canvas.height - 100;
+            ball.vx = 0;
+            ball.vy = 0;
+            ball.active = false;
+            wallBounces = 0;
+        }
+
+        function nextLevel() {
+            targets = [];
+            const count = Math.min(3 + level, 12);
+            for (let i = 0; i < count; i++) {
+                targets.push({
+                    x: 50 + Math.random() * (canvas.width - 100),
+                    y: 100 + Math.random() * (canvas.height / 2),
+                    r: 20 + Math.random() * 10,
+                    color: '#0EA5E9'
+                });
+            }
+            shotsLeft = Math.max(3, 6 - Math.floor(level/3));
+            resetBall();
+        }
+
+        function startDrag(e) {
+            if (gameState !== 'PLAY' || ball.active) return;
+            dragStart = { x: e.clientX, y: e.clientY };
+        }
+
+        function moveDrag(e) {
+            if (!dragStart) return;
+            dragEnd = { x: e.clientX, y: e.clientY };
+        }
+
+        function endDrag(e) {
+            if (!dragStart || !dragEnd) { dragStart = null; return; }
+            const dx = dragStart.x - dragEnd.x;
+            const dy = dragStart.y - dragEnd.y;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+            const power = Math.min(dist * 0.15, 25);
+            const angle = Math.atan2(dy, dx);
+
+            ball.vx = Math.cos(angle) * power;
+            ball.vy = Math.sin(angle) * power;
+            ball.active = true;
+            shotsLeft--;
+            
+            dragStart = null;
+            dragEnd = null;
+            createParticles(ball.x, ball.y, '#ffffff', 5);
+        }
+
+        function createParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y, color,
+                    vx: (Math.random() - 0.5) * 8,
+                    vy: (Math.random() - 0.5) * 8,
+                    life: 1.0,
+                    decay: 0.02 + Math.random() * 0.02
+                });
+            }
+        }
+
+        function update() {
+            ctx.fillStyle = '#030712';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            if (gameState === 'PLAY') {
+                if (ball.active) {
+                    ball.x += ball.vx;
+                    ball.y += ball.vy;
+                    ball.vx *= 0.992; // Friction
+                    ball.vy *= 0.992;
+
+                    // Wall collisions
+                    if (ball.x < ball.r || ball.x > canvas.width - ball.r) {
+                        ball.vx *= -1;
+                        ball.x = ball.x < ball.r ? ball.r : canvas.width - ball.r;
+                        wallBounces++;
+                        createParticles(ball.x, ball.y, '#fff', 3);
+                    }
+                    if (ball.y < ball.r || ball.y > canvas.height - ball.r) {
+                        ball.vy *= -1;
+                        ball.y = ball.y < ball.r ? ball.r : canvas.height - ball.r;
+                        wallBounces++;
+                        createParticles(ball.x, ball.y, '#fff', 3);
+                    }
+
+                    // Target collisions
+                    for (let i = targets.length - 1; i >= 0; i--) {
+                        const t = targets[i];
+                        const dist = Math.hypot(ball.x - t.x, ball.y - t.y);
+                        if (dist < ball.r + t.r) {
+                            createParticles(t.x, t.y, t.color, 15);
+                            targets.splice(i, 1);
+                            score += 100 * (wallBounces + 1);
+                            document.getElementById('scoreDisplay').innerText = score;
+                        }
+                    }
+
+                    // Stop ball
+                    if (Math.abs(ball.vx) + Math.abs(ball.vy) < 0.3) {
+                        ball.active = false;
+                        checkState();
+                    }
+                }
+
+                drawAimLine();
+            }
+
+            // Draw Targets
+            targets.forEach(t => {
+                ctx.beginPath();
+                ctx.arc(t.x, t.y, t.r, 0, Math.PI * 2);
+                ctx.fillStyle = t.color;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = t.color;
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            });
+
+            // Draw Ball
+            ctx.beginPath();
+            ctx.arc(ball.x, ball.y, ball.r, 0, Math.PI * 2);
+            ctx.fillStyle = ball.active ? '#fff' : '#0EA5E9';
+            ctx.fill();
+
+            // Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= p.decay;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                    continue;
+                }
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 3, 3);
+            }
+            ctx.globalAlpha = 1.0;
+
+            // Shots Left
+            if (gameState === 'PLAY') {
+                ctx.fillStyle = '#fff';
+                ctx.font = 'bold 14px Outfit';
+                ctx.fillText(`ENERGY CHARGES: ${shotsLeft}`, 20, canvas.height - 20);
+                ctx.fillText(`LEVEL: ${level}`, canvas.width - 80, canvas.height - 20);
+            }
+
+            requestAnimationFrame(update);
+        }
+
+        function drawAimLine() {
+            if (dragStart && dragEnd) {
+                const dx = dragStart.x - dragEnd.x;
+                const dy = dragStart.y - dragEnd.y;
+                const power = Math.min(Math.hypot(dx, dy) * 0.15, 25);
+                const angle = Math.atan2(dy, dx);
+                
+                ctx.setLineDash([5, 5]);
+                ctx.beginPath();
+                ctx.moveTo(ball.x, ball.y);
+                ctx.lineTo(ball.x + Math.cos(angle) * power * 5, ball.y + Math.sin(angle) * power * 5);
+                ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+        }
+
+        function checkState() {
+            if (targets.length === 0) {
+                level++;
+                nextLevel();
+                return;
+            }
+            if (shotsLeft <= 0 && !ball.active) {
+                gameOver();
+            }
+        }
+
+        function gameOver() {
+            gameState = 'GAMEOVER';
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+                document.getElementById('bestDisplay').innerText = bestScore;
+            }
+            document.getElementById('gameOverOverlay').classList.remove('hidden');
+            document.getElementById('finalScore').innerText = score;
+        }
+
+        init();
+    </script>
+</body>
+</html>
