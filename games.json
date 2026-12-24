@@ -2774,5 +2774,13 @@
     "category": "Puzzle",
     "accent": "#10B981",
     "addedAt": "2026-12-24T02:15:56Z"
+  },
+  {
+    "slug": "orbit-lock-snap",
+    "title": "Orbit Lock Snap",
+    "description": "Tap to lock rotating nodes into their matching sockets. Perfect timing is required as the speed increases!",
+    "category": "Reflex",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-24T17:02:02Z"
   }
 ]
