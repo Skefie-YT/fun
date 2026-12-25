@@ -1,0 +1,365 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ion Glider</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #10B981;
+            --bg: #0F172A;
+            --text: #F8FAFC;
+        }
+        * { box-sizing: border-box; touch-action: none; }
+        body {
+            margin: 0; padding: 0; background: var(--bg);
+            color: var(--text); font-family: 'Outfit', sans-serif;
+            overflow: hidden; height: 100dvh; display: flex; flex-direction: column;
+        }
+        #hud {
+            height: 60px; padding: 0 20px; display: flex; align-items: center;
+            justify-content: space-between; background: rgba(15, 23, 42, 0.8);
+            z-index: 10; border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+        }
+        .back-btn { color: var(--text); text-decoration: none; font-weight: 700; opacity: 0.8; }
+        .scores { display: flex; gap: 20px; font-size: 1.1rem; }
+        .accent-text { color: var(--accent); font-weight: 700; }
+        #game-container {
+            flex: 1; position: relative; overflow: hidden; background: #000;
+        }
+        canvas { width: 100%; height: 100%; display: block; }
+        .overlay {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9);
+            display: flex; flex-direction: column; align-items: center;
+            justify-content: center; text-align: center; padding: 20px; z-index: 20;
+        }
+        .hidden { display: none !important; }
+        h1 { font-size: 3rem; margin: 0; color: var(--accent); }
+        p { max-width: 400px; line-height: 1.6; opacity: 0.9; }
+        button {
+            background: var(--accent); color: white; border: none;
+            padding: 12px 32px; font-size: 1.2rem; font-weight: 700;
+            border-radius: 8px; cursor: pointer; margin-top: 20px;
+            transition: transform 0.1s; font-family: inherit;
+        }
+        button:active { transform: scale(0.95); }
+        .controls-hint {
+            position: absolute; bottom: 20px; font-size: 0.9rem; opacity: 0.6;
+        }
+        #info-btn {
+            background: none; border: 1px solid var(--text); padding: 5px 12px;
+            margin-top: 0; font-size: 1rem; opacity: 0.7;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="scores">
+            <div>SCORE: <span id="score-val" class="accent-text">0</span></div>
+            <div>BEST: <span id="best-val">0</span></div>
+        </div>
+        <button id="info-btn">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="canvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>ION GLIDER</h1>
+            <p>Master the magnetic flow. Glide through shifting electric gates and collect green ion shards to charge your core.</p>
+            <button id="start-btn">START MISSION</button>
+            <div class="controls-hint">Hold Mouse / Touch or use Arrow Keys to move</div>
+        </div>
+
+        <div id="game-over-screen" class="overlay hidden">
+            <h2 style="font-size: 2.5rem; margin: 0;">SYSTEM FAILURE</h2>
+            <p id="final-score-text">Score: 0</p>
+            <button id="restart-btn">REBOOT</button>
+        </div>
+
+        <div id="how-to-screen" class="overlay hidden">
+            <h2>HOW TO PLAY</h2>
+            <ul style="text-align: left; line-height: 2;">
+                <li>Avoid the <span style="color:#ef4444">Red Shock Barriers</span></li>
+                <li>Collect <span style="color:var(--accent)">Green Ion Shards</span></li>
+                <li>Survive as the speed increases</li>
+            </ul>
+            <button id="close-info-btn">CLOSE</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreVal = document.getElementById('score-val');
+        const bestVal = document.getElementById('best-val');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over-screen');
+        const howToScreen = document.getElementById('how-to-screen');
+        
+        const SLUG = 'ion-glider-survival';
+        let score = 0;
+        let bestScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+        bestVal.innerText = bestScore;
+
+        let gameState = 'START';
+        let animationId;
+        let lastTime = 0;
+        
+        const player = {
+            x: 0, y: 0,
+            targetX: 0, targetY: 0,
+            radius: 12,
+            speed: 0.15,
+            trail: []
+        };
+
+        let obstacles = [];
+        let particles = [];
+        let shards = [];
+        let worldY = 0;
+        let scrollSpeed = 3;
+        let lastSpawnY = 0;
+
+        function resize() {
+            canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+            canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+            ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+            player.x = player.targetX = canvas.offsetWidth / 2;
+            player.y = player.targetY = canvas.offsetHeight * 0.75;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        // Input Handling
+        const handleInput = (e) => {
+            if (gameState !== 'PLAYING') return;
+            const rect = canvas.getBoundingClientRect();
+            const touch = e.touches ? e.touches[0] : e;
+            player.targetX = Math.max(20, Math.min(canvas.offsetWidth - 20, touch.clientX - rect.left));
+            player.targetY = Math.max(20, Math.min(canvas.offsetHeight - 20, touch.clientY - rect.top));
+        };
+        
+        canvas.addEventListener('mousemove', handleInput);
+        canvas.addEventListener('touchmove', (e) => { e.preventDefault(); handleInput(e); }, { passive: false });
+        window.addEventListener('keydown', (e) => {
+            const step = 20;
+            if (e.key === 'ArrowLeft') player.targetX -= step;
+            if (e.key === 'ArrowRight') player.targetX += step;
+            if (e.key === 'ArrowUp') player.targetY -= step;
+            if (e.key === 'ArrowDown') player.targetY += step;
+            player.targetX = Math.max(20, Math.min(canvas.offsetWidth - 20, player.targetX));
+            player.targetY = Math.max(20, Math.min(canvas.offsetHeight - 20, player.targetY));
+        });
+
+        function spawnObstacle() {
+            const width = canvas.offsetWidth;
+            const gapSize = Math.max(100, 250 - (score * 0.5));
+            const gapX = Math.random() * (width - gapSize - 40) + 20;
+            
+            obstacles.push({
+                y: -100,
+                gapX: gapX,
+                gapWidth: gapSize,
+                type: 'barrier',
+                scored: false
+            });
+            
+            if (Math.random() > 0.4) {
+                shards.push({
+                    x: gapX + gapSize/2,
+                    y: -100,
+                    radius: 8,
+                    pulse: 0
+                });
+            }
+        }
+
+        function createExplosion(x, y, color) {
+            for (let i = 0; i < 15; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1.0,
+                    color
+                });
+            }
+        }
+
+        function resetGame() {
+            score = 0;
+            scoreVal.innerText = score;
+            scrollSpeed = 3;
+            obstacles = [];
+            shards = [];
+            particles = [];
+            player.x = player.targetX = canvas.offsetWidth / 2;
+            player.y = player.targetY = canvas.offsetHeight * 0.75;
+            player.trail = [];
+            gameState = 'PLAYING';
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            howToScreen.classList.add('hidden');
+            requestAnimationFrame(update);
+        }
+
+        function update(time) {
+            if (gameState !== 'PLAYING') return;
+            const dt = (time - lastTime) / 16;
+            lastTime = time;
+
+            // Player smoothing
+            player.x += (player.targetX - player.x) * player.speed * dt;
+            player.y += (player.targetY - player.y) * player.speed * dt;
+            
+            player.trail.unshift({x: player.x, y: player.y});
+            if (player.trail.length > 20) player.trail.pop();
+
+            scrollSpeed += 0.001 * dt;
+            worldY += scrollSpeed * dt;
+
+            if (worldY - lastSpawnY > 250) {
+                spawnObstacle();
+                lastSpawnY = worldY;
+            }
+
+            // Physics / Collision
+            for (let i = obstacles.length - 1; i >= 0; i--) {
+                let obs = obstacles[i];
+                obs.y += scrollSpeed * dt;
+
+                if (!obs.scored && obs.y > player.y) {
+                    obs.scored = true;
+                    score += 1;
+                    scoreVal.innerText = score;
+                }
+
+                if (Math.abs(obs.y - player.y) < player.radius + 10) {
+                    if (player.x < obs.gapX || player.x > obs.gapX + obs.gapWidth) {
+                        gameOver();
+                    }
+                }
+
+                if (obs.y > canvas.offsetHeight + 100) obstacles.splice(i, 1);
+            }
+
+            for (let i = shards.length - 1; i >= 0; i--) {
+                let s = shards[i];
+                s.y += scrollSpeed * dt;
+                s.pulse += 0.1;
+                
+                let dx = s.x - player.x;
+                let dy = s.y - player.y;
+                if (Math.sqrt(dx*dx + dy*dy) < player.radius + s.radius) {
+                    score += 5;
+                    scoreVal.innerText = score;
+                    createExplosion(s.x, s.y, '#10B981');
+                    shards.splice(i, 1);
+                }
+                else if (s.y > canvas.offsetHeight + 100) shards.splice(i, 1);
+            }
+
+            for (let i = particles.length - 1; i >= 0; i--) {
+                let p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+
+            draw();
+            animationId = requestAnimationFrame(update);
+        }
+
+        function draw() {
+            ctx.fillStyle = '#020617';
+            ctx.fillRect(0, 0, canvas.offsetWidth, canvas.offsetHeight);
+
+            // Grid background
+            ctx.strokeStyle = 'rgba(16, 185, 129, 0.1)';
+            ctx.lineWidth = 1;
+            let gOffset = worldY % 50;
+            for(let x = 0; x < canvas.offsetWidth; x += 50) {
+                ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, canvas.offsetHeight); ctx.stroke();
+            }
+            for(let y = gOffset; y < canvas.offsetHeight; y += 50) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(canvas.offsetWidth, y); ctx.stroke();
+            }
+
+            // Trail
+            ctx.lineWidth = 4;
+            for (let i = 0; i < player.trail.length - 1; i++) {
+                ctx.beginPath();
+                ctx.strokeStyle = `rgba(16, 185, 129, ${1 - i / player.trail.length})`;
+                ctx.moveTo(player.trail[i].x, player.trail[i].y);
+                ctx.lineTo(player.trail[i+1].x, player.trail[i+1].y);
+                ctx.stroke();
+            }
+
+            // Obstacles
+            ctx.lineWidth = 8;
+            ctx.shadowBlur = 10;
+            obstacles.forEach(obs => {
+                ctx.shadowColor = '#ef4444';
+                ctx.strokeStyle = '#ef4444';
+                // Left part
+                ctx.beginPath();
+                ctx.moveTo(0, obs.y); ctx.lineTo(obs.gapX, obs.y); ctx.stroke();
+                // Right part
+                ctx.beginPath();
+                ctx.moveTo(obs.gapX + obs.gapWidth, obs.y); ctx.lineTo(canvas.offsetWidth, obs.y); ctx.stroke();
+            });
+            ctx.shadowBlur = 0;
+
+            // Shards
+            shards.forEach(s => {
+                let sScale = 1 + Math.sin(s.pulse) * 0.2;
+                ctx.fillStyle = '#10B981';
+                ctx.beginPath();
+                ctx.arc(s.x, s.y, s.radius * sScale, 0, Math.PI * 2);
+                ctx.fill();
+            });
+
+            // Particles
+            particles.forEach(p => {
+                ctx.fillStyle = p.color;
+                ctx.globalAlpha = p.life;
+                ctx.fillRect(p.x, p.y, 4, 4);
+                ctx.globalAlpha = 1;
+            });
+
+            // Player
+            ctx.fillStyle = '#fff';
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = '#10B981';
+            ctx.beginPath();
+            ctx.arc(player.x, player.y, player.radius, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        function gameOver() {
+            gameState = 'OVER';
+            cancelAnimationFrame(animationId);
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('fun_arcade_highscore_' + SLUG, bestScore);
+                bestVal.innerText = bestScore;
+            }
+            document.getElementById('final-score-text').innerText = "SCORE: " + score;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        document.getElementById('start-btn').onclick = resetGame;
+        document.getElementById('restart-btn').onclick = resetGame;
+        document.getElementById('info-btn').onclick = () => howToScreen.classList.remove('hidden');
+        document.getElementById('close-info-btn').onclick = () => howToScreen.classList.add('hidden');
+
+    </script>
+</body>
+</html>
