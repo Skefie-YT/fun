@@ -2790,5 +2790,13 @@
     "category": "Physics",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-24T22:31:12Z"
+  },
+  {
+    "slug": "pixel-pulse-tactics",
+    "title": "Pixel Pulse Tactics",
+    "description": "Clear the grid by placing pulse nodes to trigger chain reactions that match the target frequency before your energy runs out.",
+    "category": "Puzzle",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-25T02:55:43Z"
   }
 ]

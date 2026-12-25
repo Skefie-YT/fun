@@ -1,0 +1,335 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pixel Pulse Tactics</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EC4899;
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            touch-action: manipulation;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+        #top-bar {
+            height: 60px;
+            padding: 0 15px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(0,0,0,0.3);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            z-index: 100;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            background: var(--surface);
+            padding: 6px 12px;
+            border-radius: 6px;
+            font-size: 14px;
+        }
+        .stats {
+            display: flex;
+            gap: 15px;
+            font-weight: 700;
+        }
+        .help-btn {
+            background: var(--accent);
+            border: none;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-weight: 700;
+        }
+        #game-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        canvas {
+            background: var(--surface);
+            border-radius: 8px;
+            box-shadow: 0 0 20px rgba(0,0,0,0.5);
+            max-width: 100%;
+            max-height: 100%;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 200;
+            padding: 20px;
+            text-align: center;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin: 0 0 10px; }
+        button.main-btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 12px 30px;
+            font-size: 18px;
+            font-weight: 700;
+            border-radius: 30px;
+            cursor: pointer;
+            margin-top: 20px;
+            box-shadow: 0 4px 0 #9d174d;
+        }
+        button.main-btn:active {
+            transform: translateY(2px);
+            box-shadow: 0 2px 0 #9d174d;
+        }
+        .control-hint {
+            position: absolute;
+            bottom: 20px;
+            opacity: 0.6;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+
+    <div id="top-bar">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <span>Score: <span id="score-val">0</span></span>
+            <span>Best: <span id="best-val">0</span></span>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>Pixel Pulse</h1>
+            <p>Tap tiles to place Pulse Nodes. When a tile reaches 4 pulses, it explodes, sending waves to neighbors and triggering chain reactions. Clear the grid within move limits!</p>
+            <button class="main-btn" onclick="startGame()">START MISSION</button>
+            <div class="control-hint">Tap or Click to deploy pulses.</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 id="over-title">GRID STABILIZED</h1>
+            <p id="over-msg">Score: 0</p>
+            <button class="main-btn" onclick="startGame()">REBOOT SYSTEM</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+            <h1>How to Play</h1>
+            <ul style="text-align: left; line-height: 1.6;">
+                <li>Tap a tile to add +1 energy.</li>
+                <li>At 4 energy, a tile bursts in 4 directions.</li>
+                <li>Bursting tiles trigger neighboring tiles.</li>
+                <li>Chain reactions earn massive multipliers!</li>
+                <li>Clear all tiles to advance.</li>
+            </ul>
+            <p>(Click anywhere to close)</p>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score-val');
+        const bestEl = document.getElementById('best-val');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over');
+        const helpOverlay = document.getElementById('help-overlay');
+
+        const GRID_SIZE = 6;
+        const CELL_SIZE = 60;
+        const PADDING = 10;
+        let grid = [];
+        let score = 0;
+        let moves = 20;
+        let isAnimating = false;
+        let lastTime = 0;
+        const slug = 'pixel-pulse-tactics';
+
+        function initGrid() {
+            grid = [];
+            for (let y = 0; y < GRID_SIZE; y++) {
+                grid[y] = [];
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    grid[y][x] = { value: Math.floor(Math.random() * 3), flash: 0 };
+                }
+            }
+        }
+
+        function resize() {
+            const size = Math.min(window.innerWidth - 40, window.innerHeight - 150, 400);
+            canvas.width = size;
+            canvas.height = size;
+        }
+
+        function draw() {
+            const cellW = canvas.width / GRID_SIZE;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    const cell = grid[y][x];
+                    const px = x * cellW + PADDING/2;
+                    const py = y * cellW + PADDING/2;
+                    const pw = cellW - PADDING;
+
+                    // Background
+                    ctx.fillStyle = '#2d3748';
+                    ctx.beginPath();
+                    ctx.roundRect(px, py, pw, pw, 4);
+                    ctx.fill();
+
+                    if (cell.value > 0) {
+                        // Fill amount
+                        const pct = cell.value / 4;
+                        ctx.fillStyle = `rgba(236, 72, 153, ${0.3 + pct * 0.7})`;
+                        ctx.beginPath();
+                        ctx.roundRect(px + 4, py + 4, pw - 8, pw - 8, 4);
+                        ctx.fill();
+
+                        // Text
+                        ctx.fillStyle = '#fff';
+                        ctx.font = `bold ${cellW * 0.4}px Outfit`;
+                        ctx.textAlign = 'center';
+                        ctx.textBaseline = 'middle';
+                        ctx.fillText(cell.value, px + pw/2, py + pw/2);
+                    }
+
+                    if (cell.flash > 0) {
+                        ctx.strokeStyle = `rgba(255,255,255,${cell.flash})`;
+                        ctx.lineWidth = 4 * cell.flash;
+                        ctx.strokeRect(px, py, pw, pw);
+                        cell.flash -= 0.05;
+                    }
+                }
+            }
+
+            // Moves HUD inside canvas
+            ctx.fillStyle = 'rgba(0,0,0,0.5)';
+            ctx.fillRect(0, canvas.height - 30, canvas.width, 30);
+            ctx.fillStyle = '#fff';
+            ctx.font = '14px Outfit';
+            ctx.textAlign = 'left';
+            ctx.fillText(`Energy Packs Left: ${moves}`, 10, canvas.height - 15);
+        }
+
+        async function trigger(x, y, depth = 0) {
+            if (x < 0 || x >= GRID_SIZE || y < 0 || y >= GRID_SIZE) return;
+            
+            grid[y][x].value++;
+            grid[y][x].flash = 1;
+            
+            if (grid[y][x].value >= 4) {
+                grid[y][x].value = 0;
+                score += (10 * (depth + 1));
+                updateScore();
+                
+                // Delay for visual effect
+                await new Promise(r => setTimeout(r, 100));
+                
+                const neighbors = [[0,1],[0,-1],[1,0],[-1,0]];
+                for (const [dx, dy] of neighbors) {
+                    await trigger(x + dx, y + dy, depth + 1);
+                }
+            }
+        }
+
+        function updateScore() {
+            scoreEl.innerText = score;
+            const best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+            if (score > best) {
+                localStorage.setItem('fun_arcade_highscore_' + slug, score);
+                bestEl.innerText = score;
+            }
+        }
+
+        canvas.addEventListener('click', async (e) => {
+            if (isAnimating || moves <= 0) return;
+
+            const rect = canvas.getBoundingClientRect();
+            const x = Math.floor((e.clientX - rect.left) / (rect.width / GRID_SIZE));
+            const y = Math.floor((e.clientY - rect.top) / (rect.height / GRID_SIZE));
+
+            if (x >= 0 && x < GRID_SIZE && y >= 0 && y < GRID_SIZE) {
+                isAnimating = true;
+                moves--;
+                await trigger(x, y);
+                isAnimating = false;
+                checkGameStatus();
+            }
+        });
+
+        function checkGameStatus() {
+            let total = 0;
+            grid.forEach(row => row.forEach(c => total += c.value));
+            
+            if (total === 0) {
+                // Level clear bonus
+                score += moves * 50;
+                moves += 5;
+                initGrid();
+                alert("Grid Synchronized! Energy Refilled.");
+            } else if (moves <= 0 && !isAnimating) {
+                endGame();
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            moves = 20;
+            isAnimating = false;
+            updateScore();
+            initGrid();
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            bestEl.innerText = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+            requestAnimationFrame(gameLoop);
+        }
+
+        function endGame() {
+            document.getElementById('over-msg').innerText = `Final Score: ${score}`;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        function toggleHelp() {
+            helpOverlay.classList.toggle('hidden');
+        }
+
+        function gameLoop(time) {
+            draw();
+            requestAnimationFrame(gameLoop);
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+        bestEl.innerText = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+    </script>
+</body>
+</html>
