@@ -2806,5 +2806,13 @@
     "category": "Physics",
     "accent": "#8B5CF6",
     "addedAt": "2026-12-25T09:55:49Z"
+  },
+  {
+    "slug": "prism-core-bastion",
+    "title": "Prism Core Bastion",
+    "description": "Defend your core by tapping to deploy pulse turrets and firing kinetic bursts at waves of invading void shards.",
+    "category": "Action",
+    "accent": "#10B981",
+    "addedAt": "2026-12-25T17:05:28Z"
   }
 ]
