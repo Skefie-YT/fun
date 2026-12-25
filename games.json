@@ -2798,5 +2798,13 @@
     "category": "Puzzle",
     "accent": "#EC4899",
     "addedAt": "2026-12-25T02:55:43Z"
+  },
+  {
+    "slug": "pivot-pixel-balance",
+    "title": "Pivot Pixel Balance",
+    "description": "Drop neon shapes to balance a rocking fulcrum while managing the shifting center of mass!",
+    "category": "Physics",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-25T09:55:49Z"
   }
 ]

@@ -1,0 +1,394 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pivot Pixel Balance</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #8B5CF6;
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            touch-action: none;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Orbitron', sans-serif;
+            height: 100dvh;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            background: linear-gradient(to bottom, rgba(15,23,42,0.8), transparent);
+        }
+        .back-btn, .help-btn {
+            background: var(--panel);
+            border: 2px solid var(--accent);
+            color: var(--text);
+            padding: 8px 15px;
+            text-decoration: none;
+            border-radius: 5px;
+            font-size: 0.8rem;
+            cursor: pointer;
+        }
+        .stats {
+            text-align: center;
+        }
+        .stats div {
+            font-size: 0.7rem;
+            opacity: 0.8;
+        }
+        .stats strong {
+            font-size: 1.2rem;
+            display: block;
+            color: var(--accent);
+        }
+        canvas {
+            flex: 1;
+            width: 100%;
+            background: radial-gradient(circle at center, #1e293b 0%, #0f172a 100%);
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            padding: 40px;
+            text-align: center;
+        }
+        .overlay.hidden { display: none; }
+        h1 {
+            font-size: 2.5rem;
+            margin-bottom: 10px;
+            color: var(--accent);
+            text-shadow: 0 0 10px var(--accent);
+        }
+        .btn-main {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-family: 'Orbitron', sans-serif;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.2s;
+        }
+        .btn-main:active { transform: scale(0.95); }
+        .help-content {
+            max-width: 400px;
+            line-height: 1.6;
+            margin-bottom: 20px;
+        }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            opacity: 0.6;
+            font-size: 0.8rem;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>SCORE</div>
+            <strong id="current-score">0</strong>
+            <div id="best-score-label">BEST: 0</div>
+        </div>
+        <button class="help-btn" id="help-toggle">?</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1>PIVOT PIXEL</h1>
+        <p class="help-content">Drop neon blocks onto the rocking beam. Keep the beam balanced or it's game over! Center hits award more points.</p>
+        <button class="btn-main" id="start-btn">INITIALIZE</button>
+        <div class="controls-hint">Tap or Click to Drop Blocks</div>
+    </div>
+
+    <div id="game-over-screen" class="overlay hidden">
+        <h1>SYSTEM TILT</h1>
+        <p>Your structure collapsed into the void.</p>
+        <div style="margin: 20px 0;">
+            <div style="font-size: 0.9rem;">FINAL SCORE</div>
+            <strong id="final-score" style="font-size: 2rem; color: var(--accent);">0</strong>
+        </div>
+        <button class="btn-main" id="restart-btn">REBOOT</button>
+    </div>
+
+    <div id="help-overlay" class="overlay hidden">
+        <h1>HOW TO PLAY</h1>
+        <div class="help-content">
+            <p>1. A block moves back and forth at the top.</p>
+            <p>2. Tap to drop it onto the rocking fulcrum.</p>
+            <p>3. Balance the weights. If the beam tilts too far, the structure falls.</p>
+            <p>4. Landing blocks near the center stabilizes the beam.</p>
+        </div>
+        <button class="btn-main" id="close-help">RESUME</button>
+    </div>
+</div>
+
+<script>
+const canvas = document.getElementById('gameCanvas');
+const ctx = canvas.getContext('2d');
+const startBtn = document.getElementById('start-btn');
+const restartBtn = document.getElementById('restart-btn');
+const helpToggle = document.getElementById('help-toggle');
+const closeHelp = document.getElementById('close-help');
+const startScreen = document.getElementById('start-screen');
+const gameOverScreen = document.getElementById('game-over-screen');
+const helpOverlay = document.getElementById('help-overlay');
+const scoreEl = document.getElementById('current-score');
+const finalScoreEl = document.getElementById('final-score');
+const bestScoreEl = document.getElementById('best-score-label');
+
+const SLUG = 'pivot-pixel-balance';
+let score = 0;
+let bestScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+let gameActive = false;
+let particles = [];
+
+// Physics constants
+const PIVOT_X = window.innerWidth / 2;
+const PIVOT_Y = window.innerHeight * 0.8;
+const BEAM_WIDTH = 300;
+const BEAM_HEIGHT = 15;
+const MAX_TILT = Math.PI / 4; // 45 degrees
+
+let beamAngle = 0;
+let beamVelocity = 0;
+let currentBlock = { x: 0, y: 80, w: 40, h: 40, dir: 1, speed: 4 };
+let fallenBlocks = [];
+
+function init() {
+    resize();
+    bestScoreEl.innerText = `BEST: ${bestScore}`;
+}
+
+function resize() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+
+window.addEventListener('resize', resize);
+
+function spawnBlock() {
+    const size = 30 + Math.random() * 20;
+    currentBlock = {
+        x: 50,
+        y: 100,
+        w: size,
+        h: size,
+        dir: 1,
+        speed: 3 + (score * 0.1),
+        active: true,
+        color: `hsl(${(score * 20) % 360}, 70%, 60%)`
+    };
+}
+
+function dropBlock() {
+    if (!gameActive || !currentBlock.active) return;
+    
+    const dropped = {...currentBlock, vy: 0};
+    currentBlock.active = false;
+    
+    const fallInterval = setInterval(() => {
+        dropped.vy += 0.5; // gravity
+        dropped.y += dropped.vy;
+
+        // Collision with beam (simplified line collision)
+        const relativeX = dropped.x + dropped.w/2 - canvas.width/2;
+        const beamSurfaceY = PIVOT_Y + Math.tan(beamAngle) * relativeX;
+
+        if (dropped.y + dropped.h >= beamSurfaceY && Math.abs(relativeX) < BEAM_WIDTH/2) {
+            clearInterval(fallInterval);
+            processImpact(dropped, relativeX);
+        } else if (dropped.y > canvas.height) {
+            clearInterval(fallInterval);
+            endGame();
+        }
+    }, 1000/60);
+}
+
+function processImpact(block, relX) {
+    // Weight physics
+    const force = (relX / (BEAM_WIDTH/2)) * (block.w / 50) * 0.05;
+    beamVelocity += force;
+    
+    score++;
+    scoreEl.innerText = score;
+    
+    // Visual feedback
+    createParticles(block.x + block.w/2, block.y + block.h, block.color);
+    
+    if (Math.abs(beamAngle) < MAX_TILT) {
+        spawnBlock();
+    } else {
+        endGame();
+    }
+}
+
+function createParticles(x, y, color) {
+    for(let i=0; i<10; i++) {
+        particles.push({
+            x, y, 
+            vx: (Math.random()-0.5)*10, 
+            vy: (Math.random()-0.5)*10, 
+            life: 1,
+            color
+        });
+    }
+}
+
+function endGame() {
+    gameActive = false;
+    finalScoreEl.innerText = score;
+    gameOverScreen.classList.remove('hidden');
+    if (score > bestScore) {
+        bestScore = score;
+        localStorage.setItem('fun_arcade_highscore_' + SLUG, bestScore);
+        bestScoreEl.innerText = `BEST: ${bestScore}`;
+    }
+}
+
+function update() {
+    if (!gameActive) return;
+
+    // Update Beam
+    beamAngle += beamVelocity;
+    beamVelocity *= 0.98; // Friction
+    beamVelocity += -beamAngle * 0.005; // Gravity pull on tilt
+    
+    if (Math.abs(beamAngle) > MAX_TILT) endGame();
+
+    // Update Moving Spawner
+    if (currentBlock.active) {
+        currentBlock.x += currentBlock.speed * currentBlock.dir;
+        if (currentBlock.x + currentBlock.w > canvas.width - 20 || currentBlock.x < 20) {
+            currentBlock.dir *= -1;
+        }
+    }
+
+    // Particles
+    particles.forEach((p, i) => {
+        p.x += p.vx;
+        p.y += p.vy;
+        p.life -= 0.02;
+        if (p.life <= 0) particles.splice(i, 1);
+    });
+}
+
+function draw() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // Draw Pivot Base
+    ctx.fillStyle = '#475569';
+    ctx.beginPath();
+    ctx.moveTo(PIVOT_X, PIVOT_Y);
+    ctx.lineTo(PIVOT_X - 20, PIVOT_Y + 40);
+    ctx.lineTo(PIVOT_X + 20, PIVOT_Y + 40);
+    ctx.fill();
+
+    // Draw Beam
+    ctx.save();
+    ctx.translate(PIVOT_X, PIVOT_Y);
+    ctx.rotate(beamAngle);
+    
+    ctx.shadowBlur = 15;
+    ctx.shadowColor = 'rgba(139, 92, 246, 0.5)';
+    ctx.fillStyle = 'white';
+    ctx.fillRect(-BEAM_WIDTH/2, 0, BEAM_WIDTH, BEAM_HEIGHT);
+    
+    // Danger markers
+    ctx.fillStyle = '#ef4444';
+    ctx.fillRect(-BEAM_WIDTH/2, 0, 10, BEAM_HEIGHT);
+    ctx.fillRect(BEAM_WIDTH/2 - 10, 0, 10, BEAM_HEIGHT);
+    ctx.restore();
+
+    // Draw Current Block
+    if (currentBlock.active) {
+        ctx.shadowBlur = 10;
+        ctx.shadowColor = currentBlock.color;
+        ctx.fillStyle = currentBlock.color;
+        ctx.fillRect(currentBlock.x, currentBlock.y, currentBlock.w, currentBlock.h);
+    }
+
+    // Draw Particles
+    particles.forEach(p => {
+        ctx.globalAlpha = p.life;
+        ctx.fillStyle = p.color;
+        ctx.fillRect(p.x, p.y, 4, 4);
+    });
+    ctx.globalAlpha = 1;
+
+    update();
+    requestAnimationFrame(draw);
+}
+
+startBtn.addEventListener('click', () => {
+    startScreen.classList.add('hidden');
+    resetGame();
+});
+
+restartBtn.addEventListener('click', () => {
+    gameOverScreen.classList.add('hidden');
+    resetGame();
+});
+
+function resetGame() {
+    score = 0;
+    scoreEl.innerText = '0';
+    beamAngle = 0;
+    beamVelocity = 0;
+    gameActive = true;
+    particles = [];
+    spawnBlock();
+}
+
+window.addEventListener('mousedown', dropBlock);
+window.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    dropBlock();
+});
+
+helpToggle.addEventListener('click', () => helpOverlay.classList.remove('hidden'));
+closeHelp.addEventListener('click', () => helpOverlay.classList.add('hidden'));
+
+init();
+draw();
+</script>
+</body>
+</html>
