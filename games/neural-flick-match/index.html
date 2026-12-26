@@ -1,0 +1,385 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Neural Flick Match</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #0EA5E9;
+            --bg: #030712;
+            --panel: #1f2937;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; touch-action: none; user-select: none; }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        .header {
+            height: 60px;
+            padding: 0 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(0,0,0,0.3);
+            border-bottom: 1px solid rgba(255,255,255,0.1);
+            z-index: 10;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: 700;
+            padding: 6px 12px;
+            border-radius: 6px;
+            background: rgba(255,255,255,0.1);
+        }
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-weight: 700;
+        }
+        .help-btn {
+            background: var(--accent);
+            border: none;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        #game-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+        canvas {
+            max-width: 100%;
+            max-height: 100%;
+            border-radius: 12px;
+            background: #020617;
+            box-shadow: 0 0 40px rgba(0,0,0,0.5);
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(3, 7, 18, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            text-align: center;
+            z-index: 20;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin-top: 0; }
+        button.primary {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            border-radius: 50px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        button.primary:hover { transform: scale(1.05); }
+        .footer-hint {
+            position: absolute;
+            bottom: 20px;
+            opacity: 0.5;
+            font-size: 0.8rem;
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>Level: <span id="level-val">1</span></div>
+            <div>Best: <span id="best-val">0</span></div>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>NEURAL FLICK</h1>
+            <p>Watch the AI trace a path through the neural nodes. Repeat the sequence exactly by flicking the nodes in order.</p>
+            <button class="primary" onclick="startGame()">INITIALIZE LINK</button>
+            <div class="footer-hint">Touch/Click & Drag to Flick Nodes</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 id="over-title">LINK SEVERED</h1>
+            <p id="over-msg">Neural pattern mismatch detected.</p>
+            <button class="primary" onclick="startGame()">RETRY</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden" onclick="toggleHelp()">
+            <h1>How to Play</h1>
+            <p>1. Memorize the glowing blue sequence.</p>
+            <p>2. Once the sequence ends, click/touch the nodes in the SAME order.</p>
+            <p>3. Each successful level adds more nodes to the path.</p>
+            <p>4. Be fast! The sequence length increases every stage.</p>
+            <p>(Click anywhere to close)</p>
+        </div>
+    </div>
+
+    <script>
+        const slug = 'neural-flick-match';
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const levelEl = document.getElementById('level-val');
+        const bestEl = document.getElementById('best-val');
+        
+        let state = 'menu'; // menu, watch, play, gameover
+        let level = 1;
+        let nodes = [];
+        let sequence = [];
+        let playerSequence = [];
+        let watchIndex = 0;
+        let watchTimer = 0;
+        let particles = [];
+
+        const GRID_SIZE = 4;
+        const NODE_RADIUS = 25;
+        const PADDING = 60;
+
+        // High Score Initialization
+        let highScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        bestEl.innerText = highScore;
+
+        function resize() {
+            const size = Math.min(window.innerWidth - 40, window.innerHeight - 120, 600);
+            canvas.width = size;
+            canvas.height = size;
+            setupNodes();
+        }
+
+        function setupNodes() {
+            nodes = [];
+            const spacing = (canvas.width - PADDING * 2) / (GRID_SIZE - 1);
+            for (let y = 0; y < GRID_SIZE; y++) {
+                for (let x = 0; x < GRID_SIZE; x++) {
+                    nodes.push({
+                        id: nodes.length,
+                        x: PADDING + x * spacing,
+                        y: PADDING + y * spacing,
+                        active: 0,
+                        pulse: 0
+                    });
+                }
+            }
+        }
+
+        function startGame() {
+            level = 1;
+            state = 'watch';
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over').classList.add('hidden');
+            generateLevel();
+        }
+
+        function generateLevel() {
+            levelEl.innerText = level;
+            sequence = [];
+            playerSequence = [];
+            const seqLength = 2 + level;
+            let last = -1;
+            
+            for (let i = 0; i < seqLength; i++) {
+                let next;
+                do {
+                    next = Math.floor(Math.random() * nodes.length);
+                } while (next === last);
+                sequence.push(next);
+                last = next;
+            }
+            
+            watchIndex = 0;
+            watchTimer = 60;
+            state = 'watch';
+        }
+
+        function toggleHelp() {
+            document.getElementById('help-overlay').classList.toggle('hidden');
+        }
+
+        // Input Handling
+        canvas.addEventListener('mousedown', handlePointerDown);
+        canvas.addEventListener('touchstart', (e) => { e.preventDefault(); handlePointerDown(e.touches[0]); });
+
+        function handlePointerDown(e) {
+            if (state !== 'play') return;
+            const rect = canvas.getBoundingClientRect();
+            const px = e.clientX - rect.left;
+            const py = e.clientY - rect.top;
+            
+            nodes.forEach(node => {
+                const dist = Math.hypot(node.x - px, node.y - py);
+                if (dist < NODE_RADIUS * 1.5) {
+                    processInput(node.id);
+                }
+            });
+        }
+
+        function processInput(nodeId) {
+            const targetId = sequence[playerSequence.length];
+            if (nodeId === targetId) {
+                playerSequence.push(nodeId);
+                nodes[nodeId].active = 1.0;
+                createExplosion(nodes[nodeId].x, nodes[nodeId].y, "#0EA5E9");
+                if (playerSequence.length === sequence.length) {
+                    state = 'success';
+                    setTimeout(() => {
+                        level++;
+                        if (level > highScore) {
+                            highScore = level;
+                            localStorage.setItem('fun_arcade_highscore_' + slug, highScore);
+                            bestEl.innerText = highScore;
+                        }
+                        generateLevel();
+                    }, 500);
+                }
+            } else {
+                gameOver();
+            }
+        }
+
+        function gameOver() {
+            state = 'gameover';
+            document.getElementById('game-over').classList.remove('hidden');
+            document.getElementById('over-title').innerText = "NEURAL SYNC LOST";
+            document.getElementById('over-msg').innerText = `You reached level ${level}.`;
+        }
+
+        function createExplosion(x, y, color) {
+            for (let i = 0; i < 12; i++) {
+                particles.push({
+                    x, y, 
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    life: 1.0,
+                    color
+                });
+            }
+        }
+
+        function update() {
+            if (state === 'watch') {
+                watchTimer--;
+                if (watchTimer <= 0) {
+                    if (watchIndex < sequence.length) {
+                        const nodeId = sequence[watchIndex];
+                        nodes[nodeId].active = 1.0;
+                        watchIndex++;
+                        watchTimer = Math.max(15, 45 - (level * 2)); // Speeds up
+                    } else {
+                        state = 'play';
+                    }
+                }
+            }
+
+            nodes.forEach(n => {
+                if (n.active > 0) n.active -= 0.05;
+                n.pulse += 0.05;
+            });
+
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            // Draw Connections
+            if (state === 'watch' || state === 'play') {
+                ctx.lineWidth = 2;
+                ctx.strokeStyle = "rgba(14, 165, 233, 0.15)";
+                ctx.beginPath();
+                for (let i = 0; i < sequence.length - 1; i++) {
+                    const n1 = nodes[sequence[i]];
+                    const n2 = nodes[sequence[i+1]];
+                    // Only show connection if it was already played or being played in watch mode
+                    if (state === 'watch' && i < watchIndex - 1) {
+                        ctx.moveTo(n1.x, n1.y);
+                        ctx.lineTo(n2.x, n2.y);
+                    }
+                }
+                ctx.stroke();
+            }
+
+            // Draw Nodes
+            nodes.forEach(node => {
+                const glow = Math.sin(node.pulse) * 5;
+                
+                // Base
+                ctx.shadowBlur = node.active * 15;
+                ctx.shadowColor = "#0EA5E9";
+                ctx.fillStyle = node.active > 0 ? "#0EA5E9" : "#1e293b";
+                ctx.beginPath();
+                ctx.arc(node.x, node.y, NODE_RADIUS, 0, Math.PI * 2);
+                ctx.fill();
+                
+                // Border
+                ctx.shadowBlur = 0;
+                ctx.strokeStyle = "rgba(255,255,255,0.1)";
+                ctx.lineWidth = 2;
+                ctx.stroke();
+
+                if (state === 'play' && playerSequence.includes(node.id)) {
+                    ctx.strokeStyle = "#0EA5E9";
+                    ctx.stroke();
+                }
+            });
+
+            // Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+                ctx.fill();
+            });
+            ctx.globalAlpha = 1.0;
+
+            if (state === 'play') {
+                ctx.fillStyle = "white";
+                ctx.font = "bold 16px Outfit";
+                ctx.textAlign = "center";
+                ctx.fillText("YOUR TURN", canvas.width/2, 30);
+            }
+
+            requestAnimationFrame(() => {
+                update();
+                draw();
+            });
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+        draw();
+    </script>
+</body>
+</html>
