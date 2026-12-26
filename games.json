@@ -2830,5 +2830,13 @@
     "category": "Puzzle",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-26T02:47:22Z"
+  },
+  {
+    "slug": "pixel-blast-cascade",
+    "title": "Pixel Blast Cascade",
+    "description": "Tap tiles to increase their power. At level 4, they burst into a cross-blast, triggering massive chain reactions!",
+    "category": "Puzzle",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-26T09:28:03Z"
   }
 ]

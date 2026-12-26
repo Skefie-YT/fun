@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Pixel Blast Cascade</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #F59E0B;
+            --bg: #0f172a;
+            --tile-bg: #1e293b;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; touch-action: manipulation; }
+        body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .header {
+            height: 60px;
+            padding: 0 1rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 0.9rem;
+            border: 1px solid rgba(255,255,255,0.2);
+            padding: 4px 12px;
+            border-radius: 6px;
+        }
+
+        .stats {
+            display: flex;
+            gap: 20px;
+            font-weight: 700;
+            font-size: 1.1rem;
+        }
+
+        .help-btn {
+            background: none;
+            border: 2px solid var(--accent);
+            color: var(--accent);
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-weight: bold;
+        }
+
+        #game-container {
+            flex: 1;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+        }
+
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(6, 1fr);
+            gap: 8px;
+            width: 100%;
+            max-width: 450px;
+            aspect-ratio: 1;
+        }
+
+        .tile {
+            background: var(--tile-bg);
+            border-radius: 8px;
+            position: relative;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: transform 0.1s, background 0.3s;
+            box-shadow: inset 0 0 15px rgba(0,0,0,0.2);
+            overflow: hidden;
+        }
+
+        .tile:active {
+            transform: scale(0.9);
+        }
+
+        .tile::after {
+            content: '';
+            width: 0%;
+            height: 0%;
+            background: var(--accent);
+            border-radius: 4px;
+            transition: all 0.2s;
+            box-shadow: 0 0 15px var(--accent);
+        }
+
+        .tile[data-level="1"]::after { width: 30%; height: 30%; opacity: 0.4; }
+        .tile[data-level="2"]::after { width: 50%; height: 50%; opacity: 0.7; }
+        .tile[data-level="3"]::after { width: 80%; height: 80%; opacity: 1.0; }
+
+        .footer-info {
+            padding: 10px;
+            text-align: center;
+            font-size: 0.8rem;
+            color: #64748b;
+        }
+
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            padding: 2rem;
+            text-align: center;
+        }
+
+        .hidden { display: none !important; }
+
+        button.primary {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 12px 32px;
+            border-radius: 8px;
+            font-size: 1.2rem;
+            font-weight: bold;
+            cursor: pointer;
+            margin-top: 1rem;
+        }
+
+        .particle {
+            position: absolute;
+            background: var(--accent);
+            pointer-events: none;
+            border-radius: 2px;
+            z-index: 50;
+        }
+
+        #moves-badge {
+            background: var(--accent);
+            color: #000;
+            padding: 2px 10px;
+            border-radius: 20px;
+            font-size: 0.9rem;
+        }
+
+        .shake { animation: shake 0.3s cubic-bezier(.36,.07,.19,.97) both; }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+    </style>
+</head>
+<body>
+    <div class="header">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div id="moves-badge">Moves: <span id="moves-val">25</span></div>
+            <div>Score: <span id="score-val">0</span></div>
+        </div>
+        <button class="help-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <div id="game-container">
+        <div class="grid" id="grid"></div>
+
+        <!-- Start Overlay -->
+        <div id="start-overlay" class="overlay">
+            <h1 style="color: var(--accent); margin-bottom: 0.5rem;">PIXEL BLAST</h1>
+            <p>Tap tiles to charge them. At level 4, they explode in a cross-pattern, triggering a chain reaction of blasts!</p>
+            <button class="primary" onclick="startGame()">Start Game</button>
+        </div>
+
+        <!-- Help Overlay -->
+        <div id="help-overlay" class="overlay hidden">
+            <h2>How to Play</h2>
+            <ul style="text-align: left; line-height: 1.6;">
+                <li>Click tiles to increase level (1-3).</li>
+                <li>Next click on Level 3 triggers an explosion.</li>
+                <li>Explosions travel North, South, East, and West.</li>
+                <li>Chain reactions don't cost extra moves!</li>
+                <li>Clear as many tiles as possible before moves run out.</li>
+            </ul>
+            <button class="primary" onclick="toggleHelp()">Got it!</button>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div id="over-overlay" class="overlay hidden">
+            <h2 id="over-title">Game Over</h2>
+            <p>Final Score: <span id="final-score">0</span></p>
+            <p>Best Score: <span id="best-score">0</span></p>
+            <button class="primary" onclick="startGame()">Play Again</button>
+        </div>
+    </div>
+
+    <div class="footer-info">Every chain reaction adds to your score! High scores saved locally.</div>
+
+    <script>
+        const slug = 'pixel-blast-cascade';
+        const GRID_SIZE = 6;
+        const INITIAL_MOVES = 20;
+        
+        let score = 0;
+        let moves = INITIAL_MOVES;
+        let isProcessing = false;
+        let gridData = [];
+        
+        const gridEl = document.getElementById('grid');
+        const scoreVal = document.getElementById('score-val');
+        const movesVal = document.getElementById('moves-val');
+        const overOverlay = document.getElementById('over-overlay');
+        
+        function initGrid() {
+            gridEl.innerHTML = '';
+            gridData = [];
+            for (let i = 0; i < GRID_SIZE * GRID_SIZE; i++) {
+                const level = Math.floor(Math.random() * 3); // 0, 1, or 2
+                gridData.push(level);
+                const tile = document.createElement('div');
+                tile.className = 'tile';
+                tile.dataset.index = i;
+                tile.dataset.level = level;
+                tile.onclick = () => handleTileClick(i);
+                gridEl.appendChild(tile);
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            moves = INITIAL_MOVES;
+            isProcessing = false;
+            updateStats();
+            initGrid();
+            document.getElementById('start-overlay').classList.add('hidden');
+            overOverlay.classList.add('hidden');
+        }
+
+        function updateStats() {
+            scoreVal.innerText = score;
+            movesVal.innerText = moves;
+        }
+
+        async function handleTileClick(index) {
+            if (isProcessing || moves <= 0) return;
+            
+            moves--;
+            updateStats();
+            await processTile(index);
+            
+            if (moves <= 0 && !isProcessing) {
+                setTimeout(checkGameOver, 800);
+            }
+        }
+
+        async function processTile(index) {
+            isProcessing = true;
+            let queue = [index];
+            
+            while (queue.length > 0) {
+                let currentBatch = [...queue];
+                queue = [];
+                
+                for (let idx of currentBatch) {
+                    gridData[idx]++;
+                    const tile = gridEl.children[idx];
+                    
+                    if (gridData[idx] >= 4) {
+                        gridData[idx] = 0;
+                        tile.dataset.level = 0;
+                        score += 10;
+                        scoreVal.innerText = score;
+                        
+                        createExplosion(tile);
+                        
+                        // Find neighbors
+                        const row = Math.floor(idx / GRID_SIZE);
+                        const col = idx % GRID_SIZE;
+                        
+                        const neighbors = [
+                            { r: row - 1, c: col }, // N
+                            { r: row + 1, c: col }, // S
+                            { r: row, c: col - 1 }, // W
+                            { r: row, c: col + 1 }  // E
+                        ];
+
+                        neighbors.forEach(n => {
+                            if (n.r >= 0 && n.r < GRID_SIZE && n.c >= 0 && n.c < GRID_SIZE) {
+                                queue.push(n.r * GRID_SIZE + n.c);
+                            }
+                        });
+                    } else {
+                        tile.dataset.level = gridData[idx];
+                    }
+                }
+                
+                if (queue.length > 0) {
+                    await new Promise(r => setTimeout(r, 120));
+                }
+            }
+            
+            isProcessing = false;
+        }
+
+        function createExplosion(element) {
+            const rect = element.getBoundingClientRect();
+            const container = document.getElementById('game-container');
+            const centerX = rect.left + rect.width / 2;
+            const centerY = rect.top + rect.height / 2;
+
+            for (let i = 0; i < 8; i++) {
+                const p = document.createElement('div');
+                p.className = 'particle';
+                const size = Math.random() * 6 + 4;
+                p.style.width = size + 'px';
+                p.style.height = size + 'px';
+                p.style.left = centerX + 'px';
+                p.style.top = centerY + 'px';
+                
+                const angle = Math.random() * Math.PI * 2;
+                const speed = Math.random() * 100 + 50;
+                const vx = Math.cos(angle) * speed;
+                const vy = Math.sin(angle) * speed;
+
+                container.appendChild(p);
+
+                p.animate([
+                    { transform: 'translate(0, 0) scale(1)', opacity: 1 },
+                    { transform: `translate(${vx}px, ${vy}px) scale(0)`, opacity: 0 }
+                ], {
+                    duration: 600,
+                    easing: 'cubic-bezier(0, .9, .57, 1)'
+                }).onfinish = () => p.remove();
+            }
+            
+            gridEl.classList.add('shake');
+            setTimeout(() => gridEl.classList.remove('shake'), 300);
+            playSound(440 + (score % 1000), 'triangle', 0.1);
+        }
+
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        function playSound(freq, type, duration) {
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            osc.type = type;
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.0001, audioCtx.currentTime + duration);
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            osc.start();
+            osc.stop(audioCtx.currentTime + duration);
+        }
+
+        function toggleHelp() {
+            document.getElementById('help-overlay').classList.toggle('hidden');
+        }
+
+        function checkGameOver() {
+            const best = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+            if (score > best) {
+                localStorage.setItem('fun_arcade_highscore_' + slug, score);
+            }
+            
+            document.getElementById('final-score').innerText = score;
+            document.getElementById('best-score').innerText = Math.max(score, best);
+            overOverlay.classList.remove('hidden');
+        }
+
+        initGrid();
+    </script>
+</body>
+</html>
