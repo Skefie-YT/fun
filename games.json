@@ -2870,5 +2870,13 @@
     "category": "Reflex",
     "accent": "#EF4444",
     "addedAt": "2026-12-27T19:27:09Z"
+  },
+  {
+    "slug": "zenith-grapple-flare",
+    "title": "Zenith Grapple Flare",
+    "description": "Grapple and fling your spark between floating nodes to escape the rising solar flare! Use momentum to reach the zenith.",
+    "category": "Physics",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-27T23:31:13Z"
   }
 ]
