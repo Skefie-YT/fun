@@ -2862,5 +2862,13 @@
     "category": "Reflex",
     "accent": "#10B981",
     "addedAt": "2026-12-27T06:52:00Z"
+  },
+  {
+    "slug": "crimson-brake",
+    "title": "Crimson Brake",
+    "description": "Tap or press Space to engage your magnetic brake and halt your hyper-pod inside the glowing target zone!",
+    "category": "Reflex",
+    "accent": "#EF4444",
+    "addedAt": "2026-12-27T19:27:09Z"
   }
 ]
