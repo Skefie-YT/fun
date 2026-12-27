@@ -2846,5 +2846,13 @@
     "category": "Physics",
     "accent": "#14B8A6",
     "addedAt": "2026-12-26T16:02:57Z"
+  },
+  {
+    "slug": "orbit-balance-pro",
+    "title": "Orbit Balance Pro",
+    "description": "Rotate the orbital platform to catch falling neon shapes and stack a stable tower without letting it tip into the void!",
+    "category": "Physics",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-27T00:24:10Z"
   }
 ]

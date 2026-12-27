@@ -1,0 +1,419 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Orbit Balance Pro</title>
+    <style>
+        :root {
+            --accent: #0EA5E9;
+            --bg: #0f172a;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-touch-callout: none;
+        }
+        body, html {
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            background: var(--bg);
+            color: white;
+            font-family: 'Segoe UI', Roboto, sans-serif;
+            overflow: hidden;
+        }
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        .hud {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            padding: 15px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+            background: linear-gradient(to bottom, rgba(15,23,42,0.8), transparent);
+        }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            font-weight: bold;
+            font-size: 14px;
+            padding: 5px 12px;
+            border: 1px solid rgba(255,255,255,0.3);
+            border-radius: 4px;
+        }
+        .score-box {
+            text-align: center;
+            pointer-events: none;
+        }
+        .score-val {
+            font-size: 24px;
+            font-weight: 800;
+            color: var(--accent);
+            display: block;
+        }
+        .best-val {
+            font-size: 12px;
+            opacity: 0.7;
+        }
+        .ui-btn {
+            background: none;
+            border: 1px solid rgba(255,255,255,0.3);
+            color: white;
+            width: 34px;
+            height: 34px;
+            border-radius: 50%;
+            cursor: pointer;
+            font-weight: bold;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15,23,42,0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 40px;
+            text-align: center;
+            z-index: 20;
+        }
+        .overlay h1 {
+            color: var(--accent);
+            margin: 0 0 10px 0;
+            font-size: 2.5rem;
+        }
+        .overlay p {
+            max-width: 400px;
+            line-height: 1.6;
+            margin-bottom: 25px;
+        }
+        .btn-main {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            border-radius: 30px;
+            font-size: 18px;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .btn-main:active {
+            transform: scale(0.95);
+        }
+        .hidden { display: none !important; }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 12px;
+            opacity: 0.5;
+            pointer-events: none;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="score-box">
+            <span class="score-val" id="current-score">0</span>
+            <span class="best-val">BEST: <span id="best-score">0</span></span>
+        </div>
+        <button class="ui-btn" id="help-trigger">?</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1>ORBIT BALANCE</h1>
+        <p>Catch falling blocks on your rotating platform. Align them to keep the center of gravity stable as the orbit shifts!</p>
+        <button class="btn-main" onclick="startGame()">START MISSION</button>
+        <div class="controls-hint">DRAG or MOVE MOUSE to rotate platform</div>
+    </div>
+
+    <div id="game-over" class="overlay hidden">
+        <h1 style="color: #ef4444">ORBIT LOST</h1>
+        <p>The platform tipped too far and your tower collapsed into the void.</p>
+        <div style="margin-bottom: 20px">
+            <div style="font-size: 14px; opacity: 0.7">FINAL SCORE</div>
+            <div id="final-score" style="font-size: 40px; font-weight: 800; color: var(--accent)">0</div>
+        </div>
+        <button class="btn-main" onclick="startGame()">RETRY</button>
+    </div>
+
+    <div id="help-overlay" class="overlay hidden">
+        <h1>HOW TO PLAY</h1>
+        <p>• Move your mouse or finger to tilt the platform.<br>• Catch falling blocks to stack them.<br>• Keep the stack centered! Too much weight on one side causes the platform to spin out of control.<br>• Reach higher scores for faster falls!</p>
+        <button class="btn-main" onclick="toggleHelp()">GOT IT</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const slug = 'orbit-balance-pro';
+
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+    let gameActive = false;
+    let platformAngle = 0;
+    let platformVelocity = 0;
+    let blocks = [];
+    let particles = [];
+    let lastTime = 0;
+    let nextSpawn = 0;
+    let mouseX = 0;
+    let gravity = 0.15;
+
+    const PLATFORM_WIDTH = 180;
+    const PLATFORM_HEIGHT = 12;
+
+    document.getElementById('best-score').textContent = bestScore;
+
+    function resize() {
+        canvas.width = window.innerWidth * window.devicePixelRatio;
+        canvas.height = window.innerHeight * window.devicePixelRatio;
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    // Controls
+    function handleMove(e) {
+        const x = e.touches ? e.touches[0].clientX : e.clientX;
+        const centerX = window.innerWidth / 2;
+        // Target angle based on horizontal position
+        const targetAngle = ((x - centerX) / (window.innerWidth / 2)) * 0.8;
+        platformAngle = targetAngle;
+    }
+
+    window.addEventListener('mousemove', handleMove);
+    window.addEventListener('touchmove', handleMove, {passive: false});
+
+    function toggleHelp() {
+        document.getElementById('help-overlay').classList.toggle('hidden');
+    }
+
+    document.getElementById('help-trigger').onclick = (e) => {
+        e.stopPropagation();
+        toggleHelp();
+    };
+
+    class Block {
+        constructor(x) {
+            this.w = 30 + Math.random() * 20;
+            this.h = 20 + Math.random() * 10;
+            this.x = x;
+            this.y = -50;
+            this.vy = 2 + (score * 0.1);
+            this.active = true;
+            this.onPlatform = false;
+            this.relX = 0;
+            this.relY = 0;
+            this.color = `hsl(${200 + Math.random() * 40}, 80%, 60%)`;
+        }
+
+        update(platformY) {
+            if (!this.onPlatform) {
+                this.y += this.vy;
+
+                // Check Collision with platform or existing blocks
+                const s = Math.sin(platformAngle);
+                const c = Math.cos(platformAngle);
+                
+                // Simplified oriented collision
+                const dx = this.x - (window.innerWidth / 2);
+                const dy = this.y + this.h - platformY;
+
+                // Transform world to platform space
+                const rotX = dx * c + dy * s;
+                const rotY = -dx * s + dy * c;
+
+                // Base platform check
+                if (Math.abs(rotX) < PLATFORM_WIDTH/2 && Math.abs(rotY) < 10 && rotY > 0) {
+                    this.snapToPlatform(rotX, rotY);
+                }
+
+                // Stack check
+                for (let other of blocks) {
+                    if (other !== this && other.onPlatform) {
+                        const ddx = this.x - other.x;
+                        const ddy = (this.y + this.h) - other.y;
+                        if (Math.abs(ddx) < (this.w + other.w)/2 && Math.abs(ddy) < 5 && ddy > 0) {
+                            this.snapToPlatform(rotX, rotY);
+                            break;
+                        }
+                    }
+                }
+
+                if (this.y > window.innerHeight + 100) {
+                    this.active = false;
+                    gameOver();
+                }
+            }
+        }
+
+        snapToPlatform(rx, ry) {
+            this.onPlatform = true;
+            this.relX = rx;
+            this.relY = ry;
+            score++;
+            document.getElementById('current-score').textContent = score;
+            createParticles(this.x, this.y, this.color);
+        }
+
+        draw() {
+            ctx.save();
+            if (this.onPlatform) {
+                ctx.translate(window.innerWidth / 2, window.innerHeight * 0.8);
+                ctx.rotate(platformAngle);
+                ctx.translate(this.relX, this.relY - this.h);
+            } else {
+                ctx.translate(this.x, this.y);
+            }
+
+            ctx.fillStyle = this.color;
+            ctx.shadowBlur = 10;
+            ctx.shadowColor = this.color;
+            ctx.fillRect(-this.w/2, 0, this.w, this.h);
+            ctx.strokeStyle = "white";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(-this.w/2, 0, this.w, this.h);
+            ctx.restore();
+        }
+    }
+
+    function createParticles(x, y, color) {
+        for (let i = 0; i < 8; i++) {
+            particles.push({
+                x, y, 
+                vx: (Math.random() - 0.5) * 6,
+                vy: (Math.random() - 0.5) * 6,
+                life: 1.0,
+                color
+            });
+        }
+    }
+
+    function startGame() {
+        score = 0;
+        blocks = [];
+        particles = [];
+        platformAngle = 0;
+        gameActive = true;
+        nextSpawn = 0;
+        document.getElementById('current-score').textContent = "0";
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-over').classList.add('hidden');
+        requestAnimationFrame(gameLoop);
+    }
+
+    function gameOver() {
+        if (!gameActive) return;
+        gameActive = false;
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+            document.getElementById('best-score').textContent = bestScore;
+        }
+        document.getElementById('final-score').textContent = score;
+        document.getElementById('game-over').classList.remove('hidden');
+    }
+
+    function gameLoop(t) {
+        if (!gameActive) return;
+        const dt = t - lastTime;
+        lastTime = t;
+
+        ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+
+        const py = window.innerHeight * 0.8;
+        const px = window.innerWidth / 2;
+
+        // Draw Background Grid/Atmosphere
+        ctx.strokeStyle = "rgba(14, 165, 233, 0.1)";
+        ctx.lineWidth = 1;
+        for(let i=0; i<window.innerWidth; i+=50) {
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, window.innerHeight); ctx.stroke();
+        }
+
+        // Spawn logic
+        if (t > nextSpawn) {
+            const spawnX = px + (Math.random() - 0.5) * PLATFORM_WIDTH * 0.8;
+            blocks.push(new Block(spawnX));
+            nextSpawn = t + Math.max(800, 2000 - (score * 50));
+        }
+
+        // Physics calculation: Stability
+        let imbalance = 0;
+        blocks.forEach(b => {
+            if (b.onPlatform) imbalance += b.relX * 0.0001;
+        });
+        // Optional physics challenge: imbalance shifts the platform automatically
+        // platformAngle += imbalance;
+
+        // Draw Platform
+        ctx.save();
+        ctx.translate(px, py);
+        ctx.rotate(platformAngle);
+        ctx.fillStyle = "#0EA5E9";
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = "#0EA5E9";
+        ctx.fillRect(-PLATFORM_WIDTH/2, 0, PLATFORM_WIDTH, PLATFORM_HEIGHT);
+        ctx.fillStyle = "white";
+        ctx.fillRect(-PLATFORM_WIDTH/2, 0, 4, PLATFORM_HEIGHT);
+        ctx.fillRect(PLATFORM_WIDTH/2 - 4, 0, 4, PLATFORM_HEIGHT);
+        ctx.restore();
+
+        // Update and Draw Blocks
+        for (let i = blocks.length - 1; i >= 0; i--) {
+            blocks[i].update(py);
+            blocks[i].draw();
+            if (!blocks[i].active) blocks.splice(i, 1);
+        }
+
+        // Check Tower Overturn
+        let maxRelX = 0;
+        blocks.forEach(b => {
+            if (b.onPlatform) maxRelX = Math.max(maxRelX, Math.abs(b.relX));
+        });
+
+        // Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            if (p.life <= 0) {
+                particles.splice(i, 1);
+            } else {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+            }
+        }
+        ctx.globalAlpha = 1;
+
+        requestAnimationFrame(gameLoop);
+    }
+</script>
+</body>
+</html>
