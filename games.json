@@ -2854,5 +2854,13 @@
     "category": "Physics",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-27T00:24:10Z"
+  },
+  {
+    "slug": "harmonic-pulse-strike",
+    "title": "Harmonic Pulse Strike",
+    "description": "Tap the strike zones in rhythm as beat-nodes pass the center to build your combo and ignite the neon symphony!",
+    "category": "Reflex",
+    "accent": "#10B981",
+    "addedAt": "2026-12-27T06:52:00Z"
   }
 ]

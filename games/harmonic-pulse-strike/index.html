@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Harmonic Pulse Strike</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root { --accent: #10B981; --bg: #050a0f; --text: #ffffff; }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body { margin: 0; padding: 0; background: var(--bg); color: var(--text); font-family: 'Orbitron', sans-serif; overflow: hidden; touch-action: none; }
+        
+        #game-container { position: relative; width: 100vw; height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        canvas { width: 100%; height: 100%; max-width: 600px; max-height: 800px; display: block; }
+
+        .ui-overlay { position: absolute; top: 0; left: 0; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(5, 10, 15, 0.85); z-index: 100; text-align: center; padding: 20px; }
+        .hidden { display: none !important; }
+
+        .hud { position: absolute; top: 0; width: 100%; max-width: 600px; display: flex; justify-content: space-between; padding: 15px; z-index: 50; pointer-events: none; }
+        .hud-item { pointer-events: auto; background: rgba(255,255,255,0.1); padding: 5px 12px; border-radius: 4px; border: 1px solid var(--accent); }
+        
+        .back-btn { color: var(--text); text-decoration: none; font-size: 14px; }
+        .btn { background: var(--accent); color: var(--bg); border: none; padding: 12px 24px; font-size: 18px; font-weight: 700; cursor: pointer; border-radius: 4px; transition: transform 0.2s; margin: 10px; font-family: 'Orbitron'; }
+        .btn:hover { transform: scale(1.05); }
+
+        h1 { font-size: 2.5rem; margin: 0 0 10px; color: var(--accent); text-shadow: 0 0 10px var(--accent); }
+        p { max-width: 300px; margin-bottom: 20px; line-height: 1.5; }
+        .controls-hint { position: absolute; bottom: 20px; font-size: 12px; opacity: 0.6; pointer-events: none; }
+        .combo-text { position: absolute; width: 100%; text-align: center; top: 35%; font-size: 2rem; color: var(--accent); text-shadow: 0 0 15px var(--accent); pointer-events: none; transition: 0.1s; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud">
+        <a href="../../" class="back-btn hud-item">Back</a>
+        <div id="score-display" class="hud-item">Score: 0</div>
+        <div id="best-display" class="hud-item">Best: 0</div>
+        <div id="how-to-btn" class="hud-item">?</div>
+    </div>
+
+    <div id="combo-display" class="combo-text"></div>
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="start-screen" class="ui-overlay">
+        <h1>HARMONIC STRIKE</h1>
+        <p>Tap the lane (Left, Center, Right) or use keys [1, 2, 3] as beat nodes pass through the strike zone!</p>
+        <button class="btn" onclick="startGame()">START MISSION</button>
+    </div>
+
+    <div id="how-to-overlay" class="ui-overlay hidden">
+        <h2>HOW TO PLAY</h2>
+        <p>Nodes fall from the top. Tap the bottom of the lane exactly when the node overlaps the circular strike zone.</p>
+        <p>Maintain your streak to multiply points. Don't let your health bar reach zero!</p>
+        <button class="btn" onclick="toggleHowTo()">CLOSE</button>
+    </div>
+
+    <div id="game-over-screen" class="ui-overlay hidden">
+        <h2 id="over-title">GRID OFFLINE</h2>
+        <p id="final-score">Score: 0</p>
+        <button class="btn" onclick="startGame()">REBOOT</button>
+    </div>
+
+    <div class="controls-hint">Lanes: 1-2-3 / Left-Center-Right</div>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const SLUG = 'harmonic-pulse-strike';
+    
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+    let combo = 0;
+    let health = 100;
+    let gameState = 'START';
+    let lastTime = 0;
+    let spawnTimer = 0;
+    let tempo = 1;
+
+    const LANES = [0, 1, 2];
+    let nodes = [];
+    let particles = [];
+    let laneFlash = [0, 0, 0];
+
+    function resize() {
+        const container = document.getElementById('game-container');
+        canvas.width = container.clientWidth;
+        canvas.height = container.clientHeight;
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    document.getElementById('best-display').innerText = `Best: ${bestScore}`;
+
+    function toggleHowTo() {
+        document.getElementById('how-to-overlay').classList.toggle('hidden');
+    }
+
+    function startGame() {
+        score = 0;
+        combo = 0;
+        health = 100;
+        nodes = [];
+        particles = [];
+        tempo = 1;
+        spawnTimer = 0;
+        gameState = 'PLAYING';
+        document.getElementById('start-screen').classList.add('hidden');
+        document.getElementById('game-over-screen').classList.add('hidden');
+        requestAnimationFrame(gameLoop);
+    }
+
+    function handleInput(laneIndex) {
+        if (gameState !== 'PLAYING') return;
+        laneFlash[laneIndex] = 10;
+        
+        let hit = false;
+        const strikeY = canvas.height * 0.85;
+        const threshold = 50;
+
+        for (let i = nodes.length - 1; i >= 0; i--) {
+            let n = nodes[i];
+            if (n.lane === laneIndex) {
+                let dist = Math.abs(n.y - strikeY);
+                if (dist < threshold) {
+                    hit = true;
+                    score += Math.floor(10 * (1 + combo * 0.1));
+                    combo++;
+                    health = Math.min(100, health + 2);
+                    createParticles(n.x, n.y, "#10B981");
+                    nodes.splice(i, 1);
+                    updateComboText();
+                    break;
+                }
+            }
+        }
+
+        if (!hit) {
+            miss();
+        }
+    }
+
+    function miss() {
+        combo = 0;
+        health -= 10;
+        updateComboText();
+        if (health <= 0) endGame();
+    }
+
+    function updateComboText() {
+        const disp = document.getElementById('combo-display');
+        disp.innerText = combo > 1 ? `${combo}x COMBO` : '';
+        document.getElementById('score-display').innerText = `Score: ${score}`;
+    }
+
+    function createParticles(x, y, color) {
+        for (let i = 0; i < 8; i++) {
+            particles.push({
+                x, y, 
+                vx: (Math.random() - 0.5) * 10,
+                vy: (Math.random() - 0.5) * 10,
+                life: 1.0,
+                color: color
+            });
+        }
+    }
+
+    function endGame() {
+        gameState = 'OVER';
+        document.getElementById('game-over-screen').classList.remove('hidden');
+        document.getElementById('final-score').innerText = `Final Score: ${score}`;
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, bestScore);
+            document.getElementById('best-display').innerText = `Best: ${bestScore}`;
+            document.getElementById('over-title').innerText = "NEW RECORD!";
+        } else {
+            document.getElementById('over-title').innerText = "GRID OFFLINE";
+        }
+    }
+
+    // Input Listeners
+    window.addEventListener('keydown', (e) => {
+        if (e.key === '1') handleInput(0);
+        if (e.key === '2') handleInput(1);
+        if (e.key === '3') handleInput(2);
+    });
+
+    canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        const touch = e.touches[0];
+        const lane = Math.floor((touch.clientX / canvas.width) * 3);
+        handleInput(lane);
+    });
+
+    canvas.addEventListener('mousedown', (e) => {
+        const lane = Math.floor((e.clientX / canvas.width) * 3);
+        handleInput(lane);
+    });
+
+    document.getElementById('how-to-btn').addEventListener('click', toggleHowTo);
+
+    function gameLoop(timestamp) {
+        if (gameState !== 'PLAYING') return;
+        const dt = (timestamp - lastTime) / 1000 || 0;
+        lastTime = timestamp;
+
+        // Logic
+        spawnTimer -= dt;
+        if (spawnTimer <= 0) {
+            const lane = Math.floor(Math.random() * 3);
+            const w = canvas.width / 3;
+            nodes.push({
+                lane: lane,
+                x: lane * w + w/2,
+                y: -50,
+                speed: 400 + (tempo * 50)
+            });
+            spawnTimer = Math.max(0.3, 0.8 - (tempo * 0.05));
+            tempo += 0.005;
+        }
+
+        // Render
+        ctx.fillStyle = '#050a0f';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        // Draw Lanes
+        const w = canvas.width / 3;
+        for (let i = 0; i < 3; i++) {
+            ctx.strokeStyle = "rgba(16, 185, 129, 0.1)";
+            ctx.lineWidth = 2;
+            ctx.strokeRect(i * w, 0, w, canvas.height);
+            
+            if (laneFlash[i] > 0) {
+                ctx.fillStyle = `rgba(16, 185, 129, ${laneFlash[i] / 20})`;
+                ctx.fillRect(i * w, 0, w, canvas.height);
+                laneFlash[i]--;
+            }
+
+            // Strike Zone
+            const strikeY = canvas.height * 0.85;
+            ctx.beginPath();
+            ctx.arc(i * w + w/2, strikeY, 35, 0, Math.PI * 2);
+            ctx.strokeStyle = "#10B981";
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = "rgba(16, 185, 129, 0.1)";
+            ctx.fill();
+        }
+
+        // Nodes
+        for (let i = nodes.length - 1; i >= 0; i--) {
+            let n = nodes[i];
+            n.y += n.speed * dt;
+            
+            ctx.beginPath();
+            ctx.arc(n.x, n.y, 25, 0, Math.PI * 2);
+            ctx.fillStyle = "#10B981";
+            ctx.shadowBlur = 15;
+            ctx.shadowColor = "#10B981";
+            ctx.fill();
+            ctx.shadowBlur = 0;
+
+            if (n.y > canvas.height + 50) {
+                nodes.splice(i, 1);
+                miss();
+            }
+        }
+
+        // Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            let p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= dt * 2;
+            if (p.life <= 0) {
+                particles.splice(i, 1);
+            } else {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 4, 4);
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        // Health Bar
+        ctx.fillStyle = "rgba(255,255,255,0.1)";
+        ctx.fillRect(20, canvas.height - 30, canvas.width - 40, 10);
+        ctx.fillStyle = health < 30 ? "#ef4444" : "#10B981";
+        ctx.fillRect(20, canvas.height - 30, (canvas.width - 40) * (health / 100), 10);
+
+        requestAnimationFrame(gameLoop);
+    }
+</script>
+</body>
+</html>
