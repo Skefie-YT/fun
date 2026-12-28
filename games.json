@@ -2894,5 +2894,13 @@
     "category": "Physics",
     "accent": "#EC4899",
     "addedAt": "2026-12-28T13:56:54Z"
+  },
+  {
+    "slug": "logic-gate-flux-2",
+    "title": "Logic Gate Flux",
+    "description": "Rotate nodes to redirect the glowing flux and power all terminals before the energy core depletes!",
+    "category": "Puzzle",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-28T23:41:44Z"
   }
 ]

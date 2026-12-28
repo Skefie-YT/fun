@@ -1,0 +1,353 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Logic Gate Flux</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Inter:wght@400;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #0EA5E9;
+            --bg: #030712;
+            --panel: #111827;
+            --text: #F3F4F6;
+        }
+        * { box-sizing: border-box; touch-action: none; }
+        body {
+            margin: 0; background: var(--bg); color: var(--text);
+            font-family: 'Inter', sans-serif; overflow: hidden;
+            display: flex; flex-direction: column; height: 100dvh;
+        }
+        .top-bar {
+            height: 60px; padding: 0 20px; display: flex; align-items: center;
+            justify-content: space-between; background: var(--panel);
+            border-bottom: 2px solid var(--accent); z-index: 10;
+        }
+        .back-btn {
+            color: var(--text); text-decoration: none; font-weight: bold;
+            font-size: 0.9rem; border: 1px solid var(--accent); padding: 5px 12px; border-radius: 4px;
+        }
+        .stats { display: flex; gap: 20px; font-family: 'Orbitron', sans-serif; font-size: 0.8rem; }
+        .accent-text { color: var(--accent); font-weight: bold; }
+        
+        #game-container {
+            flex: 1; position: relative; overflow: hidden;
+            display: flex; align-items: center; justify-content: center;
+        }
+        canvas { max-width: 100%; max-height: 100%; object-fit: contain; cursor: pointer; }
+
+        .overlay {
+            position: absolute; inset: 0; background: rgba(3, 7, 18, 0.9);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            z-index: 100; text-align: center; padding: 20px;
+        }
+        h1 { font-family: 'Orbitron', sans-serif; color: var(--accent); margin: 0 0 10px; }
+        .btn { 
+            background: var(--accent); color: white; border: none; padding: 12px 30px;
+            font-family: 'Orbitron', sans-serif; font-size: 1rem; border-radius: 5px;
+            cursor: pointer; margin-top: 20px; transition: transform 0.2s;
+        }
+        .btn:active { transform: scale(0.95); }
+        .hidden { display: none !important; }
+        .how-to { max-width: 400px; font-size: 0.9rem; line-height: 1.5; color: #9CA3AF; }
+        #help-btn { cursor: pointer; border: 1px solid #4B5563; border-radius: 50%; width: 24px; height: 24px; display: flex; align-items: center; justify-content: center; font-size: 0.8rem; }
+    </style>
+</head>
+<body>
+    <div class="top-bar">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>Lvl: <span id="level-val" class="accent-text">1</span></div>
+            <div>Best: <span id="best-val" class="accent-text">0</span></div>
+        </div>
+        <div id="help-btn">?</div>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>LOGIC FLUX</h1>
+            <p class="how-to">Rotate grid tiles to create a continuous energy path from the Start node to every End node. Don't let the battery drain!</p>
+            <button class="btn" id="start-btn">INITIALIZE</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p class="how-to">Tap tiles to rotate them 90&deg;.<br><br>The <span style="color:#10B981">Green Node</span> is the Power Source.<br>Connect it to all <span style="color:#F43F5E">Red Target Nodes</span> to complete the circuit.<br><br>Be fast: the battery depletes over time!</p>
+            <button class="btn" id="close-help">GOT IT</button>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 id="over-title">SYSTEM STALLED</h1>
+            <p id="over-reason">Battery Depleted</p>
+            <div class="stats" style="margin-top:15px">
+                <div>Levels Cleared: <span id="final-score" class="accent-text">0</span></div>
+            </div>
+            <button class="btn" id="restart-btn">REBOOT</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'logic-gate-flux';
+        
+        let state = {
+            level: 1,
+            best: localStorage.getItem('fun_arcade_highscore_' + slug) || 0,
+            grid: [],
+            size: 4,
+            battery: 100,
+            maxBattery: 100,
+            active: false,
+            particles: []
+        };
+
+        // Node Types: 0: Empty, 1: Straight, 2: L-shape, 3: T-shape, 4: Cross
+        // Connections: [Top, Right, Bottom, Left]
+        const SHAPES = [
+            [], // Empty
+            [true, false, true, false], // Straight
+            [true, true, false, false], // L
+            [true, true, false, true],  // T
+            [true, true, true, true]    // Cross
+        ];
+
+        function rotateConnections(conn, rotations) {
+            let result = [...conn];
+            for (let i = 0; i < rotations; i++) {
+                result.unshift(result.pop());
+            }
+            return result;
+        }
+
+        function initLevel() {
+            state.battery = state.maxBattery;
+            state.size = Math.min(4 + Math.floor(state.level / 5), 8);
+            state.grid = [];
+            
+            // Generate Grid
+            for (let y = 0; y < state.size; y++) {
+                state.grid[y] = [];
+                for (let x = 0; x < state.size; x++) {
+                    const type = Math.floor(Math.random() * 4) + 1;
+                    state.grid[y][x] = {
+                        type: type,
+                        rot: Math.floor(Math.random() * 4),
+                        isSource: false,
+                        isTarget: false,
+                        powered: false
+                    };
+                }
+            }
+
+            // Set Source and Target
+            state.grid[0][0].isSource = true;
+            state.grid[state.size-1][state.size-1].isTarget = true;
+            if (state.level > 10) state.grid[0][state.size-1].isTarget = true;
+            
+            updateFlow();
+            render();
+        }
+
+        function updateFlow() {
+            // Reset power
+            state.grid.forEach(row => row.forEach(tile => tile.powered = false));
+            
+            const stack = [{x: 0, y: 0}];
+            state.grid[0][0].powered = true;
+            
+            const visited = new Set();
+
+            while (stack.length > 0) {
+                const {x, y} = stack.pop();
+                const key = `${x},${y}`;
+                if (visited.has(key)) continue;
+                visited.add(key);
+
+                const currentTile = state.grid[y][x];
+                const currentConns = rotateConnections(SHAPES[currentTile.type], currentTile.rot);
+
+                const directions = [
+                    { dx: 0, dy: -1, side: 0, opp: 2 }, // Top
+                    { dx: 1, dy: 0, side: 1, opp: 3 },  // Right
+                    { dx: 0, dy: 1, side: 2, opp: 0 },  // Bottom
+                    { dx: -1, dy: 0, side: 3, opp: 1 }  // Left
+                ];
+
+                directions.forEach(d => {
+                    const nx = x + d.dx, ny = y + d.dy;
+                    if (nx >= 0 && nx < state.size && ny >= 0 && ny < state.size) {
+                        const nextTile = state.grid[ny][nx];
+                        const nextConns = rotateConnections(SHAPES[nextTile.type], nextTile.rot);
+                        
+                        if (currentConns[d.side] && nextConns[d.opp]) {
+                            nextTile.powered = true;
+                            stack.push({x: nx, y: ny});
+                        }
+                    }
+                });
+            }
+
+            // Check Win
+            let targetsPowered = true;
+            state.grid.forEach(row => row.forEach(tile => {
+                if (tile.isTarget && !tile.powered) targetsPowered = false;
+            }));
+
+            if (targetsPowered) {
+                winLevel();
+            }
+        }
+
+        function winLevel() {
+            state.active = false;
+            state.level++;
+            if (state.level > state.best) {
+                state.best = state.level - 1;
+                localStorage.setItem('fun_arcade_highscore_' + slug, state.best);
+                document.getElementById('best-val').innerText = state.best;
+            }
+            document.getElementById('level-val').innerText = state.level;
+            setTimeout(() => {
+                state.active = true;
+                initLevel();
+            }, 500);
+        }
+
+        function resize() {
+            const box = canvas.parentElement.getBoundingClientRect();
+            const s = Math.min(box.width, box.height) * 0.9;
+            canvas.width = s;
+            canvas.height = s;
+            render();
+        }
+
+        function render() {
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const tileSize = canvas.width / state.size;
+            const padding = tileSize * 0.1;
+
+            // Draw battery bar background
+            ctx.fillStyle = "#1F2937";
+            ctx.fillRect(0, 0, canvas.width, 4);
+            // Draw battery fill
+            ctx.fillStyle = state.battery > 30 ? "#0EA5E9" : "#EF4444";
+            ctx.fillRect(0, 0, canvas.width * (state.battery / state.maxBattery), 4);
+
+            for (let y = 0; y < state.size; y++) {
+                for (let x = 0; x < state.size; x++) {
+                    const tile = state.grid[y][x];
+                    const tx = x * tileSize, ty = y * tileSize;
+                    const cx = tx + tileSize/2, cy = ty + tileSize/2;
+
+                    // Draw base square
+                    ctx.strokeStyle = "#374151";
+                    ctx.lineWidth = 1;
+                    ctx.strokeRect(tx + 2, ty + 2, tileSize - 4, tileSize - 4);
+
+                    // Glow effect if powered
+                    if (tile.powered) {
+                        ctx.shadowBlur = 10;
+                        ctx.shadowColor = "#0EA5E9";
+                    }
+
+                    // Draw Node Backgrounds
+                    if (tile.isSource) {
+                        ctx.fillStyle = "rgba(16, 185, 129, 0.2)";
+                        ctx.fillRect(tx+5, ty+5, tileSize-10, tileSize-10);
+                    } else if (tile.isTarget) {
+                        ctx.fillStyle = tile.powered ? "rgba(16, 185, 129, 0.2)" : "rgba(244, 63, 94, 0.2)";
+                        ctx.fillRect(tx+5, ty+5, tileSize-10, tileSize-10);
+                    }
+
+                    // Draw Connections
+                    ctx.beginPath();
+                    ctx.strokeStyle = tile.powered ? "#0EA5E9" : "#4B5563";
+                    ctx.lineWidth = tileSize * 0.15;
+                    ctx.lineCap = "round";
+
+                    const conns = rotateConnections(SHAPES[tile.type], tile.rot);
+                    
+                    // Center point
+                    ctx.arc(cx, cy, ctx.lineWidth/2, 0, Math.PI*2);
+                    ctx.fill();
+
+                    if (conns[0]) { ctx.moveTo(cx, cy); ctx.lineTo(cx, ty + padding); }
+                    if (conns[1]) { ctx.moveTo(cx, cy); ctx.lineTo(tx + tileSize - padding, cy); }
+                    if (conns[2]) { ctx.moveTo(cx, cy); ctx.lineTo(cx, ty + tileSize - padding); }
+                    if (conns[3]) { ctx.moveTo(cx, cy); ctx.lineTo(tx + padding, cy); }
+                    ctx.stroke();
+
+                    ctx.shadowBlur = 0;
+                }
+            }
+        }
+
+        function loop(t) {
+            if (state.active) {
+                state.battery -= 0.05 + (state.level * 0.005);
+                if (state.battery <= 0) {
+                    state.battery = 0;
+                    gameOver();
+                }
+                render();
+            }
+            requestAnimationFrame(loop);
+        }
+
+        function gameOver() {
+            state.active = false;
+            document.getElementById('final-score').innerText = state.level - 1;
+            document.getElementById('game-over').classList.remove('hidden');
+        }
+
+        // Controls
+        canvas.addEventListener('mousedown', (e) => {
+            if (!state.active) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = Math.floor((e.clientX - rect.left) / (rect.width / state.size));
+            const y = Math.floor((e.clientY - rect.top) / (rect.height / state.size));
+            
+            if (state.grid[y] && state.grid[y][x]) {
+                state.grid[y][x].rot = (state.grid[y][x].rot + 1) % 4;
+                updateFlow();
+            }
+        });
+
+        document.getElementById('start-btn').addEventListener('click', () => {
+            document.getElementById('start-screen').classList.add('hidden');
+            state.level = 1;
+            document.getElementById('level-val').innerText = "1";
+            state.active = true;
+            initLevel();
+        });
+
+        document.getElementById('restart-btn').addEventListener('click', () => {
+            document.getElementById('game-over').classList.add('hidden');
+            state.level = 1;
+            document.getElementById('level-val').innerText = "1";
+            state.active = true;
+            initLevel();
+        });
+
+        document.getElementById('help-btn').addEventListener('click', () => {
+            document.getElementById('help-overlay').classList.remove('hidden');
+            state.active = false;
+        });
+
+        document.getElementById('close-help').addEventListener('click', () => {
+            document.getElementById('help-overlay').classList.add('hidden');
+            if (document.getElementById('start-screen').classList.contains('hidden')) {
+                state.active = true;
+            }
+        });
+
+        window.addEventListener('resize', resize);
+        resize();
+        requestAnimationFrame(loop);
+        document.getElementById('best-val').innerText = state.best;
+    </script>
+</body>
+</html>
