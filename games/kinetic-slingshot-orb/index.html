@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kinetic Slingshot Orb</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EC4899;
+            --bg: #0f172a;
+            --surface: #1e293b;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #game-header {
+            height: 60px;
+            padding: 0 20px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            background: rgba(0, 0, 0, 0.3);
+            border-bottom: 2px solid var(--accent);
+            z-index: 10;
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-size: 14px;
+            border: 1px solid var(--accent);
+            padding: 5px 10px;
+            border-radius: 4px;
+        }
+        .stats {
+            text-align: center;
+        }
+        .stats div {
+            font-size: 10px;
+            opacity: 0.8;
+        }
+        .stats span {
+            font-size: 18px;
+            font-weight: 700;
+            color: var(--accent);
+        }
+        #help-btn {
+            cursor: pointer;
+            background: var(--accent);
+            border: none;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            font-weight: bold;
+        }
+        #game-container {
+            flex: 1;
+            position: relative;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 20;
+            padding: 20px;
+            text-align: center;
+        }
+        .hidden { display: none !important; }
+        h1 {
+            color: var(--accent);
+            margin-bottom: 20px;
+            font-size: 2.5rem;
+            text-shadow: 0 0 10px var(--accent);
+        }
+        p { margin-bottom: 30px; line-height: 1.6; max-width: 400px; }
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 1.2rem;
+            font-family: 'Orbitron', sans-serif;
+            cursor: pointer;
+            border-radius: 50px;
+            transition: transform 0.2s;
+        }
+        .btn:active { transform: scale(0.95); }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 12px;
+            opacity: 0.6;
+        }
+    </style>
+</head>
+<body>
+    <header id="game-header">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>SCORE</div>
+            <span id="score-val">0</span>
+        </div>
+        <div class="stats">
+            <div>BEST</div>
+            <span id="best-val">0</span>
+        </div>
+        <button id="help-btn">?</button>
+    </header>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <!-- Start Overlay -->
+        <div id="start-overlay" class="overlay">
+            <h1>KINETIC SLING</h1>
+            <p>Drag the orb to aim, release to launch. Latch onto nodes to climb. Avoid falling off the screen and dodge red plasma beams!</p>
+            <button class="btn" onclick="startGame()">START ENGINE</button>
+            <div class="controls-hint">Mouse Drag or Touch to Sling</div>
+        </div>
+
+        <!-- Game Over Overlay -->
+        <div id="over-overlay" class="overlay hidden">
+            <h1 id="over-title">SYSTEM FAILURE</h1>
+            <p id="over-msg">Your kinetic energy reached zero.</p>
+            <button class="btn" onclick="startGame()">REBOOT</button>
+        </div>
+
+        <!-- How to Play Overlay -->
+        <div id="help-overlay" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>• Drag & release the orb to sling yourself.<br>• Touch a node to latch onto it.<br>• Climbing higher increases your score.<br>• Avoid the red laser beams and the bottom of the screen!</p>
+            <button class="btn" onclick="toggleHelp()">GOT IT</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score-val');
+        const bestEl = document.getElementById('best-val');
+        const startOverlay = document.getElementById('start-overlay');
+        const overOverlay = document.getElementById('over-overlay');
+        const helpOverlay = document.getElementById('help-overlay');
+
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_kinetic-slingshot-orb') || 0;
+        bestEl.textContent = best;
+
+        let gameActive = false;
+        let width, height;
+        let cameraY = 0;
+        let particles = [];
+        let nodes = [];
+        let beams = [];
+        
+        const SLUG = 'kinetic-slingshot-orb';
+        const ACCENT = '#EC4899';
+        const PLAYER_RADIUS = 12;
+        const NODE_RADIUS = 18;
+
+        let player = {
+            x: 0, y: 0,
+            vx: 0, vy: 0,
+            dragging: false,
+            dragX: 0, dragY: 0,
+            latched: null
+        };
+
+        function initCanvas() {
+            width = canvas.width = canvas.offsetWidth;
+            height = canvas.height = canvas.offsetHeight;
+        }
+
+        window.addEventListener('resize', initCanvas);
+        initCanvas();
+
+        function startGame() {
+            score = 0;
+            cameraY = 0;
+            gameActive = true;
+            scoreEl.textContent = "0";
+            player.vx = 0;
+            player.vy = 0;
+            player.x = width / 2;
+            player.y = height - 100;
+            player.latched = null;
+            nodes = [];
+            beams = [];
+            particles = [];
+            
+            // Initial nodes
+            for(let i=0; i<10; i++) {
+                spawnNode(height - 150 - (i * 180));
+            }
+            
+            startOverlay.classList.add('hidden');
+            overOverlay.classList.add('hidden');
+            requestAnimationFrame(update);
+        }
+
+        function spawnNode(y) {
+            nodes.push({
+                x: 50 + Math.random() * (width - 100),
+                y: y,
+                r: NODE_RADIUS,
+                pulse: 0
+            });
+        }
+
+        function spawnBeam(y) {
+            beams.push({
+                y: y,
+                active: false,
+                timer: 60 + Math.random() * 60,
+                warning: true
+            });
+        }
+
+        function toggleHelp() {
+            helpOverlay.classList.toggle('hidden');
+        }
+
+        document.getElementById('help-btn').onclick = toggleHelp;
+
+        // Inputs
+        const handleStart = (e) => {
+            if(!gameActive) return;
+            const pos = getPos(e);
+            const dist = Math.hypot(player.x - pos.x, (player.y - cameraY) - pos.y);
+            if (dist < 50) {
+                player.dragging = true;
+                player.dragX = pos.x;
+                player.dragY = pos.y;
+            }
+        };
+
+        const handleMove = (e) => {
+            if(!player.dragging) return;
+            const pos = getPos(e);
+            player.dragX = pos.x;
+            player.dragY = pos.y;
+        };
+
+        const handleEnd = () => {
+            if(!player.dragging) return;
+            player.dragging = false;
+            const dx = player.x - player.dragX;
+            const dy = (player.y - cameraY) - player.dragY;
+            
+            // Sling logic
+            player.vx = dx * 0.15;
+            player.vy = dy * 0.15;
+            player.latched = null;
+            
+            // Visual kick
+            for(let i=0; i<8; i++) spawnParticle(player.x, player.y, ACCENT);
+        };
+
+        function getPos(e) {
+            const rect = canvas.getBoundingClientRect();
+            const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+            const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: clientX - rect.left, y: clientY - rect.top };
+        }
+
+        canvas.addEventListener('mousedown', handleStart);
+        canvas.addEventListener('mousemove', handleMove);
+        window.addEventListener('mouseup', handleEnd);
+        canvas.addEventListener('touchstart', handleStart);
+        canvas.addEventListener('touchmove', handleMove);
+        window.addEventListener('touchend', handleEnd);
+
+        function spawnParticle(x, y, color) {
+            particles.push({
+                x, y, 
+                vx: (Math.random() - 0.5) * 6,
+                vy: (Math.random() - 0.5) * 6,
+                life: 1.0,
+                color
+            });
+        }
+
+        function update() {
+            if(!gameActive) return;
+
+            // Physics
+            if (!player.latched) {
+                player.vy += 0.25; // Gravity
+                player.x += player.vx;
+                player.y += player.vy;
+                player.vx *= 0.99;
+            } else {
+                player.x = player.latched.x;
+                player.y = player.latched.y;
+                player.vx = 0;
+                player.vy = 0;
+            }
+
+            // Screen Bounds
+            if (player.x < PLAYER_RADIUS) { player.x = PLAYER_RADIUS; player.vx *= -0.6; }
+            if (player.x > width - PLAYER_RADIUS) { player.x = width - PLAYER_RADIUS; player.vx *= -0.6; }
+
+            // Collision with nodes
+            if (!player.latched && player.vy > 0) {
+                nodes.forEach(n => {
+                    const d = Math.hypot(player.x - n.x, player.y - n.y);
+                    if (d < PLAYER_RADIUS + n.r) {
+                        player.latched = n;
+                        // Score update
+                        let newScore = Math.floor(Math.abs(player.y - height + 100) / 50);
+                        if (newScore > score) {
+                            score = newScore;
+                            scoreEl.textContent = score;
+                        }
+                    }
+                });
+            }
+
+            // Camera follows
+            const targetCam = player.y - height * 0.6;
+            cameraY += (targetCam - cameraY) * 0.1;
+
+            // Generate content
+            const lastNode = nodes[nodes.length - 1];
+            if (lastNode.y > cameraY - 200) {
+                spawnNode(lastNode.y - 180 - Math.random() * 50);
+                if (score > 10 && Math.random() > 0.7) spawnBeam(lastNode.y - 400);
+            }
+
+            // Beams update
+            beams.forEach(b => {
+                b.timer--;
+                if (b.timer <= 0) {
+                    if (b.warning) {
+                        b.warning = false;
+                        b.timer = 40;
+                        b.active = true;
+                    } else {
+                        b.active = false;
+                        b.warning = true;
+                        b.timer = 100 + Math.random() * 100;
+                    }
+                }
+                // Collision
+                if (b.active && Math.abs(player.y - b.y) < 15) gameOver("Disintegrated by plasma.");
+            });
+
+            // Particles
+            particles.forEach((p, i) => {
+                p.x += p.vx; p.y += p.vy;
+                p.life -= 0.02;
+                if(p.life <= 0) particles.splice(i, 1);
+            });
+
+            // Fail condition
+            if (player.y - cameraY > height + 100) gameOver("Lost in the abyss.");
+
+            draw();
+            requestAnimationFrame(update);
+        }
+
+        function draw() {
+            ctx.clearRect(0, 0, width, height);
+
+            // Grid decor
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            const gridSize = 50;
+            const offset = -cameraY % gridSize;
+            for(let y = offset; y < height; y += gridSize) {
+                ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(width, y); ctx.stroke();
+            }
+
+            // Beams
+            beams.forEach(b => {
+                const screenY = b.y - cameraY;
+                if (b.warning) {
+                    ctx.fillStyle = `rgba(255, 0, 0, ${0.1 + Math.sin(Date.now()*0.01)*0.1})`;
+                    ctx.fillRect(0, screenY - 5, width, 10);
+                } else if (b.active) {
+                    ctx.fillStyle = '#ff0000';
+                    ctx.shadowBlur = 15; ctx.shadowColor = 'red';
+                    ctx.fillRect(0, screenY - 8, width, 16);
+                    ctx.shadowBlur = 0;
+                }
+            });
+
+            // Nodes
+            nodes.forEach(n => {
+                const sy = n.y - cameraY;
+                if (sy < -50 || sy > height + 50) return;
+                ctx.beginPath();
+                ctx.arc(n.x, sy, n.r, 0, Math.PI * 2);
+                ctx.strokeStyle = ACCENT;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                ctx.fillStyle = player.latched === n ? ACCENT : 'rgba(236, 72, 153, 0.2)';
+                ctx.fill();
+            });
+
+            // Particles
+            particles.forEach(p => {
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y - cameraY, 3, 3);
+            });
+            ctx.globalAlpha = 1;
+
+            // Drag line
+            if (player.dragging) {
+                ctx.beginPath();
+                ctx.moveTo(player.x, player.y - cameraY);
+                ctx.lineTo(player.dragX, player.dragY);
+                ctx.strokeStyle = 'white';
+                ctx.setLineDash([5, 5]);
+                ctx.stroke();
+                ctx.setLineDash([]);
+            }
+
+            // Player
+            ctx.shadowBlur = 10; ctx.shadowColor = ACCENT;
+            ctx.beginPath();
+            ctx.arc(player.x, player.y - cameraY, PLAYER_RADIUS, 0, Math.PI * 2);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+            ctx.shadowBlur = 0;
+        }
+
+        function gameOver(msg) {
+            gameActive = false;
+            overOverlay.classList.remove('hidden');
+            document.getElementById('over-msg').textContent = msg;
+            if (score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_' + SLUG, best);
+                bestEl.textContent = best;
+            }
+        }
+    </script>
+</body>
+</html>
