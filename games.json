@@ -2918,5 +2918,13 @@
     "category": "Strategy",
     "accent": "#EC4899",
     "addedAt": "2026-12-29T14:35:18Z"
+  },
+  {
+    "slug": "goldrush-groove",
+    "title": "Goldrush Groove",
+    "description": "Hit the 3 amber drum pads in sync with the falling beat discs to build combos and ignite Gold Fever!",
+    "category": "Arcade",
+    "accent": "#F59E0B",
+    "addedAt": "2026-12-29T21:44:31Z"
   }
 ]
