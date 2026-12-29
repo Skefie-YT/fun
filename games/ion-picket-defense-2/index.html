@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Ion Picket Defense</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EC4899;
+            --bg: #0f172a;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg);
+            color: white;
+            font-family: 'Orbitron', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+        }
+        #game-container {
+            position: relative;
+            width: 100vw;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        header {
+            padding: 10px 20px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            font-size: 14px;
+            border: 1px solid var(--accent);
+            padding: 5px 10px;
+            border-radius: 4px;
+        }
+        .stats {
+            text-align: center;
+        }
+        .stats div {
+            font-size: 12px;
+            color: #94a3b8;
+        }
+        .stats strong {
+            font-size: 18px;
+            color: var(--accent);
+        }
+        #help-btn {
+            cursor: pointer;
+            background: var(--accent);
+            border: none;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            font-weight: bold;
+        }
+        canvas {
+            flex-grow: 1;
+            background: radial-gradient(circle, #1e293b 0%, #0f172a 100%);
+            display: block;
+        }
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            text-align: center;
+            padding: 20px;
+            z-index: 20;
+        }
+        .hidden { display: none !important; }
+        h1 {
+            color: var(--accent);
+            margin: 0 0 10px 0;
+            text-shadow: 0 0 10px var(--accent);
+        }
+        p {
+            max-width: 400px;
+            line-height: 1.5;
+            color: #cbd5e1;
+            margin-bottom: 20px;
+        }
+        button.main-btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 20px;
+            font-family: 'Orbitron', sans-serif;
+            border-radius: 8px;
+            cursor: pointer;
+            box-shadow: 0 0 20px rgba(236, 72, 153, 0.4);
+        }
+        .controls-hint {
+            margin-top: 30px;
+            font-size: 12px;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body>
+    <div id="game-container">
+        <header>
+            <a href="../../" class="back-btn">Back</a>
+            <div class="stats">
+                <div>SCORE</div>
+                <strong id="score-val">0</strong>
+                <div style="margin-top:2px">BEST: <span id="best-val">0</span></div>
+            </div>
+            <button id="help-btn">?</button>
+        </header>
+
+        <canvas id="canvas"></canvas>
+
+        <div id="start-overlay" class="overlay">
+            <h1>ION PICKET</h1>
+            <p>Deploy defensive pickets to intercept void swarmers. Tap/Click to deploy a picket. Manage your energy to survive the escalating waves.</p>
+            <button class="main-btn" onclick="startGame()">INITIALIZE</button>
+            <div class="controls-hint">Tap screen to place pickets • Pickets consume energy</div>
+        </div>
+
+        <div id="gameover-overlay" class="overlay hidden">
+            <h1 id="over-title">CORE BREACHED</h1>
+            <p id="final-score-text">Your defense lasted 0 points.</p>
+            <button class="main-btn" onclick="startGame()">REBOOT</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>1. Void swarmers approach your central core from all sides.<br>
+               2. Tap anywhere to deploy a Picket. Pickets fire automatically at nearby enemies.<br>
+               3. Every picket costs 1 Energy Point. Energy regenerates slowly over time.<br>
+               4. Don't let enemies reach the center!</p>
+            <button class="main-btn" onclick="toggleHelp()">CLOSE</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('canvas');
+        const ctx = canvas.getContext('2d');
+        const scoreVal = document.getElementById('score-val');
+        const bestVal = document.getElementById('best-val');
+        const startOverlay = document.getElementById('start-overlay');
+        const gameOverOverlay = document.getElementById('gameover-overlay');
+        const helpOverlay = document.getElementById('help-overlay');
+        const helpBtn = document.getElementById('help-btn');
+
+        const slug = 'ion-picket-defense';
+        let score = 0;
+        let bestScore = localStorage.getItem('fun_arcade_highscore_' + slug) || 0;
+        bestVal.innerText = bestScore;
+
+        let gameActive = false;
+        let enemies = [];
+        let pickets = [];
+        let projectiles = [];
+        let particles = [];
+        let energy = 5;
+        let maxEnergy = 10;
+        let energyRegenTimer = 0;
+        let enemySpawnTimer = 0;
+        let difficulty = 1;
+        let coreRadius = 40;
+        let lastTime = 0;
+
+        function resize() {
+            canvas.width = window.innerWidth;
+            canvas.height = canvas.offsetHeight;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function startGame() {
+            score = 0;
+            energy = 5;
+            enemies = [];
+            pickets = [];
+            projectiles = [];
+            particles = [];
+            enemySpawnTimer = 0;
+            difficulty = 1;
+            scoreVal.innerText = score;
+            gameActive = true;
+            startOverlay.classList.add('hidden');
+            gameOverOverlay.classList.add('hidden');
+            requestAnimationFrame(gameLoop);
+        }
+
+        function toggleHelp() {
+            helpOverlay.classList.toggle('hidden');
+        }
+        helpBtn.addEventListener('click', toggleHelp);
+
+        canvas.addEventListener('mousedown', (e) => handleInput(e.clientX, e.clientY));
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleInput(e.touches[0].clientX, e.touches[0].clientY);
+        }, {passive: false});
+
+        function handleInput(x, y) {
+            if (!gameActive) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            const touchX = x - rect.left;
+            const touchY = y - rect.top;
+
+            // Dist from center
+            const dx = touchX - canvas.width / 2;
+            const dy = touchY - canvas.height / 2;
+            const dist = Math.sqrt(dx*dx + dy*dy);
+
+            if (dist > coreRadius + 10 && energy >= 1) {
+                energy -= 1;
+                pickets.push({
+                    x: touchX,
+                    y: touchY,
+                    health: 100,
+                    fireCooldown: 0,
+                    life: 600 // Frames it lasts
+                });
+                spawnParticles(touchX, touchY, '#EC4899', 10);
+            }
+        }
+
+        function spawnParticles(x, y, color, count) {
+            for (let i = 0; i < count; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 6,
+                    vy: (Math.random() - 0.5) * 6,
+                    life: 1,
+                    color: color
+                });
+            }
+        }
+
+        function gameLoop(timestamp) {
+            if (!gameActive) return;
+            const dt = timestamp - lastTime || 16;
+            lastTime = timestamp;
+
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+
+            // Draw Core
+            ctx.beginPath();
+            ctx.arc(cx, cy, coreRadius, 0, Math.PI * 2);
+            ctx.strokeStyle = '#EC4899';
+            ctx.lineWidth = 3;
+            ctx.stroke();
+            ctx.fillStyle = 'rgba(236, 72, 153, 0.1)';
+            ctx.fill();
+
+            // Energy UI
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '12px Orbitron';
+            ctx.textAlign = 'center';
+            ctx.fillText(`ENERGY: ${Math.floor(energy)}/${maxEnergy}`, cx, cy + 5);
+
+            // Update Energy
+            if (energy < maxEnergy) {
+                energy += 0.005;
+            }
+
+            // Spawn Enemies
+            enemySpawnTimer -= dt;
+            if (enemySpawnTimer <= 0) {
+                const angle = Math.random() * Math.PI * 2;
+                const spawnDist = Math.max(canvas.width, canvas.height);
+                enemies.push({
+                    x: cx + Math.cos(angle) * spawnDist,
+                    y: cy + Math.sin(angle) * spawnDist,
+                    speed: 1.2 + (difficulty * 0.1),
+                    size: 10 + Math.random() * 10
+                });
+                enemySpawnTimer = Math.max(400, 1500 - (difficulty * 50));
+                difficulty += 0.02;
+            }
+
+            // Update Pickets
+            for (let i = pickets.length - 1; i >= 0; i--) {
+                const p = pickets[i];
+                p.life--;
+                p.fireCooldown -= dt;
+
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 8, 0, Math.PI * 2);
+                ctx.fillStyle = '#EC4899';
+                ctx.fill();
+                // Timer ring
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, 12, -Math.PI/2, (Math.PI * 2 * (p.life/600)) - Math.PI/2);
+                ctx.strokeStyle = 'rgba(255,255,255,0.5)';
+                ctx.stroke();
+
+                if (p.fireCooldown <= 0) {
+                    // Find nearest enemy
+                    let target = null;
+                    let minDist = 250;
+                    enemies.forEach(e => {
+                        const dx = e.x - p.x;
+                        const dy = e.y - p.y;
+                        const d = Math.sqrt(dx*dx + dy*dy);
+                        if (d < minDist) {
+                            minDist = d;
+                            target = e;
+                        }
+                    });
+
+                    if (target) {
+                        const angle = Math.atan2(target.y - p.y, target.x - p.x);
+                        projectiles.push({
+                            x: p.x, y: p.y,
+                            vx: Math.cos(angle) * 7,
+                            vy: Math.sin(angle) * 7,
+                            color: '#F472B6'
+                        });
+                        p.fireCooldown = 400;
+                    }
+                }
+
+                if (p.life <= 0) pickets.splice(i, 1);
+            }
+
+            // Update Enemies
+            for (let i = enemies.length - 1; i >= 0; i--) {
+                const e = enemies[i];
+                const angle = Math.atan2(cy - e.y, cx - e.x);
+                e.x += Math.cos(angle) * e.speed;
+                e.y += Math.sin(angle) * e.speed;
+
+                ctx.beginPath();
+                ctx.moveTo(e.x + Math.cos(angle) * e.size, e.y + Math.sin(angle) * e.size);
+                ctx.lineTo(e.x + Math.cos(angle + 2.5) * e.size, e.y + Math.sin(angle + 2.5) * e.size);
+                ctx.lineTo(e.x + Math.cos(angle - 2.5) * e.size, e.y + Math.sin(angle - 2.5) * e.size);
+                ctx.closePath();
+                ctx.fillStyle = '#38bdf8';
+                ctx.fill();
+
+                // Core collision
+                const distToCore = Math.sqrt((e.x-cx)**2 + (e.y-cy)**2);
+                if (distToCore < coreRadius) {
+                    endGame();
+                    return;
+                }
+            }
+
+            // Update Projectiles
+            for (let i = projectiles.length - 1; i >= 0; i--) {
+                const p = projectiles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x - 2, p.y - 2, 4, 4);
+
+                // Enemy collision
+                let hit = false;
+                for (let j = enemies.length - 1; j >= 0; j--) {
+                    const e = enemies[j];
+                    const dx = p.x - e.x;
+                    const dy = p.y - e.y;
+                    if (Math.sqrt(dx*dx + dy*dy) < e.size) {
+                        enemies.splice(j, 1);
+                        hit = true;
+                        score += 10;
+                        scoreVal.innerText = score;
+                        spawnParticles(e.x, e.y, '#38bdf8', 8);
+                        break;
+                    }
+                }
+
+                if (hit || p.x < 0 || p.x > canvas.width || p.y < 0 || p.y > canvas.height) {
+                    projectiles.splice(i, 1);
+                }
+            }
+
+            // Update Particles
+            for (let i = particles.length - 1; i >= 0; i--) {
+                const p = particles[i];
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                ctx.globalAlpha = p.life;
+                ctx.fillStyle = p.color;
+                ctx.fillRect(p.x, p.y, 2, 2);
+                if (p.life <= 0) particles.splice(i, 1);
+            }
+            ctx.globalAlpha = 1;
+
+            requestAnimationFrame(gameLoop);
+        }
+
+        function endGame() {
+            gameActive = false;
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem('fun_arcade_highscore_' + slug, bestScore);
+                bestVal.innerText = bestScore;
+            }
+            document.getElementById('final-score-text').innerText = `Your defense managed ${score} points before being overwhelmed.`;
+            gameOverOverlay.classList.remove('hidden');
+        }
+    </script>
+</body>
+</html>

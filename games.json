@@ -2910,5 +2910,13 @@
     "category": "Reflex",
     "accent": "#EC4899",
     "addedAt": "2026-12-29T05:57:13Z"
+  },
+  {
+    "slug": "ion-picket-defense-2",
+    "title": "Ion Picket Defense",
+    "description": "Defend your core by tapping to deploy energy pickets and firing ion bursts at invading void swarms.",
+    "category": "Strategy",
+    "accent": "#EC4899",
+    "addedAt": "2026-12-29T14:35:18Z"
   }
 ]
