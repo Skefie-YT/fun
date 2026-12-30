@@ -1,0 +1,395 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Kinetic Beam Balance</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --primary: #14B8A6;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Outfit', sans-serif;
+            overflow: hidden;
+            height: 100dvh;
+            display: flex;
+            flex-direction: column;
+        }
+        #game-container {
+            position: relative;
+            flex: 1;
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            overflow: hidden;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            touch-action: none;
+        }
+        .ui-top {
+            position: absolute;
+            top: 10px;
+            left: 10px;
+            right: 10px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            z-index: 10;
+        }
+        .back-btn, .help-btn, .mute-btn {
+            background: rgba(255, 255, 255, 0.1);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            color: var(--text);
+            padding: 8px 12px;
+            border-radius: 8px;
+            text-decoration: none;
+            font-size: 14px;
+            cursor: pointer;
+        }
+        .stats {
+            text-align: center;
+            font-weight: 700;
+            pointer-events: none;
+        }
+        .score-val { color: var(--primary); font-size: 24px; }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            padding: 20px;
+            text-align: center;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--primary); margin: 0 0 10px; font-size: 32px; }
+        .btn-main {
+            background: var(--primary);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-size: 18px;
+            font-weight: 700;
+            border-radius: 50px;
+            cursor: pointer;
+            margin-top: 20px;
+            transition: transform 0.2s;
+        }
+        .btn-main:active { transform: scale(0.95); }
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            opacity: 0.6;
+            font-size: 12px;
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="ui-top">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">
+            <div>SCORE: <span id="score" class="score-val">0</span></div>
+            <div style="font-size: 10px; opacity: 0.7;">BEST: <span id="best">0</span></div>
+        </div>
+        <div style="display:flex; gap: 5px;">
+            <button class="mute-btn" id="mute-toggle">🔊</button>
+            <button class="help-btn" id="help-toggle">?</button>
+        </div>
+    </div>
+
+    <canvas id="canvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1>Kinetic Beam</h1>
+        <p>A heavy orb is rolling on a pivot! Drop weights to tilt the beam and keep it centered. Don't let it fall!</p>
+        <button class="btn-main" onclick="startGame()">START GAME</button>
+        <div class="controls-hint">Tap or click anywhere to drop a weight</div>
+    </div>
+
+    <div id="help-screen" class="overlay hidden">
+        <h1>How to Play</h1>
+        <ul style="text-align: left; line-height: 1.6;">
+            <li>The beam pivots at the center.</li>
+            <li>The glowing orb moves based on physics.</li>
+            <li>Tap to drop blocks onto the beam.</li>
+            <li>Use weights to counterbalance the orb's movement.</li>
+            <li>Game ends if the orb falls off the edge.</li>
+        </ul>
+        <button class="btn-main" onclick="toggleHelp()">GOT IT</button>
+    </div>
+
+    <div id="game-over" class="overlay hidden">
+        <h1 style="color: #f43f5e;">SYSTEM CRASH</h1>
+        <p id="final-score"></p>
+        <button class="btn-main" onclick="startGame()">TRY AGAIN</button>
+    </div>
+</div>
+
+<script>
+    const canvas = document.getElementById('canvas');
+    const ctx = canvas.getContext('2d');
+    const scoreEl = document.getElementById('score');
+    const bestEl = document.getElementById('best');
+    const startScreen = document.getElementById('start-screen');
+    const helpScreen = document.getElementById('help-screen');
+    const gameOverScreen = document.getElementById('game-over');
+
+    let score = 0;
+    let gameActive = false;
+    let rotation = 0;
+    let rotationVelocity = 0;
+    let ballX = 0;
+    let ballVX = 0;
+    let weights = [];
+    let particles = [];
+    let muted = false;
+    const SLUG = 'kinetic-beam-balance';
+
+    // Audio context
+    let audioCtx = null;
+    function playTone(freq, type, dur) {
+        if (muted || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(0.1, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + dur);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + dur);
+    }
+
+    function initAudio() {
+        if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+
+    function resize() {
+        canvas.width = canvas.offsetWidth * window.devicePixelRatio;
+        canvas.height = canvas.offsetHeight * window.devicePixelRatio;
+        ctx.scale(window.devicePixelRatio, window.devicePixelRatio);
+    }
+    window.addEventListener('resize', resize);
+    resize();
+
+    document.getElementById('best').innerText = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+
+    function toggleHelp() {
+        helpScreen.classList.toggle('hidden');
+    }
+
+    document.getElementById('help-toggle').onclick = (e) => {
+        e.stopPropagation();
+        toggleHelp();
+    };
+
+    document.getElementById('mute-toggle').onclick = (e) => {
+        e.stopPropagation();
+        muted = !muted;
+        e.target.innerText = muted ? '🔇' : '🔊';
+    };
+
+    function startGame() {
+        initAudio();
+        score = 0;
+        rotation = 0;
+        rotationVelocity = 0;
+        ballX = 0;
+        ballVX = 0;
+        weights = [];
+        particles = [];
+        gameActive = true;
+        scoreEl.innerText = '0';
+        startScreen.classList.add('hidden');
+        gameOverScreen.classList.add('hidden');
+        requestAnimationFrame(update);
+    }
+
+    function createExplosion(x, y, color) {
+        for (let i = 0; i < 8; i++) {
+            particles.push({
+                x, y,
+                vx: (Math.random() - 0.5) * 6,
+                vy: (Math.random() - 0.5) * 6,
+                life: 1.0,
+                color: color
+            });
+        }
+    }
+
+    canvas.addEventListener('pointerdown', (e) => {
+        if (!gameActive) return;
+        const rect = canvas.getBoundingClientRect();
+        const x = (e.clientX - rect.left) - rect.width / 2;
+        const y = -150; // Drop height relative to center
+        
+        weights.push({
+            x: x,
+            y: y,
+            vy: 0,
+            w: 20,
+            h: 20,
+            onBeam: false,
+            mass: 1
+        });
+        playTone(330, 'square', 0.1);
+    });
+
+    function update() {
+        if (!gameActive) return;
+
+        const w = canvas.width / window.devicePixelRatio;
+        const h = canvas.height / window.devicePixelRatio;
+        const beamWidth = w * 0.8;
+        const beamY = h * 0.7;
+        const gravity = 0.25;
+
+        // 1. Calculate Beam Forces
+        // Ball creates torque based on distance from center
+        let torque = ballX * 0.00015;
+        
+        // Weights create torque
+        weights.forEach(box => {
+            if (box.onBeam) torque += box.x * 0.00012;
+        });
+
+        rotationVelocity += torque;
+        rotationVelocity *= 0.98; // Friction
+        rotation += rotationVelocity;
+
+        // 2. Ball Physics on Beam
+        // Normal component of gravity causes acceleration along tilted beam
+        let acceleration = Math.sin(rotation) * 0.25;
+        ballVX += acceleration;
+        ballVX *= 0.99;
+        ballX += ballVX;
+
+        // 3. Weight Physics
+        weights.forEach(box => {
+            if (!box.onBeam) {
+                box.vy += gravity;
+                box.y += box.vy;
+
+                // Check beam collision
+                // Simplified: if y crosses the rotated beam line
+                const beamHeightAtX = Math.tan(rotation) * box.x;
+                if (box.y >= beamY - 10 + beamHeightAtX) {
+                    box.y = beamY - 10 + beamHeightAtX;
+                    box.onBeam = true;
+                    score++;
+                    scoreEl.innerText = score;
+                    createExplosion(w/2 + box.x, box.y, '#14B8A6');
+                    playTone(220 + Math.random() * 100, 'sine', 0.2);
+                }
+            }
+        });
+
+        // 4. Game Over Conditions
+        if (Math.abs(ballX) > beamWidth / 2 || Math.abs(rotation) > 0.8) {
+            endGame();
+        }
+
+        // Render
+        ctx.clearRect(0, 0, w, h);
+
+        // Grid background
+        ctx.strokeStyle = 'rgba(20, 184, 166, 0.1)';
+        ctx.lineWidth = 1;
+        for(let i=0; i<w; i+=40) {
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, h); ctx.stroke();
+        }
+        for(let i=0; i<h; i+=40) {
+            ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(w, i); ctx.stroke();
+        }
+
+        ctx.save();
+        ctx.translate(w / 2, beamY);
+        
+        // Draw Pivot Base
+        ctx.fillStyle = '#334155';
+        ctx.beginPath();
+        ctx.moveTo(-20, 40); ctx.lineTo(20, 40); ctx.lineTo(0, 0); ctx.fill();
+
+        // Draw Beam
+        ctx.rotate(rotation);
+        ctx.fillStyle = '#1e293b';
+        ctx.strokeStyle = '#14B8A6';
+        ctx.lineWidth = 4;
+        ctx.fillRect(-beamWidth/2, -5, beamWidth, 10);
+        ctx.strokeRect(-beamWidth/2, -5, beamWidth, 10);
+
+        // Draw Ball
+        ctx.beginPath();
+        ctx.arc(ballX, -15, 12, 0, Math.PI * 2);
+        ctx.fillStyle = '#14B8A6';
+        ctx.shadowBlur = 15;
+        ctx.shadowColor = '#14B8A6';
+        ctx.fill();
+        ctx.shadowBlur = 0;
+
+        // Draw Weights
+        weights.forEach(box => {
+            if (box.onBeam) {
+                ctx.fillStyle = '#f8fafc';
+                ctx.fillRect(box.x - 10, -25, 20, 20);
+            }
+        });
+        ctx.restore();
+
+        // Falling weights (not on beam yet)
+        weights.forEach(box => {
+            if (!box.onBeam) {
+                ctx.fillStyle = 'rgba(255,255,255,0.8)';
+                ctx.fillRect(w/2 + box.x - 10, box.y + beamY - 10, 20, 20);
+            }
+        });
+
+        // Particles
+        particles.forEach((p, i) => {
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            if (p.life <= 0) particles.splice(i, 1);
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.fillRect(p.x, p.y, 3, 3);
+        });
+        ctx.globalAlpha = 1;
+
+        if (gameActive) requestAnimationFrame(update);
+    }
+
+    function endGame() {
+        gameActive = false;
+        const best = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+        if (score > best) {
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, score);
+            bestEl.innerText = score;
+        }
+        document.getElementById('final-score').innerText = "You balanced " + score + " units!";
+        gameOverScreen.classList.remove('hidden');
+        playTone(110, 'sawtooth', 0.5);
+    }
+</script>
+</body>
+</html>

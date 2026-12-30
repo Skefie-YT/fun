@@ -2942,5 +2942,13 @@
     "category": "Reflex",
     "accent": "#10B981",
     "addedAt": "2026-12-30T10:20:16Z"
+  },
+  {
+    "slug": "kinetic-beam-balance",
+    "title": "Kinetic Beam Balance",
+    "description": "Counterbalance a shifting beam by dropping weights to keep the central orb from rolling into the abyss!",
+    "category": "Physics",
+    "accent": "#14B8A6",
+    "addedAt": "2026-12-30T18:17:48Z"
   }
 ]
