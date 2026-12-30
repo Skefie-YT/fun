@@ -2934,5 +2934,13 @@
     "category": "Puzzle",
     "accent": "#F59E0B",
     "addedAt": "2026-12-30T02:26:18Z"
+  },
+  {
+    "slug": "zenith-ring-snap",
+    "title": "Zenith Ring Snap",
+    "description": "Tap to snap the expanding ring into the target zone exactly as they overlap. Time your snaps to climb the zenith!",
+    "category": "Reflex",
+    "accent": "#10B981",
+    "addedAt": "2026-12-30T10:20:16Z"
   }
 ]

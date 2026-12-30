@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Zenith Ring Snap</title>
+    <style>
+        :root {
+            --accent: #10B981;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body, html { margin: 0; padding: 0; width: 100%; height: 100dvh; background: var(--bg); color: var(--text); font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; overflow: hidden; }
+        
+        #game-container { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+        canvas { display: block; max-width: 100%; max-height: 80vh; cursor: pointer; }
+
+        .hud { position: absolute; top: 0; left: 0; width: 100%; padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; z-index: 10; }
+        .back-btn { color: var(--text); text-decoration: none; font-weight: bold; font-size: 14px; opacity: 0.8; }
+        .scores { text-align: center; font-variant-numeric: tabular-nums; }
+        .score-val { font-size: 24px; font-weight: 800; color: var(--accent); }
+        .best-val { font-size: 12px; opacity: 0.6; display: block; }
+        .help-btn { background: none; border: 2px solid var(--text); color: var(--text); border-radius: 50%; width: 30px; height: 30px; font-weight: bold; cursor: pointer; opacity: 0.6; }
+
+        .overlay { position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9); display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 20; padding: 40px; text-align: center; transition: opacity 0.3s; }
+        .hidden { display: none !important; opacity: 0; pointer-events: none; }
+        
+        h1 { font-size: 3rem; margin: 0; color: var(--accent); letter-spacing: -1px; }
+        p { max-width: 400px; line-height: 1.6; margin: 20px 0; }
+        button.primary { background: var(--accent); border: none; color: white; padding: 15px 40px; font-size: 1.2rem; font-weight: bold; border-radius: 8px; cursor: pointer; transition: transform 0.1s; }
+        button.primary:active { transform: scale(0.95); }
+
+        .controls-hint { position: absolute; bottom: 30px; font-size: 12px; opacity: 0.4; letter-spacing: 1px; }
+        
+        .mute-btn { position: absolute; bottom: 20px; right: 20px; background: none; border: none; font-size: 20px; cursor: pointer; opacity: 0.5; filter: grayscale(1); }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="scores">
+            <div class="score-val" id="score">0</div>
+            <div class="best-val">BEST: <span id="best-score">0</span></div>
+        </div>
+        <button class="help-btn" id="help-trigger">?</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <div id="start-screen" class="overlay">
+        <h1>ZENITH RING</h1>
+        <p>A precision reflex game. Tap or press Space when the expanding pulse ring perfectly aligns with the target ring.</p>
+        <button class="primary" id="start-btn">START CLIMB</button>
+        <div class="controls-hint">TAP • CLICK • SPACE</div>
+    </div>
+
+    <div id="how-to-play" class="overlay hidden">
+        <h2>How to Play</h2>
+        <p>1. Watch the target ring in the center.<br>2. An inner ring will expand outwards.<br>3. Tap exactly when it overlaps the target.<br>4. Success builds your combo and speeds up the beat!</p>
+        <button class="primary" onclick="toggleHelp()">GOT IT</button>
+    </div>
+
+    <div id="game-over" class="overlay hidden">
+        <h2 style="color:#ef4444">CONNECTION LOST</h2>
+        <p id="final-stats">Score: 0</p>
+        <button class="primary" id="restart-btn">TRY AGAIN</button>
+    </div>
+
+    <button class="mute-btn" id="mute-toggle">🔊</button>
+</div>
+
+<script>
+    const canvas = document.getElementById('gameCanvas');
+    const ctx = canvas.getContext('2d');
+    const SLUG = 'zenith-ring-snap';
+    const accentColor = '#10B981';
+
+    let score = 0;
+    let bestScore = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+    let gameState = 'START';
+    let ringRadius = 0;
+    let targetRadius = 120;
+    let speed = 2;
+    let isExpanding = true;
+    let particles = [];
+    let flash = 0;
+    let isMuted = false;
+
+    // Audio context for synth beeps
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    let audioCtx = null;
+
+    function initAudio() {
+        if (!audioCtx) audioCtx = new AudioContext();
+    }
+
+    function playSound(freq, type = 'sine', duration = 0.1, vol = 0.1) {
+        if (isMuted || !audioCtx) return;
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+        gain.gain.setValueAtTime(vol, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + duration);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + duration);
+    }
+
+    function resize() {
+        const size = Math.min(window.innerWidth, window.innerHeight * 0.8, 600);
+        canvas.width = size;
+        canvas.height = size;
+        targetRadius = size * 0.3;
+    }
+
+    window.addEventListener('resize', resize);
+    resize();
+
+    document.getElementById('best-score').textContent = bestScore;
+
+    function createParticles(x, y, color) {
+        for (let i = 0; i < 15; i++) {
+            particles.push({
+                x: x + (Math.random() - 0.5) * 50,
+                y: y + (Math.random() - 0.5) * 50,
+                vx: (Math.random() - 0.5) * 10,
+                vy: (Math.random() - 0.5) * 10,
+                life: 1,
+                color: color
+            });
+        }
+    }
+
+    function snap() {
+        if (gameState !== 'PLAYING') return;
+
+        const diff = Math.abs(ringRadius - targetRadius);
+        const threshold = 15;
+
+        if (diff < threshold) {
+            // Success
+            const accuracy = 1 - (diff / threshold);
+            const points = Math.round(10 + (accuracy * 20));
+            score += points;
+            document.getElementById('score').textContent = score;
+            
+            speed += 0.15;
+            ringRadius = 0;
+            flash = 1;
+            createParticles(canvas.width/2, canvas.height/2, accentColor);
+            playSound(440 + (score % 440), 'square', 0.1, 0.05);
+        } else {
+            gameOver();
+        }
+    }
+
+    function gameOver() {
+        gameState = 'GAMEOVER';
+        playSound(150, 'sawtooth', 0.3, 0.1);
+        document.getElementById('game-over').classList.remove('hidden');
+        document.getElementById('final-stats').textContent = `Final Score: ${score}`;
+        if (score > bestScore) {
+            bestScore = score;
+            localStorage.setItem('fun_arcade_highscore_' + SLUG, bestScore);
+            document.getElementById('best-score').textContent = bestScore;
+        }
+    }
+
+    function resetGame() {
+        score = 0;
+        speed = 2.5;
+        ringRadius = 0;
+        gameState = 'PLAYING';
+        document.getElementById('score').textContent = '0';
+        document.getElementById('game-over').classList.add('hidden');
+        document.getElementById('start-screen').classList.add('hidden');
+    }
+
+    // Inputs
+    window.addEventListener('keydown', e => {
+        if (e.code === 'Space') {
+            e.preventDefault();
+            if (gameState === 'PLAYING') snap();
+            else if (gameState === 'START' || gameState === 'GAMEOVER') resetGame();
+        }
+    });
+    canvas.addEventListener('mousedown', (e) => {
+        e.preventDefault();
+        if (gameState === 'PLAYING') snap();
+    });
+    canvas.addEventListener('touchstart', (e) => {
+        e.preventDefault();
+        if (gameState === 'PLAYING') snap();
+    }, {passive: false});
+
+    document.getElementById('start-btn').addEventListener('click', () => { initAudio(); resetGame(); });
+    document.getElementById('restart-btn').addEventListener('click', () => { resetGame(); });
+    document.getElementById('help-trigger').addEventListener('click', toggleHelp);
+    document.getElementById('mute-toggle').addEventListener('click', () => {
+        isMuted = !isMuted;
+        document.getElementById('mute-toggle').textContent = isMuted ? '🔇' : '🔊';
+        document.getElementById('mute-toggle').style.opacity = isMuted ? '0.3' : '0.8';
+    });
+
+    function toggleHelp() {
+        document.getElementById('how-to-play').classList.toggle('hidden');
+    }
+
+    function update() {
+        if (gameState === 'PLAYING') {
+            ringRadius += speed;
+            if (ringRadius > canvas.width * 0.6) {
+                gameOver();
+            }
+        }
+
+        // Update particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+            const p = particles[i];
+            p.x += p.vx;
+            p.y += p.vy;
+            p.life -= 0.02;
+            if (p.life <= 0) particles.splice(i, 1);
+        }
+
+        if (flash > 0) flash -= 0.05;
+    }
+
+    function draw() {
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+        const cx = canvas.width / 2;
+        const cy = canvas.height / 2;
+
+        // Subtle Grid
+        ctx.strokeStyle = 'rgba(255,255,255,0.03)';
+        ctx.lineWidth = 1;
+        for(let i=0; i<canvas.width; i+=40) {
+            ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, canvas.height); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(canvas.width, i); ctx.stroke();
+        }
+
+        // Flash effect
+        if (flash > 0) {
+            ctx.fillStyle = `rgba(16, 185, 129, ${flash * 0.15})`;
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+        }
+
+        // Draw Target Ring
+        ctx.beginPath();
+        ctx.arc(cx, cy, targetRadius, 0, Math.PI * 2);
+        ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+        ctx.lineWidth = 8;
+        ctx.setLineDash([10, 5]);
+        ctx.stroke();
+        ctx.setLineDash([]);
+
+        // Draw Expanding Ring
+        if (gameState === 'PLAYING' || gameState === 'GAMEOVER') {
+            ctx.beginPath();
+            ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
+            const pulseDiff = Math.abs(ringRadius - targetRadius);
+            ctx.strokeStyle = pulseDiff < 15 ? accentColor : 'white';
+            ctx.lineWidth = 4;
+            ctx.shadowBlur = pulseDiff < 15 ? 15 : 0;
+            ctx.shadowColor = accentColor;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+        }
+
+        // Draw Particles
+        particles.forEach(p => {
+            ctx.globalAlpha = p.life;
+            ctx.fillStyle = p.color;
+            ctx.beginPath();
+            ctx.arc(p.x, p.y, 3, 0, Math.PI * 2);
+            ctx.fill();
+        });
+        ctx.globalAlpha = 1;
+
+        // Start screen visuals if IDLE
+        if (gameState === 'START') {
+            const time = Date.now() / 1000;
+            ctx.beginPath();
+            ctx.arc(cx, cy, targetRadius + Math.sin(time * 2) * 5, 0, Math.PI * 2);
+            ctx.strokeStyle = accentColor;
+            ctx.lineWidth = 2;
+            ctx.stroke();
+        }
+
+        requestAnimationFrame(() => {
+            update();
+            draw();
+        });
+    }
+
+    draw();
+</script>
+</body>
+</html>
