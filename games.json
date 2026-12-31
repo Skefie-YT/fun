@@ -2958,5 +2958,13 @@
     "category": "Arcade",
     "accent": "#10B981",
     "addedAt": "2026-12-31T00:19:44Z"
+  },
+  {
+    "slug": "rhythm-relay-sector",
+    "title": "Rhythm Relay Sector",
+    "description": "Tap the corresponding color sector exactly as the beat pulses hit the target ring to maintain the flow and build your score!",
+    "category": "Reflex",
+    "accent": "#0EA5E9",
+    "addedAt": "2026-12-31T07:43:18Z"
   }
 ]

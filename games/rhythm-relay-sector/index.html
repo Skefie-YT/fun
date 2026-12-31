@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Rhythm Relay Sector</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #0EA5E9;
+            --bg: #030712;
+            --panel: rgba(15, 23, 42, 0.8);
+            --font: 'Outfit', sans-serif;
+        }
+        * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; }
+        body, html {
+            margin: 0; padding: 0; width: 100%; height: 100dvh;
+            background: var(--bg); color: #fff; overflow: hidden; font-family: var(--font);
+        }
+        canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+        
+        .hud {
+            position: absolute; top: 0; left: 0; width: 100%; padding: 15px 20px;
+            display: flex; justify-content: space-between; align-items: center;
+            pointer-events: none; z-index: 10;
+        }
+        .hud > * { pointer-events: auto; }
+        .back-btn { color: #fff; text-decoration: none; font-weight: 700; background: rgba(255,255,255,0.1); padding: 8px 16px; border-radius: 8px; backdrop-filter: blur(4px); }
+        .scores { text-align: center; font-size: 1.2rem; }
+        .how-to-btn { 
+            width: 36px; height: 36px; border-radius: 50%; border: none; 
+            background: var(--accent); color: white; cursor: pointer; font-weight: bold; 
+        }
+
+        .overlay {
+            position: absolute; inset: 0; background: rgba(0,0,0,0.85);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 20px; text-align: center; z-index: 100;
+        }
+        .card {
+            background: var(--panel); padding: 30px; border-radius: 20px; border: 1px solid var(--accent);
+            max-width: 400px; width: 100%; box-shadow: 0 0 30px rgba(14, 165, 233, 0.2);
+        }
+        h1 { color: var(--accent); margin: 0 0 10px; font-size: 2rem; }
+        p { line-height: 1.5; margin-bottom: 20px; color: #cbd5e1; }
+        .btn { 
+            background: var(--accent); color: #fff; border: none; padding: 12px 30px; 
+            border-radius: 10px; font-weight: 700; cursor: pointer; font-size: 1.1rem; 
+        }
+        .hidden { display: none; }
+        .controls-hint { margin-top: 20px; font-size: 0.85rem; color: #64748b; }
+    </style>
+</head>
+<body>
+
+    <div class="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="scores">
+            <div>SCORE: <span id="score">0</span></div>
+            <div style="font-size: 0.8rem; opacity: 0.7;">BEST: <span id="best">0</span></div>
+        </div>
+        <button class="how-to-btn" onclick="toggleHelp()">?</button>
+    </div>
+
+    <div id="start-screen" class="overlay">
+        <div class="card">
+            <h1>RHYTHM RELAY</h1>
+            <p>A high-speed sync challenge. Tap the correct colored sector when a beat reaches the center target ring.</p>
+            <button class="btn" onclick="startGame()">SYNC NOW</button>
+            <div class="controls-hint">L/R Arrow Keys or Tap Sectors</div>
+        </div>
+    </div>
+
+    <div id="help-screen" class="overlay hidden">
+        <div class="card">
+            <h1>HOW TO PLAY</h1>
+            <p>1. Beats fly from the edges toward the center.<br>2. Tap the LEFT half for Teal beats, RIGHT half for Pink beats.<br>3. Hit them exactly as they overlap the glowing ring!</p>
+            <button class="btn" onclick="toggleHelp()">GOT IT</button>
+        </div>
+    </div>
+
+    <div id="game-over" class="overlay hidden">
+        <div class="card">
+            <h1 id="over-title">SYNC LOST</h1>
+            <p>Final Score: <span id="final-score">0</span></p>
+            <button class="btn" onclick="startGame()">RETRY</button>
+        </div>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const finalScoreEl = document.getElementById('final-score');
+        const storageKey = 'fun_arcade_highscore_rhythm-relay-sector';
+
+        let score = 0;
+        let bestScore = localStorage.getItem(storageKey) || 0;
+        bestEl.innerText = bestScore;
+
+        let gameActive = false;
+        let beats = [];
+        let particles = [];
+        let lastTime = 0;
+        let spawnTimer = 0;
+        let difficulty = 1;
+        let hitFlash = 0;
+        let pulseAmt = 0;
+
+        const COLORS = {
+            left: '#2DD4BF', // Teal
+            right: '#F472B6', // Pink
+            accent: '#0EA5E9',
+            ring: 'rgba(255, 255, 255, 0.2)'
+        };
+
+        function resize() {
+            canvas.width = window.innerWidth * window.devicePixelRatio;
+            canvas.height = window.innerHeight * window.devicePixelRatio;
+        }
+        window.addEventListener('resize', resize);
+        resize();
+
+        function toggleHelp() {
+            document.getElementById('help-screen').classList.toggle('hidden');
+        }
+
+        function startGame() {
+            score = 0;
+            difficulty = 1;
+            beats = [];
+            particles = [];
+            scoreEl.innerText = score;
+            gameActive = true;
+            document.getElementById('start-screen').classList.add('hidden');
+            document.getElementById('game-over').classList.add('hidden');
+            requestAnimationFrame(gameLoop);
+        }
+
+        function gameOver() {
+            gameActive = false;
+            if (score > bestScore) {
+                bestScore = score;
+                localStorage.setItem(storageKey, bestScore);
+                bestEl.innerText = bestScore;
+            }
+            finalScoreEl.innerText = score;
+            document.getElementById('game-over').classList.remove('hidden');
+        }
+
+        class Beat {
+            constructor() {
+                this.side = Math.random() > 0.5 ? 'right' : 'left';
+                this.dist = 1.0; // Normalized distance 1 (outer) to 0 (center)
+                this.speed = 0.005 + (difficulty * 0.001);
+                this.color = this.side === 'left' ? COLORS.left : COLORS.right;
+                this.active = true;
+            }
+            update() {
+                this.dist -= this.speed;
+                if (this.dist < -0.1) {
+                    this.active = false;
+                    if (gameActive) gameOver(); // Missed
+                }
+            }
+        }
+
+        function spawnParticle(x, y, color) {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x, y,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1.0,
+                    color
+                });
+            }
+        }
+
+        function handleInput(side) {
+            if (!gameActive) return;
+            
+            let hit = false;
+            for (let b of beats) {
+                // Perfect window is dist 0.0 to 0.15
+                if (b.side === side && b.dist > -0.05 && b.dist < 0.2) {
+                    b.active = false;
+                    hit = true;
+                    let points = b.dist < 0.1 ? 10 : 5;
+                    score += points;
+                    scoreEl.innerText = score;
+                    difficulty += 0.01;
+                    hitFlash = 1.0;
+                    pulseAmt = 10;
+                    spawnParticle(canvas.width/2, canvas.height/2, b.color);
+                    break;
+                }
+            }
+            if (!hit) {
+                // Penalize spamming or missing
+                // gameOver(); // Optional: very strict mode
+            }
+        }
+
+        window.addEventListener('mousedown', (e) => {
+            handleInput(e.clientX < window.innerWidth / 2 ? 'left' : 'right');
+        });
+        window.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            handleInput(e.touches[0].clientX < window.innerWidth / 2 ? 'left' : 'right');
+        }, {passive: false});
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft') handleInput('left');
+            if (e.key === 'ArrowRight') handleInput('right');
+        });
+
+        function gameLoop(time) {
+            if (!gameActive) return;
+            const dt = time - lastTime;
+            lastTime = time;
+
+            ctx.fillStyle = '#030712';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+            const baseRadius = Math.min(canvas.width, canvas.height) * 0.4;
+            const targetRadius = 60 * devicePixelRatio;
+
+            // Draw Background Sectors
+            ctx.globalAlpha = 0.05;
+            ctx.fillStyle = COLORS.left;
+            ctx.fillRect(0, 0, cx, canvas.height);
+            ctx.fillStyle = COLORS.right;
+            ctx.fillRect(cx, 0, canvas.width, canvas.height);
+            ctx.globalAlpha = 1.0;
+
+            // Draw Target Ring
+            ctx.lineWidth = 4 * devicePixelRatio;
+            ctx.strokeStyle = COLORS.ring;
+            ctx.beginPath();
+            ctx.arc(cx, cy, targetRadius + pulseAmt, 0, Math.PI * 2);
+            ctx.stroke();
+            if (pulseAmt > 0) pulseAmt *= 0.9;
+
+            // Update & Spawn Beats
+            spawnTimer -= dt;
+            if (spawnTimer <= 0) {
+                beats.push(new Beat());
+                spawnTimer = Math.max(400, 1000 - (difficulty * 50));
+            }
+
+            beats.forEach((b, i) => {
+                b.update();
+                if (!b.active) {
+                    beats.splice(i, 1);
+                    return;
+                }
+
+                const r = targetRadius + (b.dist * baseRadius);
+                const angle = b.side === 'left' ? Math.PI : 0;
+                
+                ctx.fillStyle = b.color;
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = b.color;
+                ctx.beginPath();
+                ctx.arc(cx + Math.cos(angle) * r, cy + Math.sin(angle) * r, 12 * devicePixelRatio, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.shadowBlur = 0;
+            });
+
+            // Particles
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                if (p.life <= 0) {
+                    particles.splice(i, 1);
+                } else {
+                    ctx.fillStyle = p.color;
+                    ctx.globalAlpha = p.life;
+                    ctx.fillRect(p.x, p.y, 4, 4);
+                }
+            });
+            ctx.globalAlpha = 1.0;
+
+            // Hit Flash UI
+            if (hitFlash > 0) {
+                ctx.fillStyle = COLORS.accent;
+                ctx.globalAlpha = hitFlash * 0.1;
+                ctx.fillRect(0, 0, canvas.width, canvas.height);
+                hitFlash -= 0.05;
+                ctx.globalAlpha = 1.0;
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
