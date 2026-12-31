@@ -2966,5 +2966,13 @@
     "category": "Reflex",
     "accent": "#0EA5E9",
     "addedAt": "2026-12-31T07:43:18Z"
+  },
+  {
+    "slug": "flux-needle-precision",
+    "title": "Flux Needle Precision",
+    "description": "Tap or press Space to stop the needle inside the moving flux zones! The tighter the target, the higher the score.",
+    "category": "Reflex",
+    "accent": "#8B5CF6",
+    "addedAt": "2026-12-31T16:00:41Z"
   }
 ]

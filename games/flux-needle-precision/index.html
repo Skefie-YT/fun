@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Flux Needle Precision</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&family=Exo+2:wght@300;600&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #8B5CF6;
+            --bg: #0f172a;
+            --text: #f8fafc;
+        }
+        * {
+            box-sizing: border-box;
+            margin: 0;
+            padding: 0;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            background: var(--bg);
+            color: var(--text);
+            font-family: 'Exo 2', sans-serif;
+            height: 100dvh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        #ui-top {
+            padding: 1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            background: rgba(15, 23, 42, 0.8);
+            backdrop-filter: blur(5px);
+            z-index: 10;
+            border-bottom: 1px solid rgba(139, 92, 246, 0.2);
+        }
+        .back-btn {
+            color: var(--text);
+            text-decoration: none;
+            font-size: 0.9rem;
+            border: 1px solid var(--accent);
+            padding: 0.4rem 0.8rem;
+            border-radius: 4px;
+            transition: 0.2s;
+        }
+        .back-btn:hover { background: var(--accent); }
+        .stats { font-family: 'Orbitron', sans-serif; font-size: 1.1rem; }
+        #game-container {
+            flex-grow: 1;
+            position: relative;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            touch-action: none;
+        }
+        canvas { max-width: 100%; max-height: 100%; }
+        .overlay {
+            position: absolute;
+            inset: 0;
+            background: rgba(15, 23, 42, 0.9);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 2rem;
+            text-align: center;
+            z-index: 20;
+        }
+        .hidden { display: none !important; }
+        h1 { font-family: 'Orbitron', sans-serif; color: var(--accent); margin-bottom: 1rem; }
+        .btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 1rem 2rem;
+            font-family: 'Orbitron', sans-serif;
+            font-size: 1.2rem;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 1.5rem;
+            box-shadow: 0 0 20px rgba(139, 92, 246, 0.4);
+        }
+        .btn:active { transform: scale(0.95); }
+        .help-btn {
+            background: none;
+            border: 1px solid var(--text);
+            color: var(--text);
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+        .controls-hint {
+            position: absolute;
+            bottom: 2rem;
+            opacity: 0.6;
+            font-size: 0.8rem;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+    <div id="ui-top">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">SCORE: <span id="score">0</span> | BEST: <span id="best">0</span></div>
+        <button class="help-btn" id="help-toggle">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+        
+        <div id="start-screen" class="overlay">
+            <h1>FLUX NEEDLE</h1>
+            <p>Wait for the rotating needle to enter the glowing purple zones. Tap to snap and score!</p>
+            <button class="btn" onclick="startGame()">INITIALIZE</button>
+            <div class="controls-hint">TAP, CLICK, OR SPACEBAR</div>
+        </div>
+
+        <div id="game-over" class="overlay hidden">
+            <h1 id="over-title">MISSED!</h1>
+            <p id="final-score-text">Final Score: 0</p>
+            <button class="btn" onclick="startGame()">RETRY</button>
+        </div>
+
+        <div id="help-screen" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>The needle spins at varying speeds.<br>Click when it is inside any purple flux arc.<br>The targets shrink and move as you progress.<br>Missing the zone ends the sequence!</p>
+            <button class="btn" onclick="toggleHelp()">CLOSE</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreEl = document.getElementById('score');
+        const bestEl = document.getElementById('best');
+        const startScreen = document.getElementById('start-screen');
+        const gameOverScreen = document.getElementById('game-over');
+        const helpScreen = document.getElementById('help-screen');
+        const SLUG = 'flux-needle-precision';
+
+        let score = 0;
+        let best = localStorage.getItem('fun_arcade_highscore_' + SLUG) || 0;
+        let isActive = false;
+        let needleAngle = 0;
+        let needleSpeed = 0.05;
+        let targets = [];
+        let particles = [];
+        let ringRadius = 0;
+        let lastTime = 0;
+        let feedbackText = '';
+        let feedbackTimer = 0;
+
+        bestEl.textContent = best;
+
+        function resize() {
+            const size = Math.min(window.innerWidth, window.innerHeight - 100);
+            canvas.width = size;
+            canvas.height = size;
+            ringRadius = size * 0.35;
+        }
+
+        window.addEventListener('resize', resize);
+        resize();
+
+        function createTargets() {
+            targets = [];
+            const count = Math.max(1, 3 - Math.floor(score / 15));
+            const arcSize = Math.max(0.2, 0.8 - (score * 0.01));
+            
+            for (let i = 0; i < count; i++) {
+                targets.push({
+                    start: Math.random() * Math.PI * 2,
+                    size: arcSize,
+                    dir: (Math.random() - 0.5) * 0.02 * (score/10 + 1)
+                });
+            }
+        }
+
+        function startGame() {
+            score = 0;
+            needleAngle = 0;
+            needleSpeed = 0.05;
+            scoreEl.textContent = '0';
+            startScreen.classList.add('hidden');
+            gameOverScreen.classList.add('hidden');
+            createTargets();
+            isActive = true;
+            requestAnimationFrame(gameLoop);
+        }
+
+        function toggleHelp() {
+            helpScreen.classList.toggle('hidden');
+        }
+
+        document.getElementById('help-toggle').onclick = toggleHelp;
+
+        function handleInput(e) {
+            if (e.code === 'Space' || e.type === 'mousedown' || e.type === 'touchstart') {
+                if (!isActive) return;
+                
+                let hit = false;
+                const normalizedAngle = ((needleAngle % (Math.PI * 2)) + Math.PI * 2) % (Math.PI * 2);
+
+                targets.forEach(t => {
+                    let end = t.start + t.size;
+                    let ang = normalizedAngle;
+                    
+                    // Handle wrap around
+                    const checkHit = (a, s, e) => {
+                        s = s % (Math.PI * 2);
+                        e = e % (Math.PI * 2);
+                        if (s < e) return a >= s && a <= e;
+                        return a >= s || a <= e;
+                    };
+
+                    if (checkHit(ang, t.start, end)) hit = true;
+                });
+
+                if (hit) {
+                    score++;
+                    scoreEl.textContent = score;
+                    needleSpeed = (0.05 + (score * 0.002)) * (Math.random() > 0.5 ? 1 : -1);
+                    createParticles();
+                    feedbackText = "PERFECT!";
+                    feedbackTimer = 20;
+                    createTargets();
+                } else {
+                    endGame();
+                }
+            }
+        }
+
+        window.addEventListener('mousedown', handleInput);
+        window.addEventListener('touchstart', handleInput);
+        window.addEventListener('keydown', handleInput);
+
+        function endGame() {
+            isActive = false;
+            if (score > best) {
+                best = score;
+                localStorage.setItem('fun_arcade_highscore_' + SLUG, best);
+                bestEl.textContent = best;
+            }
+            document.getElementById('final-score-text').textContent = `Final Score: ${score}`;
+            gameOverScreen.classList.remove('hidden');
+        }
+
+        function createParticles() {
+            for (let i = 0; i < 15; i++) {
+                const ang = needleAngle;
+                particles.push({
+                    x: canvas.width/2 + Math.cos(ang) * ringRadius,
+                    y: canvas.height/2 + Math.sin(ang) * ringRadius,
+                    vx: (Math.random() - 0.5) * 10,
+                    vy: (Math.random() - 0.5) * 10,
+                    life: 1.0
+                });
+            }
+        }
+
+        function gameLoop(t) {
+            if (!isActive) return;
+            ctx.clearRect(0, 0, canvas.width, canvas.height);
+            const cx = canvas.width / 2;
+            const cy = canvas.height / 2;
+
+            // Draw Ring Background
+            ctx.beginPath();
+            ctx.arc(cx, cy, ringRadius, 0, Math.PI * 2);
+            ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+            ctx.lineWidth = 15;
+            ctx.stroke();
+
+            // Update & Draw Targets
+            targets.forEach(t => {
+                t.start += t.dir;
+                ctx.beginPath();
+                ctx.arc(cx, cy, ringRadius, t.start, t.start + t.size);
+                ctx.strokeStyle = '#8B5CF6';
+                ctx.lineWidth = 15;
+                ctx.lineCap = 'round';
+                ctx.shadowBlur = 15;
+                ctx.shadowColor = '#8B5CF6';
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            });
+
+            // Update & Draw Needle
+            needleAngle += needleSpeed;
+            ctx.save();
+            ctx.translate(cx, cy);
+            ctx.rotate(needleAngle);
+            ctx.beginPath();
+            ctx.moveTo(0, 0);
+            ctx.lineTo(ringRadius + 20, 0);
+            ctx.strokeStyle = 'white';
+            ctx.lineWidth = 4;
+            ctx.stroke();
+            // Needle tip
+            ctx.beginPath();
+            ctx.arc(ringRadius + 20, 0, 6, 0, Math.PI * 2);
+            ctx.fillStyle = 'white';
+            ctx.fill();
+            ctx.restore();
+
+            // Particles
+            particles.forEach((p, i) => {
+                p.x += p.vx;
+                p.y += p.vy;
+                p.life -= 0.02;
+                ctx.fillStyle = `rgba(139, 92, 246, ${p.life})`;
+                ctx.fillRect(p.x, p.y, 4, 4);
+                if (p.life <= 0) particles.splice(i, 1);
+            });
+
+            // Feedback text
+            if (feedbackTimer > 0) {
+                ctx.font = 'bold 30px Orbitron';
+                ctx.fillStyle = `rgba(255,255,255,${feedbackTimer/20})`;
+                ctx.textAlign = 'center';
+                ctx.fillText(feedbackText, cx, cy + 10);
+                feedbackTimer--;
+            }
+
+            requestAnimationFrame(gameLoop);
+        }
+    </script>
+</body>
+</html>
