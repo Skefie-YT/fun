@@ -2950,5 +2950,13 @@
     "category": "Physics",
     "accent": "#14B8A6",
     "addedAt": "2026-12-30T18:17:48Z"
+  },
+  {
+    "slug": "emerald-slipstream",
+    "title": "Emerald Slipstream",
+    "description": "Weave through telegraphed laser sweeps and seeker darts, graze hazards to charge your Phase Dash, and grab emerald cores to survive.",
+    "category": "Arcade",
+    "accent": "#10B981",
+    "addedAt": "2026-12-31T00:19:44Z"
   }
 ]
