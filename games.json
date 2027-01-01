@@ -2998,5 +2998,13 @@
     "category": "Physics",
     "accent": "#0EA5E9",
     "addedAt": "2027-01-01T10:42:50Z"
+  },
+  {
+    "slug": "teal-trickshot",
+    "title": "Teal Trickshot",
+    "description": "Pull back to slingshot your teal orb, bank off neon bumpers, and shatter every target node before your shots run out.",
+    "category": "Physics",
+    "accent": "#14B8A6",
+    "addedAt": "2027-01-01T18:43:40Z"
   }
 ]
