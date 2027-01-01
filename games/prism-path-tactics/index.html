@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Prism Path Tactics</title>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #E85D04;
+            --bg: #0f172a;
+            --panel: #1e293b;
+            --text: #f8fafc;
+        }
+        * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+        body {
+            margin: 0; padding: 0; background: var(--bg);
+            color: var(--text); font-family: 'Outfit', sans-serif;
+            overflow: hidden; height: 100dvh;
+            display: flex; flex-direction: column;
+        }
+        #ui-top {
+            height: 60px; display: flex; align-items: center; justify-content: space-between;
+            padding: 0 20px; background: rgba(0,0,0,0.3); z-index: 10;
+        }
+        .back-btn {
+            color: var(--text); text-decoration: none; font-weight: bold;
+            background: rgba(255,255,255,0.1); padding: 5px 12px; border-radius: 8px;
+        }
+        .stats { font-weight: bold; font-size: 1.1rem; }
+        .btn-how { cursor: pointer; background: var(--accent); border: none; color: white; width: 30px; height: 30px; border-radius: 50%; font-weight: bold; }
+
+        #game-container {
+            flex: 1; position: relative; display: flex; align-items: center; justify-content: center;
+        }
+        canvas { max-width: 100%; max-height: 100%; touch-action: none; background: #000; }
+
+        .overlay {
+            position: absolute; inset: 0; background: rgba(15, 23, 42, 0.9);
+            display: flex; flex-direction: column; align-items: center; justify-content: center;
+            padding: 20px; text-align: center; z-index: 20;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin-top: 0; }
+        .menu-btn {
+            background: var(--accent); color: white; border: none; padding: 12px 30px;
+            font-size: 1.2rem; border-radius: 12px; cursor: pointer; font-family: inherit;
+            margin-top: 20px; transition: transform 0.1s;
+        }
+        .menu-btn:active { transform: scale(0.95); }
+        .how-to-text { max-width: 400px; line-height: 1.6; color: #cbd5e1; }
+        .footer-hint { position: absolute; bottom: 20px; font-size: 0.8rem; opacity: 0.6; }
+    </style>
+</head>
+<body>
+    <div id="ui-top">
+        <a href="../../" class="back-btn">Back</a>
+        <div class="stats">Level: <span id="lvl-val">1</span> | Best: <span id="best-val">0</span></div>
+        <button class="btn-how" onclick="toggleHowTo()">?</button>
+    </div>
+
+    <div id="game-container">
+        <canvas id="gameCanvas"></canvas>
+
+        <div id="start-screen" class="overlay">
+            <h1>PRISM PATH</h1>
+            <p class="how-to-text">The data stream is disconnected. Rotate the prism mirrors to guide the light beam to its destination.</p>
+            <button class="menu-btn" onclick="startGame()">INITIALIZE</button>
+            <div class="footer-hint">Tap or click mirrors to rotate them 90°</div>
+        </div>
+
+        <div id="how-to-overlay" class="overlay hidden">
+            <h2>HOW TO PLAY</h2>
+            <p class="how-to-text">
+                1. Light originates from the EMITTER.<br>
+                2. Tap MIRRORS to rotate them.<br>
+                3. Guide the beam to the matching COLOR GOAL.<br>
+                4. Complete levels quickly to unlock the next challenge!
+            </p>
+            <button class="menu-btn" onclick="toggleHowTo()">CLOSE</button>
+        </div>
+
+        <div id="win-screen" class="overlay hidden">
+            <h1 id="win-title">SUCCESS!</h1>
+            <p id="win-desc">System calibrated perfectly.</p>
+            <button class="menu-btn" onclick="nextLevel()">NEXT SECTOR</button>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const slug = 'prism-path-tactics';
+        const bestScoreKey = 'fun_arcade_highscore_' + slug;
+        
+        let level = 1;
+        let gridSize = 5;
+        let cells = [];
+        let emitter = { x: 0, y: 0, dir: 'E' };
+        let goal = { x: 4, y: 4, color: '#E85D04' };
+        let beamPath = [];
+        let isWon = false;
+        let cellSize = 0;
+
+        function init() {
+            resize();
+            updateBestScore();
+            window.addEventListener('resize', resize);
+            canvas.addEventListener('pointerdown', handleInput);
+        }
+
+        function resize() {
+            const size = Math.min(window.innerWidth, window.innerHeight - 100, 600);
+            canvas.width = size;
+            canvas.height = size;
+            cellSize = size / gridSize;
+            draw();
+        }
+
+        function updateBestScore() {
+            const best = localStorage.getItem(bestScoreKey) || 0;
+            document.getElementById('best-val').innerText = best;
+        }
+
+        function startGame() {
+            document.getElementById('start-screen').classList.add('hidden');
+            loadLevel(1);
+        }
+
+        function loadLevel(l) {
+            level = l;
+            gridSize = Math.min(5 + Math.floor(level / 3), 8);
+            cellSize = canvas.width / gridSize;
+            isWon = false;
+            document.getElementById('lvl-val').innerText = level;
+            document.getElementById('win-screen').classList.add('hidden');
+            
+            cells = [];
+            for (let y = 0; y < gridSize; y++) {
+                for (let x = 0; x < gridSize; x++) {
+                    cells.push({ x, y, type: Math.random() < 0.4 ? 'mirror' : 'empty', rot: Math.floor(Math.random() * 4) });
+                }
+            }
+
+            // Ensure start and end are clear
+            emitter = { x: 0, y: Math.floor(gridSize / 2), dir: 'E' };
+            goal = { x: gridSize - 1, y: Math.floor(gridSize / 2) };
+            
+            // Clear emitter and goal spots
+            setCell(emitter.x, emitter.y, 'empty');
+            setCell(goal.x, goal.y, 'empty');
+            
+            calculateBeam();
+            draw();
+        }
+
+        function setCell(x, y, type) {
+            let c = cells.find(c => c.x === x && c.y === y);
+            if (c) c.type = type;
+        }
+
+        function handleInput(e) {
+            if (isWon) return;
+            const rect = canvas.getBoundingClientRect();
+            const x = Math.floor((e.clientX - rect.left) / cellSize);
+            const y = Math.floor((e.clientY - rect.top) / cellSize);
+            
+            let cell = cells.find(c => c.x === x && c.y === y);
+            if (cell && cell.type === 'mirror') {
+                cell.rot = (cell.rot + 1) % 4;
+                calculateBeam();
+                draw();
+                checkWin();
+            }
+        }
+
+        function calculateBeam() {
+            beamPath = [{ x: emitter.x, y: emitter.y }];
+            let cx = emitter.x, cy = emitter.y;
+            let dir = emitter.dir; // N, E, S, W
+            
+            const maxSteps = gridSize * gridSize;
+            for (let i = 0; i < maxSteps; i++) {
+                if (dir === 'E') cx++;
+                else if (dir === 'W') cx--;
+                else if (dir === 'N') cy--;
+                else if (dir === 'S') cy++;
+
+                if (cx < 0 || cx >= gridSize || cy < 0 || cy >= gridSize) break;
+                
+                beamPath.push({ x: cx, y: cy });
+
+                let cell = cells.find(c => c.x === cx && c.y === cy);
+                if (cell && cell.type === 'mirror') {
+                    // Mirror logic: 2 types of surfaces / or \
+                    // rot 0: / , rot 1: \ , rot 2: / , rot 3: \
+                    const isBackslash = (cell.rot % 2 === 1);
+                    if (isBackslash) {
+                        if (dir === 'E') dir = 'S';
+                        else if (dir === 'W') dir = 'N';
+                        else if (dir === 'N') dir = 'W';
+                        else if (dir === 'S') dir = 'E';
+                    } else {
+                        if (dir === 'E') dir = 'N';
+                        else if (dir === 'W') dir = 'S';
+                        else if (dir === 'N') dir = 'E';
+                        else if (dir === 'S') dir = 'W';
+                    }
+                }
+
+                if (cx === goal.x && cy === goal.y) break;
+            }
+        }
+
+        function checkWin() {
+            let last = beamPath[beamPath.length - 1];
+            if (last.x === goal.x && last.y === goal.y) {
+                isWon = true;
+                const currentBest = localStorage.getItem(bestScoreKey) || 0;
+                if (level > currentBest) {
+                    localStorage.setItem(bestScoreKey, level);
+                    updateBestScore();
+                }
+                setTimeout(() => {
+                    document.getElementById('win-screen').classList.remove('hidden');
+                }, 500);
+            }
+        }
+
+        function draw() {
+            ctx.fillStyle = '#000';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Grid
+            ctx.strokeStyle = '#1e293b';
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= gridSize; i++) {
+                ctx.beginPath(); ctx.moveTo(i * cellSize, 0); ctx.lineTo(i * cellSize, canvas.height); ctx.stroke();
+                ctx.beginPath(); ctx.moveTo(0, i * cellSize); ctx.lineTo(canvas.width, i * cellSize); ctx.stroke();
+            }
+
+            // Emitter
+            ctx.fillStyle = '#64748b';
+            ctx.fillRect(emitter.x * cellSize + 5, emitter.y * cellSize + 5, cellSize - 10, cellSize - 10);
+            ctx.fillStyle = 'white';
+            ctx.beginPath();
+            ctx.arc(emitter.x * cellSize + cellSize/2, emitter.y * cellSize + cellSize/2, cellSize/4, 0, Math.PI*2);
+            ctx.fill();
+
+            // Goal
+            ctx.strokeStyle = '#E85D04';
+            ctx.lineWidth = 4;
+            ctx.strokeRect(goal.x * cellSize + 10, goal.y * cellSize + 10, cellSize - 20, cellSize - 20);
+            if (isWon) {
+                ctx.fillStyle = '#E85D04';
+                ctx.globalAlpha = 0.3;
+                ctx.fillRect(goal.x * cellSize + 10, goal.y * cellSize + 10, cellSize - 20, cellSize - 20);
+                ctx.globalAlpha = 1.0;
+            }
+
+            // Cells (Mirrors)
+            cells.forEach(c => {
+                if (c.type === 'mirror') {
+                    ctx.save();
+                    ctx.translate(c.x * cellSize + cellSize/2, c.y * cellSize + cellSize/2);
+                    ctx.rotate((c.rot * 90) * Math.PI / 180);
+                    ctx.strokeStyle = '#38bdf8';
+                    ctx.lineWidth = 6;
+                    ctx.lineCap = 'round';
+                    ctx.beginPath();
+                    ctx.moveTo(-cellSize/3, cellSize/3);
+                    ctx.lineTo(cellSize/3, -cellSize/3);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+            });
+
+            // Beam
+            if (beamPath.length > 1) {
+                ctx.strokeStyle = '#E85D04';
+                ctx.lineWidth = 3;
+                ctx.shadowBlur = 10;
+                ctx.shadowColor = '#E85D04';
+                ctx.beginPath();
+                ctx.moveTo(emitter.x * cellSize + cellSize/2, emitter.y * cellSize + cellSize/2);
+                for (let i = 1; i < beamPath.length; i++) {
+                    ctx.lineTo(beamPath[i].x * cellSize + cellSize/2, beamPath[i].y * cellSize + cellSize/2);
+                }
+                ctx.stroke();
+                ctx.shadowBlur = 0;
+            }
+        }
+
+        function nextLevel() {
+            loadLevel(level + 1);
+        }
+
+        function toggleHowTo() {
+            const overlay = document.getElementById('how-to-overlay');
+            overlay.classList.toggle('hidden');
+        }
+
+        init();
+    </script>
+</body>
+</html>

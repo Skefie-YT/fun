@@ -2982,5 +2982,13 @@
     "category": "Physics",
     "accent": "#10B981",
     "addedAt": "2026-12-31T21:47:34Z"
+  },
+  {
+    "slug": "prism-path-tactics",
+    "title": "Prism Path Tactics",
+    "description": "Rotate the mirrored tiles to bounce the laser from the emitter to the matching color goal in this tactical light puzzle.",
+    "category": "Puzzle",
+    "accent": "#E85D04",
+    "addedAt": "2027-01-01T02:28:42Z"
   }
 ]
