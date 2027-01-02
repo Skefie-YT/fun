@@ -3014,5 +3014,13 @@
     "category": "Reflex",
     "accent": "#EF4444",
     "addedAt": "2027-01-02T00:30:36Z"
+  },
+  {
+    "slug": "swing-orbit-momentum",
+    "title": "Swing Orbit",
+    "description": "Hook onto rotating neon nodes, build centrifugal momentum, and slingshot through hazardous gates to reach new heights!",
+    "category": "Physics",
+    "accent": "#EC4899",
+    "addedAt": "2027-01-02T07:32:19Z"
   }
 ]
