@@ -3006,5 +3006,13 @@
     "category": "Physics",
     "accent": "#14B8A6",
     "addedAt": "2027-01-01T18:43:40Z"
+  },
+  {
+    "slug": "echo-grid-frenzy",
+    "title": "Echo Grid Frenzy",
+    "description": "Watch the patterns, memorize the sequence, and tap the grid to clear the waves in this high-speed memory duel!",
+    "category": "Reflex",
+    "accent": "#EF4444",
+    "addedAt": "2027-01-02T00:30:36Z"
   }
 ]

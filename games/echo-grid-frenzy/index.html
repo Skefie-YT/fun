@@ -1,0 +1,338 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Echo Grid Frenzy</title>
+    <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --accent: #EF4444;
+            --bg: #0f172a;
+            --tile: #1e293b;
+            --tile-active: #475569;
+        }
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: var(--bg);
+            color: white;
+            font-family: 'Orbitron', sans-serif;
+            height: 100dvh;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        #hud {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 10px 20px;
+            background: rgba(0,0,0,0.3);
+            z-index: 10;
+        }
+        .back-btn {
+            color: white;
+            text-decoration: none;
+            font-size: 14px;
+            border: 1px solid var(--accent);
+            padding: 5px 12px;
+            border-radius: 4px;
+            transition: 0.2s;
+        }
+        .back-btn:hover { background: var(--accent); }
+        #scores { text-align: center; }
+        .score-val { color: var(--accent); font-weight: bold; }
+        #help-btn {
+            background: none;
+            border: 1px solid white;
+            color: white;
+            width: 30px;
+            height: 30px;
+            border-radius: 50%;
+            cursor: pointer;
+        }
+
+        #game-container {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 20px;
+            position: relative;
+        }
+
+        #grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            grid-template-rows: repeat(3, 1fr);
+            gap: 12px;
+            width: 100%;
+            max-width: 350px;
+            aspect-ratio: 1/1;
+        }
+
+        .tile {
+            background: var(--tile);
+            border-radius: 12px;
+            cursor: pointer;
+            transition: transform 0.1s, background-color 0.1s;
+            box-shadow: inset 0 0 10px rgba(0,0,0,0.5);
+            position: relative;
+            overflow: hidden;
+        }
+        .tile.highlight { background: white; transform: scale(0.95); }
+        .tile.success { background: #10b981; }
+        .tile.fail { background: var(--accent); }
+        .tile:active { transform: scale(0.9); }
+
+        .overlay {
+            position: absolute;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(15, 23, 42, 0.95);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 100;
+            text-align: center;
+            padding: 30px;
+        }
+        .hidden { display: none !important; }
+        h1 { color: var(--accent); margin: 0 0 20px; font-size: 2rem; }
+        p { line-height: 1.6; color: #cbd5e1; }
+        button.main-btn {
+            background: var(--accent);
+            color: white;
+            border: none;
+            padding: 15px 40px;
+            font-family: 'Orbitron';
+            font-size: 1.2rem;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+
+        #status-msg {
+            margin-top: 20px;
+            font-size: 1.2rem;
+            height: 1.5rem;
+            color: var(--accent);
+            text-transform: uppercase;
+            letter-spacing: 2px;
+        }
+
+        .controls-hint {
+            position: absolute;
+            bottom: 20px;
+            font-size: 10px;
+            opacity: 0.5;
+            letter-spacing: 1px;
+        }
+    </style>
+</head>
+<body>
+    <div id="hud">
+        <a href="../../" class="back-btn">Back</a>
+        <div id="scores">
+            Score: <span id="score-display" class="score-val">0</span> | 
+            Best: <span id="best-display" class="score-val">0</span>
+        </div>
+        <button id="help-btn">?</button>
+    </div>
+
+    <div id="game-container">
+        <div id="grid"></div>
+        <div id="status-msg">READY?</div>
+        <div class="controls-hint">MOUSE / TOUCH TO MEMORIZE</div>
+
+        <!-- Overlays -->
+        <div id="start-overlay" class="overlay">
+            <h1>ECHO GRID</h1>
+            <p>Watch the sequence of flashes on the grid, then repeat them exactly. The pattern grows faster and longer as you progress!</p>
+            <button class="main-btn" onclick="game.init()">START SYNC</button>
+        </div>
+
+        <div id="game-over-overlay" class="overlay hidden">
+            <h1 style="color: white;">CONNECTION LOST</h1>
+            <p>Your sync sequence was interrupted.</p>
+            <p>Final Score: <span id="final-score" class="score-val">0</span></p>
+            <button class="main-btn" onclick="game.init()">REBOOT</button>
+        </div>
+
+        <div id="help-overlay" class="overlay hidden">
+            <h1>HOW TO PLAY</h1>
+            <p>1. Watch the white flashes carefully.<br>2. Wait for the "YOUR TURN" prompt.<br>3. Tap the tiles in the exact same order.<br>4. Don't rush—precision is key!</p>
+            <button class="main-btn" onclick="game.toggleHelp()">CLOSE</button>
+        </div>
+    </div>
+
+    <script>
+        const SLUG = 'echo-grid-frenzy';
+        const gridEl = document.getElementById('grid');
+        const scoreEl = document.getElementById('score-display');
+        const bestEl = document.getElementById('best-display');
+        const statusEl = document.getElementById('status-msg');
+
+        const game = {
+            score: 0,
+            best: 0,
+            sequence: [],
+            playerSequence: [],
+            isShowingSequence: false,
+            isGameOver: false,
+            tiles: [],
+            audioCtx: null,
+
+            init() {
+                this.score = 0;
+                this.sequence = [];
+                this.playerSequence = [];
+                this.isGameOver = false;
+                this.isShowingSequence = false;
+                
+                document.getElementById('start-overlay').classList.add('hidden');
+                document.getElementById('game-over-overlay').classList.add('hidden');
+                this.best = parseInt(localStorage.getItem('fun_arcade_highscore_' + SLUG)) || 0;
+                this.updateHUD();
+                this.createGrid();
+                this.nextRound();
+                this.initAudio();
+            },
+
+            initAudio() {
+                if (!this.audioCtx) {
+                    this.audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+                }
+            },
+
+            playSound(freq, type = 'sine', duration = 0.1) {
+                if (!this.audioCtx) return;
+                const osc = this.audioCtx.createOscillator();
+                const gain = this.audioCtx.createGain();
+                osc.type = type;
+                osc.frequency.setValueAtTime(freq, this.audioCtx.currentTime);
+                gain.gain.setValueAtTime(0.1, this.audioCtx.currentTime);
+                gain.gain.exponentialRampToValueAtTime(0.0001, this.audioCtx.currentTime + duration);
+                osc.connect(gain);
+                gain.connect(this.audioCtx.destination);
+                osc.start();
+                osc.stop(this.audioCtx.currentTime + duration);
+            },
+
+            createGrid() {
+                gridEl.innerHTML = '';
+                this.tiles = [];
+                for (let i = 0; i < 9; i++) {
+                    const tile = document.createElement('div');
+                    tile.className = 'tile';
+                    tile.dataset.index = i;
+                    tile.addEventListener('mousedown', () => this.handleTileClick(i));
+                    tile.addEventListener('touchstart', (e) => {
+                        e.preventDefault();
+                        this.handleTileClick(i);
+                    });
+                    gridEl.appendChild(tile);
+                    this.tiles.push(tile);
+                }
+            },
+
+            updateHUD() {
+                scoreEl.textContent = this.score;
+                bestEl.textContent = this.best;
+            },
+
+            nextRound() {
+                this.playerSequence = [];
+                this.sequence.push(Math.floor(Math.random() * 9));
+                this.showSequence();
+            },
+
+            async showSequence() {
+                this.isShowingSequence = true;
+                statusEl.textContent = "WATCHING...";
+                statusEl.style.color = "#ffffff";
+
+                const speed = Math.max(200, 600 - (this.score * 30));
+                
+                await new Promise(r => setTimeout(r, 800));
+
+                for (let i = 0; i < this.sequence.length; i++) {
+                    if (this.isGameOver) return;
+                    const index = this.sequence[i];
+                    await this.flashTile(index, speed);
+                    await new Promise(r => setTimeout(r, speed / 2));
+                }
+
+                this.isShowingSequence = false;
+                statusEl.textContent = "YOUR TURN";
+                statusEl.style.color = "var(--accent)";
+            },
+
+            async flashTile(index, duration) {
+                const tile = this.tiles[index];
+                tile.classList.add('highlight');
+                this.playSound(200 + (index * 50), 'triangle', duration / 1000);
+                await new Promise(r => setTimeout(r, duration));
+                tile.classList.remove('highlight');
+            },
+
+            handleTileClick(index) {
+                if (this.isShowingSequence || this.isGameOver) return;
+
+                const expected = this.sequence[this.playerSequence.length];
+                this.playerSequence.push(index);
+
+                if (index === expected) {
+                    this.flashTile(index, 150);
+                    if (this.playerSequence.length === this.sequence.length) {
+                        this.score++;
+                        if (this.score > this.best) {
+                            this.best = this.score;
+                            localStorage.setItem('fun_arcade_highscore_' + SLUG, this.best);
+                        }
+                        this.updateHUD();
+                        this.nextRound();
+                    }
+                } else {
+                    this.gameOver();
+                }
+            },
+
+            gameOver() {
+                this.isGameOver = true;
+                this.playSound(100, 'sawtooth', 0.5);
+                statusEl.textContent = "FAILED";
+                document.getElementById('final-score').textContent = this.score;
+                document.getElementById('game-over-overlay').classList.remove('hidden');
+                
+                // Shake effect
+                gridEl.style.animation = 'none';
+                setTimeout(() => {
+                    gridEl.style.transform = 'translateX(0)';
+                    const shake = [{t: -10}, {t: 10}, {t: -10}, {t: 10}, {t: 0}];
+                    let step = 0;
+                    const interval = setInterval(() => {
+                        gridEl.style.transform = `translateX(${shake[step].t}px)`;
+                        step++;
+                        if (step >= shake.length) clearInterval(interval);
+                    }, 50);
+                }, 10);
+            },
+
+            toggleHelp() {
+                const help = document.getElementById('help-overlay');
+                help.classList.toggle('hidden');
+            }
+        };
+
+        document.getElementById('help-btn').onclick = () => game.toggleHelp();
+    </script>
+</body>
+</html>
